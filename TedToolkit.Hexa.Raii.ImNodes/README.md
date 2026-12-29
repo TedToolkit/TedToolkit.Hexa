@@ -4,7 +4,7 @@
 
 RAII-style scope wrappers for [Hexa.NET.ImNodes](https://github.com/HexaEngine/Hexa.NET.ImNodes), enabling safe and ergonomic use of ImNodes' `Begin`/`End` and `Push`/`Pop` API pairs via C# `using` statements.
 
-Part of the [TedToolkit.Hexa.Raii](https://github.com/TedToolkit/TedToolkit.Scopes) project.
+Part of the [TedToolkit.Hexa.Raii](https://github.com/TedToolkit/TedToolkit.Hexa.Raii) project.
 
 ## Installation
 
