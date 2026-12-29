@@ -4,7 +4,7 @@
 
 RAII-style scope wrappers for [Hexa.NET.ImPlot3D](https://github.com/HexaEngine/Hexa.NET.ImPlot3D), enabling safe and ergonomic use of ImPlot3D's `Begin`/`End` and `Push`/`Pop` API pairs via C# `using` statements.
 
-Part of the [TedToolkit.Hexa.Raii](https://github.com/TedToolkit/TedToolkit.Scopes) project.
+Part of the [TedToolkit.Hexa.Raii](https://github.com/TedToolkit/TedToolkit.Hexa.Raii) project.
 
 ## Installation
 
