@@ -1,8 +1,8 @@
 # TedToolkit.Hexa.Raii
 
-[![Build](https://github.com/TedToolkit/TedToolkit.Scopes/actions/workflows/build.yml/badge.svg)](https://github.com/TedToolkit/TedToolkit.Scopes/actions/workflows/build.yml)
+[![Build](https://github.com/TedToolkit/TedToolkit.Hexa.Raii/actions/workflows/build.yml/badge.svg)](https://github.com/TedToolkit/TedToolkit.Hexa.Raii/actions/workflows/build.yml)
 
-RAII-style scope wrappers for the [Hexa.NET](https://github.com/HexaEngine) family of ImGui bindings. Replace manual `Begin`/`End` and `Push`/`Pop` call pairs with C# `using` statements that guarantee cleanup on scope exit.
+Zero-allocation `readonly ref struct` RAII scope wrappers for the [Hexa.NET](https://github.com/HexaEngine) family of ImGui bindings. Replace manual `Begin`/`End` and `Push`/`Pop` call pairs with C# `using` statements that guarantee cleanup on scope exit.
 
 ## Packages
 
@@ -121,8 +121,8 @@ See each package's README for its full scope list.
 
 ## Target Frameworks
 
-net6.0 · net7.0 · net8.0 · net9.0 · net10.0 · netstandard2.0 · netstandard2.1
+net6.0 · net7.0 · net8.0 · net9.0 · net10.0 · net11.0 · netstandard2.0 · netstandard2.1
 
 ## License
 
-Licensed under the [GNU Lesser General Public License v3.0](COPYING.LESSER).
+Licensed under the [MIT License](LICENSE).

@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project>
   <PropertyGroup>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -6,6 +6,8 @@
     <LangVersion>preview</LangVersion>
     <Version>1.0.0</Version>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PackageProjectUrl>https://github.com/TedToolkit/TedToolkit.Scopes</PackageProjectUrl>
+    <PackageProjectUrl>https://github.com/TedToolkit/TedToolkit.Hexa.Raii</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/TedToolkit/TedToolkit.Hexa.Raii</RepositoryUrl>
+    <PackageLicenseExpression Condition="'$(PackageLicenseExpression)' == ''">MIT</PackageLicenseExpression>
   </PropertyGroup>
 </Project>
