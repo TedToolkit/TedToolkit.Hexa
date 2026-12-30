@@ -7,15 +7,17 @@ using Hexa.NET.SDL3;
 
 using TedToolkit.Hexa.Raii;
 
+using ImGuiSDLWindow = Hexa.NET.ImGui.Backends.SDL3.SDLWindow;
 using SDLEvent = Hexa.NET.SDL3.SDLEvent;
 using SDLWindow = Hexa.NET.SDL3.SDLWindow;
 
 SDL.SetHint(SDL.SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
-SDL.Init(SDLInitFlags.Events | SDLInitFlags.Video);
+SDL.Init((uint)(SDLInitFlags.Events | SDLInitFlags.Video));
 unsafe
 {
     float mainScale = SDL.GetDisplayContentScale(SDL.GetPrimaryDisplay());
-    var window = SDL.CreateWindow("Test Window", (int)(1280 * mainScale), (int)(720 * mainScale), SDLWindowFlags.Resizable | SDLWindowFlags.Opengl | SDLWindowFlags.HighPixelDensity);
+    const SDLWindowFlags windowFlags = SDLWindowFlags.Resizable | SDLWindowFlags.Opengl | SDLWindowFlags.HighPixelDensity;
+    var window = SDL.CreateWindow("Test Window", (int)(1280 * mainScale), (int)(720 * mainScale), (ulong)windowFlags);
     var windowId = SDL.GetWindowID(window);
 
     var guiContext = ImGui.CreateContext();
@@ -39,7 +41,7 @@ unsafe
     var context = SDL.GLCreateContext(window);
 
     ImGuiImplSDL3.SetCurrentContext(guiContext);
-    if (!ImGuiImplSDL3.InitForOpenGL(new SDLWindowPtr((Hexa.NET.ImGui.Backends.SDL3.SDLWindow*)window), (void*)context.Handle))
+    if (!ImGuiImplSDL3.InitForOpenGL((ImGuiSDLWindow*)window.Handle, (void*)context.Handle))
     {
         Console.WriteLine("Failed to init ImGui Impl SDL3");
         SDL.Quit();
