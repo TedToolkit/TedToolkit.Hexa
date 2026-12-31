@@ -1,5 +1,7 @@
 using System.Numerics;
 
+using Hexa.NET.ImGui;
+
 namespace TedToolkit.Hexa.UI;
 
 internal enum ItemKind : byte
@@ -29,6 +31,7 @@ internal struct RowItem
     public Component? View;
     public int? Key;
     public bool Automatic;
+    public bool Inline;
     public object? Binding;
     public SliderSpec Range;
     public int Span;
@@ -44,6 +47,68 @@ internal struct RowItem
 
 internal static class RowLayout
 {
+    private const int MinimumEditorFrameWidths = 3;
+
+    internal static Vector2 Place(LayoutData data, Span<RowItem> items, float width, Vector2 gap)
+    {
+        var style = ImGui.GetStyle();
+        var frame = ImGui.GetFrameHeight();
+        var hasContent = false;
+        var height = 0f;
+        foreach (ref var item in items)
+        {
+            if (item.Kind == ItemKind.Spacer) continue;
+            item.Size = item.Kind switch
+            {
+                ItemKind.Container => Layout.Arrange(item.Child!, width),
+                ItemKind.Component => item.View!.Measure(width),
+                ItemKind.CheckBox => new(frame + style.ItemInnerSpacing.X + ImGui.CalcTextSize(item.Label!, true).X, frame),
+                ItemKind.Text => Layout.MeasureText(in item),
+                ItemKind.Editor or ItemKind.Slider => new(MinimumEditorFrameWidths * frame,
+                    item.Inline || item.Label!.Length == 0 ? frame : frame + ImGui.GetTextLineHeightWithSpacing()),
+                _ => new(Math.Max(item.Width, item.Action.Button.Measure(style.FramePadding.X)), frame),
+            };
+            if (item.Size == Vector2.Zero) continue;
+            if (!float.IsFinite(item.Size.X) || !float.IsFinite(item.Size.Y) || item.Size.X < 0 || item.Size.Y < 0)
+                throw new InvalidOperationException("Invalid row item size.");
+            hasContent = true;
+            if (item.Kind is ItemKind.Editor or ItemKind.Slider)
+                item.Weight = 1;
+            item.Width = MathF.Ceiling(item.Size.X);
+            height = Math.Max(height, item.Size.Y);
+        }
+
+        if (!hasContent) return data.Extent;
+        var cursor = data.Cursor;
+        var horizontal = Arrange(items, width - cursor.X, gap.X);
+        if (!horizontal && cursor.X > 0)
+        {
+            cursor = new(0, data.Extent.Y + gap.Y);
+            horizontal = Arrange(items, width, gap.X);
+        }
+        if (cursor.X > 0) height = Math.Max(height, data.Extent.Y - cursor.Y);
+        foreach (ref var item in items)
+        {
+            if (item.Kind == ItemKind.Spacer)
+            {
+                if (horizontal) cursor.X += item.Width + gap.X;
+                continue;
+            }
+            if (item.Size == Vector2.Zero) continue;
+            item.Size.X = !horizontal && item.Weight > 0 ? width : Math.Min(item.Width, width);
+            item.Position = cursor;
+            if (horizontal && item.Kind == ItemKind.Text)
+                item.Position.Y += MathF.Floor((height - item.Size.Y) / 2);
+            data.Extent = Vector2.Max(data.Extent, item.Position + item.Size);
+            if (horizontal)
+                cursor.X += item.Size.X + gap.X;
+            else
+                cursor.Y = data.Extent.Y + gap.Y;
+        }
+        data.Cursor = cursor;
+        return data.Extent;
+    }
+
     // Reserve minimum editor widths before sharing the rest with spacers.
     internal static bool Arrange(Span<RowItem> items, float available, float gap)
     {

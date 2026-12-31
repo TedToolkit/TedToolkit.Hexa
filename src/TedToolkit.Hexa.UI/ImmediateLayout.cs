@@ -169,6 +169,9 @@ public ref struct ImmediateLayout
     /// <summary>Place one native checkbox in the next cell.</summary>
     public CheckBoxBuilder CheckBox(string label) => Next(label, ItemKind.CheckBox).CheckBox(label);
 
+    /// <summary>Place one native checkbox and report its edit.</summary>
+    public bool CheckBox(string label, ref bool value) => CheckBox(label).Changed(ref value);
+
     /// <summary>Place one native button in the next cell.</summary>
     public ButtonBuilder Button(string label) => Next(label, ItemKind.Button).Button(label);
 

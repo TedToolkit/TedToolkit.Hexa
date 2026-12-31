@@ -29,7 +29,7 @@ A separate variable-size workload records first-use allocation, requires
 zero bytes on the next frame, then reserves capacity and checks the first
 reserved submission. It alternates 1 and 257 labels for 1,024 frames with
 a zero-byte budget on each frame. It also exercises an editor handle across
-list growth. A stale handle, an early result or a second draw must fail.
+list growth. Stale handles, premature passive property reads and a second explicit draw must fail.
 
 Four more workloads measure the same 1,024 warmed frames individually.
 They cover switching two identical component instances between positions,
@@ -38,6 +38,14 @@ and Indigo. Interaction checks release a press over a replacement and then
 follow a moving instance. The tests also check post-order notifications,
 single activation, duplicate mounts, JSON settings, style restoration and
 repeat application of DPI scaling.
+
+[Scope checks](../../tests/TedToolkit.Hexa.UI.Checks/ScopeChecks.cs)
+combine immediate checkbox write-back, a right-aligned save button, a
+nested row, wrapping tags, overlapping layers and two-column editors.
+Native input verifies one action per release, disabled behavior, Chinese
+text entry and a slider in the second column. The same warmed allocation
+gate covers the entire sequence. Guard tests cover cancellation, closed
+children, early reads, sealed stacks and repeated disposal.
 
 Nine additional [function workloads](functions.md) check immediate grid,
 row, wrap and stack, a loop alternating 2 and 257 checkboxes, nested

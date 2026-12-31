@@ -8,15 +8,14 @@ using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 
 var ui = new Ui();
-var actions = ui.Row();
-actions.Muted("Local draft");
-actions.Spacer();
-var clear = actions.Button("Clear").Danger();
-var cancel = actions.Button("Cancel").Ghost();
-var save = actions.Button("Save").Primary();
-actions.Draw();
-if (save.Clicked)
-    Save();
+using (var actions = ui.Row())
+{
+    if (actions.Button("Clear").Danger().Clicked())
+        Clear();
+    actions.Spacer();
+    if (actions.Button("Save").Primary().Clicked())
+        Save();
+}
 ```
 
 The extensions capture native colors at declaration and apply them only to

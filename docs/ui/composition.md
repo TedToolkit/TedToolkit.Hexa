@@ -2,15 +2,10 @@
 
 ## Start with a method
 
-A page needs no base class. Pass the small `Ui` value to ordinary methods or
-create it in the current window. For a native immediate edit, an existing
-field and `ui.CheckBox("Enable sync").Draw(ref _enabled)` are sufficient.
-
-Use `ui.BeginGrid(2)` and `DrawNetwork(grid.Cell(), ref enabled)` for
-immediate drawing. To measure all siblings first, use `ui.GridColumns(2)`,
-queue a snapshot with `grid.Cell().CheckBox("Enabled").Bind(ref enabled)`
-and pass the returned binding to Draw. See the [function guide](functions.md)
-for row, wrap, stack, multiple bindings and optional keys. The
+Open a scope and pass `grid.Cell()` to a function taking a `Layout`.
+Use `cell.CheckBox("Enabled", ref enabled)` to update an ordinary field
+and react on that line. See the [function guide](functions.md) and
+[scope lifetime](scopes.md). The
 [preferences sample](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
 uses ordinary bool fields. Choose [persistent components](#component-ownership)
 for independent state that follows an instance through reordering.
@@ -51,21 +46,20 @@ For long lists, virtualize rows first and lay out each visible row separately.
 ## Nested declarations
 
 ```csharp
-var root = new Ui().GridColumns(2);
-var tags = root.Wrap();
-foreach (var label in labels)
-    tags.Button(label);
-var badge = root.Stack();
+using var root = new Ui().GridColumns(2);
+using (var tags = root.Wrap())
+{
+    for (var i = 0; i < labels.Length; i++)
+        if (tags.Button(labels[i]).Clicked())
+            Select(i);
+}
+using var badge = root.Stack();
 badge.Button("Inbox");
 badge.Text("3", anchor: Anchor.TopRight);
-root.Draw();
-if (tags.ClickedIndex is int index)
-    Select(index);
 ```
 
-Child containers are attached immediately. Only the root can draw. Widths
-flow from each parent to its children and the resulting extents flow back
-up before any widget is submitted. No view is replayed. Use a nested
+The root arranges pending siblings when a result is requested and
+submits any remaining items on disposal. No view is replayed. Use a nested
 `Column` and `CheckBox` for ordinary settings. A view can take a layout by
 value and return a result handle. A stable key on a child container
 preserves ImGui identity when siblings move. A custom measured component
@@ -76,8 +70,8 @@ is still available for native content with a size the layout cannot infer.
 Keep one object per logical view. `Compose` receives an automatically
 measured column. It can nest any number of other views. It describes the UI
 once. Native submission updates the bound state during the root draw.
-Read the new value after Draw. A conditional sibling declared earlier in
-the frame sees the change on the next frame.
+Read persistent state after the root closes. When a sibling needs the
+new value immediately, use a ref overload before declaring that sibling.
 
 ```csharp
 sealed class Setting(string title, string label) : LayoutComponent
@@ -124,15 +118,14 @@ mount is rejected. Use distinct instances when independent values are needed.
 ## Data-last editors
 
 ```csharp
-private readonly UiState<string> _name = new("");
-private readonly UiState<int> _volume = new(50);
+private string _name = "";
+private int _volume = 50;
 
 private void DrawAudio(Ui ui)
 {
-    var form = ui.Vertical();
-    form.TextInput("Device").Placeholder("System default").Draw(_name);
-    form.Slider("Volume").Range(0, 100).Step(5).Draw(_volume);
-    form.Draw();
+    using var form = ui.Vertical();
+    form.TextInput("Device").Placeholder("System default").Changed(ref _name);
+    form.Slider("Volume").Range(0, 100).Step(5).Changed(ref _volume);
 }
 ```
 
@@ -152,12 +145,10 @@ from the current content width on every submission.
 ## Wrap
 
 ```csharp
-var tags = new Ui().Wrap();
-var design = tags.Button("Design").Ghost();
-var test = tags.Button("Test");
-var ship = tags.Button("Release").Primary();
-tags.Draw();
-if (ship.Clicked) Release();
+using var tags = new Ui().Wrap();
+tags.Button("Design").Ghost();
+tags.Button("Test");
+if (tags.Button("Release").Primary().Clicked()) Release();
 ```
 
 Wrap is the equivalent of CPUI flow. Keep preferred widths, break before
@@ -167,10 +158,9 @@ the available width. Use `Row` for a weighted spacer or a flexible editor.
 ## Stack
 
 ```csharp
-var stack = new Ui().Stack();
+using var stack = new Ui().Stack();
 stack.Add(_avatar);
 stack.Text("3", anchor: Anchor.TopRight);
-stack.Draw();
 ```
 
 The largest width and height set the stack footprint. Align each item

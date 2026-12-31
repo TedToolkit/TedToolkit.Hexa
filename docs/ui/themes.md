@@ -63,21 +63,25 @@ private bool _sound;
 private void DrawSettings(Ui ui)
 {
     ui.Heading("Workspace preferences");
-    var grid = ui.GridColumns(2);
-    var network = grid.Card();
-    network.Text("Network");
-    var latency = network.CheckBox("Show latency").Bind(ref _network);
-    var sound = grid.Card();
-    sound.Text("Sound");
-    var audio = sound.CheckBox("Play alerts").Bind(ref _sound);
-    grid.Draw(latency, audio);
+    using var grid = ui.GridColumns(2);
+    using (var network = grid.Card())
+    {
+        network.Text("Network");
+        network.CheckBox("Show latency", ref _network);
+    }
+    using (var sound = grid.Card())
+    {
+        sound.Text("Sound");
+        sound.CheckBox("Play alerts", ref _sound);
+    }
 }
 ```
 
 Use `content.AsCard()` to decorate an existing container, including the
 column passed to a [layout component](composition.md#component-ownership).
 A card has no independent input behavior. Its controls retain their own
-native focus, hover and activation.
+native focus, hover and activation. An inline result fixes the card bounds.
+Place that read last or inspect handles after closing the layout.
 
 ## Configuration
 

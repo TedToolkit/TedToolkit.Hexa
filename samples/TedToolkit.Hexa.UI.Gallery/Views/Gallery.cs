@@ -35,26 +35,28 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
         if (!window)
             return;
 
-        var header = new Ui().Row();
-        header.Text("HEXA   /   UI Gallery");
-        header.Spacer();
-        var page = header.Button(_showLayouts ? "Chat###page" : "Layouts###page");
-        var theme = header.Button(Light ? "Dark theme###theme" : "Light theme###theme");
-        var reset = header.Button("Reset").Tooltip("Restore the sample to its initial state");
-        if (styled)
+        RowButton page, theme, reset;
+        using (var header = new Ui().Row())
         {
-            theme.Ghost();
-            reset.Danger();
+            header.Text("HEXA   /   UI Gallery");
+            header.Spacer();
+            page = header.Button(_showLayouts ? "Chat###page" : "Layouts###page");
+            theme = header.Button(Light ? "Dark theme###theme" : "Light theme###theme");
+            reset = header.Button("Reset").Tooltip("Restore the sample to its initial state");
+            if (styled)
+            {
+                theme.Ghost();
+                reset.Danger();
+            }
         }
-        header.Draw();
-        if (page.Clicked)
+        if (page.Clicked())
         {
             _showLayouts = !_showLayouts;
             _transition.Start(PageDuration, Easing.EaseOut);
         }
-        if (theme.Clicked)
+        if (theme.Clicked())
             Light = !Light;
-        if (reset.Clicked)
+        if (reset.Clicked())
         {
             Light = false;
             _conversations.Reset();

@@ -8,7 +8,7 @@ internal struct ButtonData
     public ButtonResponse Activation;
 }
 
-/// <summary>Configures one queued button before Draw and reads its result afterwards.</summary>
+/// <summary>Configure a button and request its result in place or after scope exit.</summary>
 public readonly ref struct RowButton
 {
     private readonly ItemSlot _slot;
@@ -33,6 +33,8 @@ public readonly ref struct RowButton
     /// <summary>Use a palette for this button only.</summary>
     public RowButton Colors(ButtonColors colors) => Set(_slot.Configuration.Action.Button.Colors(colors));
 
+    internal ButtonResponse ReadNow() => _slot.ReadNow().Action.Activation;
+
     /// <summary>Native state captured when the row drew this item.</summary>
     public ButtonResponse Response => _slot.Result.Action.Activation;
 
@@ -46,7 +48,7 @@ public readonly ref struct RowButton
     public Vector2 Max => Response.Max;
 }
 
-/// <summary>The result of a deferred single-line edit, available after Draw.</summary>
+/// <summary>The result of a deferred single-line edit, available after the root closes.</summary>
 public readonly ref struct RowInput
 {
     private readonly ItemSlot _slot;
@@ -77,4 +79,14 @@ public readonly ref struct LayoutCheckBox
 
     /// <summary>True when this frame toggled the checkbox.</summary>
     public bool Changed => _slot.Result.Changed;
+}
+
+/// <summary>Read an interaction in place without waiting for the closing brace.</summary>
+public static class LayoutInteraction
+{
+    /// <summary>Submit pending siblings and return the captured click.</summary>
+    public static bool Clicked(this RowButton button) => button.ReadNow().Clicked;
+
+    /// <summary>Submit pending siblings and return the native response.</summary>
+    public static ButtonResponse Response(this RowButton button) => button.ReadNow();
 }

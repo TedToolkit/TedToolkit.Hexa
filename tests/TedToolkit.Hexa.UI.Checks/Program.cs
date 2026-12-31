@@ -77,6 +77,7 @@ try
     CompositionChecks.Run(io);
     ComponentChecks.Run(io);
     FunctionChecks.Run(io);
+    ScopeChecks.Run(io);
 }
 finally
 {

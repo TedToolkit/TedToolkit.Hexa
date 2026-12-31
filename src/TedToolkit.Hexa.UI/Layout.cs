@@ -106,7 +106,9 @@ public readonly ref partial struct Layout
         int columns = 0, scoped ReadOnlySpan<int> weights = default)
     {
         var parent = _lease.Get(RowState.Collecting);
+        parent.EnsureOpen();
         var child = new Layout(mode, gap, minWidth, columns, weights, parent.Root);
+        child._lease.Data.Parent = parent;
         Append(new RowItem { Kind = ItemKind.Container, Key = key ?? parent.Items.Count, Child = child._lease.Data }, span, anchor);
         return child;
     }
@@ -115,7 +117,9 @@ public readonly ref partial struct Layout
     public void Surface(LayoutSurface surface)
     {
         ArgumentNullException.ThrowIfNull(surface);
-        _lease.Get(RowState.Collecting).Surface = surface;
+        var data = _lease.Get(RowState.Collecting);
+        if (data.Submitted > 0) throw new InvalidOperationException("Set the surface before reading any results.");
+        data.Surface = surface;
     }
 
     /// <summary>Compose a view using its own identity or an optional stable mount key.</summary>
@@ -187,7 +191,7 @@ public readonly ref partial struct Layout
         }, span, anchor));
     }
 
-    private ItemSlot Append(RowItem item, int span, Anchor anchor)
+    internal ItemSlot Append(RowItem item, int span, Anchor anchor)
     {
         var data = _lease.Get(RowState.Collecting);
         if (span < 1 || (span != 1 && data.Mode != LayoutMode.Grid))
@@ -196,6 +200,12 @@ public readonly ref partial struct Layout
             throw new ArgumentOutOfRangeException(nameof(anchor));
         item.Span = span;
         item.Anchor = anchor;
+        // A result request only revisits ancestors of newly appended controls.
+        for (var node = data; node != null && !node.Pending; node = node.Parent)
+        {
+            node.EnsureOpen();
+            node.Pending = true;
+        }
         data.Items.Add(item);
         return new ItemSlot(_lease, data.Items.Count - 1);
     }
@@ -210,6 +220,21 @@ public readonly ref partial struct Layout
         return MathF.Max(1, MathF.Floor(width ?? ImGui.GetContentRegionAvail().X));
     }
 
+    /// <summary>Discard any pending controls. Earlier native interactions remain effective.</summary>
+    public void Cancel() => _lease.Get(RowState.Collecting).Root.State = RowState.Cancelled;
+
+    /// <summary>Close a child declaration or submit the remaining controls once.</summary>
+    public void Dispose()
+    {
+        var data = _lease.Current();
+        if (data.Root.State != RowState.Collecting)
+            return;
+        if (data != data.Root)
+            data.State = RowState.Closed;
+        else
+            Draw();
+    }
+
     /// <summary>Recursively measures the tree and submits each control once.</summary>
     public Vector2 Draw(float? width = null) => Draw(default(Edits.None), width);
 
@@ -220,10 +245,7 @@ public readonly ref partial struct Layout
         if (data != data.Root)
             throw new InvalidOperationException("Only the root layout can draw.");
         Edits.Validate(data, edits);
-        var available = AvailableWidth(width);
-        data.State = RowState.Drawing;
-        var size = Arrange(data, available);
-        Submit(data, size);
+        var size = Present(data, width);
         data.State = RowState.Complete;
         edits.Apply();
         if (data.HasComponents)
@@ -243,8 +265,8 @@ public readonly ref partial struct Layout
     internal static Vector2 Arrange(LayoutData data, float width)
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
-        var items = data.Span;
-        if (items.IsEmpty)
+        var items = data.Span[data.Submitted..];
+        if (data.Submitted == 0 && items.IsEmpty)
             return Vector2.Zero;
         var inset = data.Surface?.Padding ?? Vector2.Zero;
         if (!float.IsFinite(inset.X) || !float.IsFinite(inset.Y) || inset.X < 0 || inset.Y < 0)
@@ -253,6 +275,21 @@ public readonly ref partial struct Layout
         width -= 2 * inset.X;
         var style = ImGui.GetStyle();
         var gap = data.Gap.HasValue ? new Vector2(data.Gap.Value) : style.ItemSpacing;
+        if (data.ResumeChild)
+            GrowChild(data, width, gap);
+        if (items.IsEmpty)
+            return data.Extent;
+        if (data.Mode == LayoutMode.Row)
+        {
+            var rowSize = RowLayout.Place(data, items, width, gap);
+            if (inset != Vector2.Zero)
+            {
+                foreach (ref var item in items)
+                    item.Position += inset;
+                rowSize += 2 * inset;
+            }
+            return data.Extent = rowSize;
+        }
         var columns = data.Columns;
         if (data.Mode == LayoutMode.Grid)
         {
@@ -265,9 +302,9 @@ public readonly ref partial struct Layout
         }
         var remaining = width - gap.X * (columns - 1) - columns;
         var weightSum = data.PrefixWeights.Count == 0 ? columns : data.PrefixWeights[columns - 1];
-        var column = 0;
-        var cursor = Vector2.Zero;
-        var extent = Vector2.Zero;
+        var column = data.Column;
+        var cursor = data.Cursor;
+        var extent = data.Extent;
         foreach (ref var item in items)
         {
             var limit = width;
@@ -322,7 +359,9 @@ public readonly ref partial struct Layout
                 item.Position += inset;
             extent += 2 * inset;
         }
-        return extent;
+        data.Column = column;
+        data.Cursor = cursor;
+        return data.Extent = extent;
     }
 
     internal static Vector2 Position(Vector2 extent, Vector2 size, Anchor anchor)
@@ -343,7 +382,7 @@ public readonly ref partial struct Layout
         };
     }
 
-    private static Vector2 MeasureText(in RowItem item)
+    internal static Vector2 MeasureText(in RowItem item)
     {
         using var font = ImGuiRaii.Font(default, item.FontSize, enable: item.FontSize > 0);
         return ImGui.CalcTextSize(item.Label!);
@@ -357,8 +396,12 @@ public readonly ref partial struct Layout
 
     internal static void Submit(LayoutData data, Vector2 size)
     {
+        data.Pending = false;
         if (size == Vector2.Zero)
+        {
+            data.Submitted = data.Items.Count;
             return;
+        }
         RuntimeHelpers.EnsureSufficientExecutionStack();
         var items = data.Span;
         var origin = ImGui.GetCursorScreenPos();
@@ -366,10 +409,11 @@ public readonly ref partial struct Layout
         var mouse = ImGui.GetMousePos() - origin;
         var front = data.Mode == LayoutMode.Stack ? Hit(items, mouse) : -1;
         using var group = ImGuiRaii.Group();
-        for (var index = 0; index < items.Length; index++)
+        var startIndex = data.ResumeChild ? data.Submitted - 1 : data.Submitted;
+        for (var index = startIndex; index < items.Length; index++)
         {
             ref var item = ref items[index];
-            if (item.Size == Vector2.Zero)
+            if (item.Size == Vector2.Zero || item.Kind == ItemKind.Spacer)
                 continue;
             var start = origin + item.Position;
             ImGui.SetCursorScreenPos(start);
@@ -377,7 +421,7 @@ public readonly ref partial struct Layout
             var covered = index < front && Contains(in item, mouse);
             using var blocked = new CoveredScope(covered);
             using var domain = ImGuiRaii.ID("##HexaView", enable: item.Automatic);
-            using var id = ImGuiRaii.ID(item.Key.GetValueOrDefault(), enable: item.Key.HasValue);
+            using var id = ImGuiRaii.ID(item.Key ?? index);
             if (item.Child is { } child)
                 Submit(child, item.Size);
             else if (item.View is { } view)
@@ -391,6 +435,11 @@ public readonly ref partial struct Layout
                 using var font = ImGuiRaii.Font(default, item.FontSize, enable: item.FontSize > 0);
                 using var unwrapped = ImGuiRaii.TextWrapPos(-1);
                 new Ui().Text(item.Label!, item.TextColor);
+            }
+            else if (item.Inline)
+            {
+                item.Edit = item.Editor.Submit(item.Label!, item.Size.X);
+                item.Changed = item.Edit.Changed;
             }
             else if (item.Kind is ItemKind.Editor or ItemKind.Slider)
                 SubmitEditor(ref item);
@@ -410,6 +459,7 @@ public readonly ref partial struct Layout
                     data.ClickedIndex = index;
             }
         }
+        data.Submitted = items.Length;
         ImGui.SetCursorScreenPos(origin);
         ImGui.Dummy(size);
     }
@@ -419,7 +469,7 @@ public readonly ref partial struct Layout
         for (var index = items.Length - 1; index >= 0; index--)
         {
             ref readonly var item = ref items[index];
-            if (item.Kind != ItemKind.Text && Contains(in item, mouse) &&
+            if (item.Kind is not (ItemKind.Text or ItemKind.Spacer) && Contains(in item, mouse) &&
                 (item.Child is null || Hit(item.Child.Span, mouse - item.Position) >= 0))
                 return index;
         }

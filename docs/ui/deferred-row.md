@@ -8,35 +8,23 @@ The RAII packages keep their targets and do not reference UI.
 
 ## Decision
 
-Keep immediate submission for native controls. Allow a short sequence of
-measurable items to defer submission until the end of **one row**. An application
-cannot know where to hit-test a button after a spacer until the last conditional
-sibling has been declared. Returning a synchronous boolean earlier would require
-foreknowledge, speculation or replay. Make the boundary visible in C#.
+Declare a group in a `using` scope. Result methods submit the pending
+controls immediately. Disposal submits whatever remains. Each request
+uses current-frame widths and input, as described in [scope lifetime](scopes.md).
+When multiple actions share a spacer, declare them together.
 
 ```csharp
-using var window = ImGuiRaii.Window("Files");
-if (!window)
-    return;
-
-var ui = new Ui().Row();
-ui.Text("Project");
-ui.Spacer();
-var open = ui.Button("Open###open");
-var save = ui.Button("Save###save").Disabled(!canSave);
-ui.Draw();
-
-if (open.Clicked)
-    Open();
-if (save.Clicked)
-    Save();
+RowButton open, save;
+using (var row = new Ui().Row())
+{
+    row.Text("Project");
+    row.Spacer();
+    open = row.Button("Open");
+    save = row.Button("Save").Disabled(!canSave);
+}
+if (open.Clicked()) Open();
+if (save.Clicked()) Save();
 ```
-
-The response belongs to this draw. Read it repeatedly, even after submitting
-another native item. Changes made by handlers can affect the next row in this
-frame. They cannot change siblings already submitted in this one. Split the
-row at a dependency or use immediate ImGui if a control must affect how later
-siblings are declared. Never replay a view to discover its size.
 
 ## Ownership and sequence
 
@@ -47,7 +35,7 @@ siblings are declared. Never replay a view to discover its size.
    See [frame storage](composition.md#frame-storage) for lifetime and growth.
 2. Declaration has no ImGui side effects. Before drawing, measure text and
    button labels with the current font, hidden ID suffix rules and frame
-   padding. Freeze all widths before the first native item. The caller must
+   padding. Resolve widths for the current set of pending siblings. The caller must
    use the same visible window throughout the draw.
 3. Use the current available width. With N nodes reserve N−1 gaps, including
    both sides of a spacer. Reserve three frame heights for each editor.
@@ -61,9 +49,9 @@ siblings are declared. Never replay a view to discover its size.
    disabled state. Capture their return value and item rectangle immediately.
    Use stable native IDs (`###` suffixes for translated labels and an outer
    `ImGuiRaii.ID` for repeated rows). No second hit map or shifted draw vertices.
-5. Only a completed draw exposes results. Fail on premature reads, expired handles,
-   repeated draws or late additions. A failed draw must never replay a prefix.
-   Leaving before Draw discards the row. Dispose never draws or invokes user code.
+5. Keep prior results stable. Request a result with `Clicked()` or
+   `Changed(ref value)`. End the scope to submit remaining controls.
+   A failed submission must never replay a prefix.
 
 ## Relationship to prediction
 
@@ -72,18 +60,9 @@ models a spacer as empty flexible content. Its
 [layout passes](https://github.com/DEEIX-AI/cpui/blob/v0.4.3/crates/cpui/src/layout.rs#L543-L557)
 and [frame loop](https://github.com/DEEIX-AI/cpui/blob/v0.4.3/crates/cpui/src/context.rs#L1231-L1286)
 are separate. Here we reuse the sizing idea on a bounded horizontal sequence.
-The row is exact on a cache miss, on resize and when actions appear or change
-labels. Prediction is unnecessary inside it. A future outer layout can cache
-intrinsic sizes of opaque siblings, recompute against current width and request
-a bounded follow-up frame on a mismatch. Such a path cannot promise exact cold
-placement for arbitrary immediate code. Keep it outside this experiment.
-
-Use raw ImGui before or after the row. A raw call between declarations would
-run before the entire row. A row can include a measured
-`row.Cell()` and a flexible input bound with `row.Bind(editor, ref text)`.
-The returned binding lives on the caller's stack until Draw. The reusable
-descriptor stores only a snapshot and the native result. See the
-[function guide](functions.md) for immediate rows and nested controls.
+Only declared siblings can contribute to width. Later items cannot
+move an earlier hit rectangle. Put raw ImGui calls outside the scoped
+layout, or use a measured native component for custom content.
 
 ## Run the offscreen checks
 

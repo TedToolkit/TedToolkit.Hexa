@@ -7,29 +7,21 @@ The application owns its window, event loop, fonts, styling and state.
 ```csharp
 using TedToolkit.Hexa.UI;
 
-static void DrawSettings(Ui ui, ref bool sync, ref bool audio)
+static bool DrawSettings(Ui ui, ref bool sync)
 {
-    using var grid = ui.BeginGrid(2);
-    if (!grid) return;
-    Toggle(grid.Cell(), "Network", ref sync);
-    Toggle(grid.Cell(), "Audio", ref audio);
-}
-
-static void Toggle(Ui ui, string title, ref bool enabled)
-{
-    ui.Text(title);
-    ui.CheckBox("Enabled").Draw(ref enabled);
+    using var row = ui.Row();
+    row.CheckBox("Sync", ref sync);
+    row.Spacer();
+    return row.Button("Save").Disabled(!sync).Clicked();
 }
 ```
 
-Call the method inside a visible ImGui window. For measured layouts use
-`var edit = grid.Cell().CheckBox("Sync").Bind(ref sync);` with a deferred
-`ui.GridColumns(2)` and pass the returned binding to `grid.Draw(edit)`.
+Call the method inside a visible ImGui window. Results are available on
+the calling line. The closing brace submits remaining controls once.
 See [functions and cells](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/functions.md).
 Reusable `LayoutComponent` instances
 can be added with `grid.Add(view)`. Each gets a stable identity and its
-own automatically measured column. Read handles after the root submits
-within the same frame. Rows and nested layouts reuse lists on the
+own automatically measured column. Keep handles in the current frame. Rows and nested layouts reuse lists on the
 rendering thread. First use and capacity growth can allocate. Call
 `LayoutStorage.Release()` when shutting down your host. Text edits can allocate
 a new string.

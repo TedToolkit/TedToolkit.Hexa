@@ -1,5 +1,3 @@
-using System.Numerics;
-
 using Hexa.NET.ImGui;
 
 namespace TedToolkit.Hexa.UI.Gallery;
@@ -23,24 +21,22 @@ internal sealed partial class LayoutGallery
     private void DrawFunctions(Ui ui)
     {
         ImGui.SeparatorText("Grid   /   Draw a function in each cell");
-        using (var grid = ui.BeginGrid(2))
+        using (var grid = ui.GridColumns(2))
         {
-            if (grid)
-            {
-                Toggle(grid.Cell(), "Network", ref _network);
-                Toggle(grid.Cell(), "Audio", ref _audio);
-            }
+            Toggle(grid.Cell(), "Network", ref _network);
+            Toggle(grid.Cell(), "Audio", ref _audio);
         }
 
-        ImGui.SeparatorText("Row   /   Immediate changes");
-        using (var row = ui.BeginRow())
+        ImGui.SeparatorText("Row   /   React on the same line");
+        using (var row = ui.Row())
         {
-            row.CheckBox("Alerts").Draw(ref _alerts);
+            row.CheckBox("Alerts", ref _alerts);
+            row.Spacer();
             row.Text(_alerts ? "Notifications on" : "Notifications off");
         }
 
         ImGui.SeparatorText("Wrap   /   Natural widths");
-        using (var wrap = ui.BeginWrap())
+        using (var wrap = ui.Wrap())
         {
             for (var i = 0; i < Tags.Length; i++)
                 if (wrap.Button(Tags[i]).Clicked())
@@ -51,38 +47,37 @@ internal sealed partial class LayoutGallery
         ImGui.SeparatorText("Stack   /   Separate hit regions");
         DrawPin(ui);
 
-        ImGui.SeparatorText("Deferred cells   /   Apply both edits together");
-        var form = ui.GridColumns(2);
-        var name = form.Cell().TextInput("Nickname").Placeholder("Device name").Bind(ref _nickname);
-        var volume = form.Cell().Slider("Volume").Range(0, 100).Step(5).Disabled(!_audio).Bind(ref _volume);
-        form.Draw(name, volume);
+        ImGui.SeparatorText("Editors   /   Update values in place");
+        using (var form = ui.GridColumns(2))
+        {
+            form.TextInput("Nickname").Placeholder("Device name").Changed(ref _nickname);
+            form.Slider("Volume").Range(0, 100).Step(5).Disabled(!_audio).Changed(ref _volume);
+        }
 
-        var actions = ui.Row();
-        actions.Cell().Text(_network ? "Connected" : "Offline");
+        using var actions = ui.Row();
+        actions.Text(_network ? "Connected" : "Offline");
         actions.Spacer();
-        var reset = actions.Button("Reset settings");
-        actions.Draw();
-        if (reset.Clicked)
+        if (actions.Button("Reset settings").Clicked())
             ResetFunctions();
     }
 
-    private static void Toggle(Ui ui, string title, ref bool value)
+    private static void Toggle(Layout cell, string title, ref bool value)
     {
-        ui.Text(title);
-        ui.CheckBox("Enabled").Draw(ref value);
+        cell.Text(title);
+        cell.CheckBox("Enabled", ref value);
     }
 
     private void DrawPin(Ui ui)
     {
-        var height = ImGui.GetFrameHeight();
-        var size = new Vector2(Math.Max(1, ImGui.GetContentRegionAvail().X), height);
-        var label = _pinned ? "Unpin###pin" : "Pin###pin";
-        var pin = new Vector2(ImGui.CalcTextSize(label, true).X + 2 * ImGui.GetStyle().FramePadding.X, height);
-        using var stack = ui.BeginStack([new(size), new(pin, Anchor.Right)]);
-        stack.Cell();
-        if (ImGui.Button("Open project", size))
+        RowButton open, pin;
+        using (var stack = ui.Stack())
+        {
+            open = stack.Button("Open project", minWidth: ImGui.GetContentRegionAvail().X);
+            pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.Right);
+        }
+        if (open.Clicked())
             _notice.Show("Opened project", NoticeDuration);
-        if (stack.Cell().Button(label).Clicked())
+        if (pin.Clicked())
             _pinned = !_pinned;
     }
 }

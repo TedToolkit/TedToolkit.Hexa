@@ -35,6 +35,8 @@ public readonly ref partial struct Layout
 
     private static void SubmitEditor(ref RowItem item)
     {
+        // Keep the field below its caption in the same grid column.
+        using var group = ImGuiRaii.Group();
         using var id = ImGuiRaii.ID(item.Label!);
         if (item.Label!.Length > 0)
             ImGui.TextUnformatted(item.Label);
@@ -83,15 +85,29 @@ public readonly ref struct LayoutTextInput
     /// <summary>Sets the UTF-8 buffer capacity including its terminator.</summary>
     public LayoutTextInput BufferSize(int bytes) => new(_layout, _label, _editor.BufferSize(bytes));
 
+    /// <summary>Submit once and update the string in place.</summary>
+    public bool Changed(ref string value)
+    {
+        var slot = Queue(value);
+        ref readonly var item = ref slot.ReadNow();
+        value = item.Edit.Value;
+        return item.Changed;
+    }
+
     /// <summary>Bind a string snapshot for write-back by the owning Draw.</summary>
     public LayoutEdit<string> Bind(ref string value)
     {
+        var slot = Queue(value);
+        return new(slot, ref value, Read);
+    }
+
+    private ItemSlot Queue(string value)
+    {
         _editor.Validate(value, false);
-        var slot = _layout.Queue(new RowItem
+        return _layout.Queue(new RowItem
         {
             Kind = ItemKind.Editor, Label = _label, Editor = _editor, Edit = new(value, false, false, false),
         });
-        return new(slot, ref value, Read);
     }
 
     private static string Read(in RowItem item) => item.Edit.Value;
@@ -140,15 +156,26 @@ public readonly ref struct LayoutRange<T> where T : unmanaged, INumber<T>
     /// <summary>Disables editing and interaction.</summary>
     public LayoutRange<T> Disabled(bool disabled = true) => new(_layout, _label, _slider.Disabled(disabled));
 
+    /// <summary>Submit once and update the number in place.</summary>
+    public bool Changed(ref T value)
+    {
+        var slot = Queue(value);
+        ref readonly var item = ref slot.ReadNow();
+        value = T.CreateChecked(item.Numeric);
+        return item.Changed;
+    }
+
     /// <summary>Bind a numeric snapshot for write-back by the owning Draw.</summary>
     public LayoutEdit<T> Bind(ref T value)
     {
-        var slot = _layout.Queue(new RowItem
-        {
-            Kind = ItemKind.Slider, Label = _label, Range = _slider.Spec, Numeric = double.CreateChecked(value),
-        });
+        var slot = Queue(value);
         return new(slot, ref value, Read);
     }
+
+    private ItemSlot Queue(T value) => _layout.Queue(new RowItem
+    {
+        Kind = ItemKind.Slider, Label = _label, Range = _slider.Spec, Numeric = double.CreateChecked(value),
+    });
 
     private static T Read(in RowItem item) => T.CreateChecked(item.Numeric);
 

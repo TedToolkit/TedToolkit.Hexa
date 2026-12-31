@@ -6,6 +6,12 @@ using TedToolkit.Hexa.Raii;
 
 namespace TedToolkit.Hexa.UI;
 
+public readonly ref partial struct Ui
+{
+    /// <summary>Write back a native checkbox and report its edit.</summary>
+    public bool CheckBox(string label, ref bool value) => CheckBox(label).Changed(ref value);
+}
+
 /// <summary>A native checkbox with caller-owned state.</summary>
 public readonly record struct CheckBoxBuilder
 {

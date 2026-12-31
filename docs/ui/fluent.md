@@ -17,24 +17,14 @@ Keep row handles and scopes inside the current draw.
 using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 
-public sealed class DraftEditor
+static bool DrawDraft(Ui ui, ref string text)
 {
-    private string _text = "";
-
-    public string? Draw()
-    {
-        var ui = new Ui();
-        ui.TextArea("##draft").Draw(ref _text);
-        var row = ui.Row();
-        var clear = row.Button("Clear").Ghost();
-        row.Spacer();
-        var send = row.Button("Send").Primary().Disabled(string.IsNullOrWhiteSpace(_text));
-        row.Draw();
-        var message = send.Clicked ? _text : null;
-        if (clear.Clicked || send.Clicked)
-            _text = "";
-        return message;
-    }
+    ui.TextArea("##draft").Draw(ref text);
+    using var row = ui.Row();
+    if (row.Button("Clear").Ghost().Clicked())
+        text = "";
+    row.Spacer();
+    return row.Button("Send").Primary().Disabled(string.IsNullOrWhiteSpace(text)).Clicked();
 }
 ```
 
@@ -76,7 +66,7 @@ Applications with their own render loop keep it. Core UI and Styles never start 
 The library inherits the current ImGui font, colors, rounding, padding and
 spacing. A row or column accepts an optional `gap` for local layout.
 Use the host's own ImGui theme or a scoped `ImGuiRaii.StyleColor` around
-an immediate call or around the actual `row.Draw()`. A scope around just
+a single control or the entire `using` block. A scope around just
 the declaration ends before the queued button is submitted.
 
 ## Optional semantic colors
@@ -92,13 +82,12 @@ ui.Muted("Only you can see this draft.");
 if (ui.Button("Preview").Ghost().Clicked())
     Preview();
 
-var actions = ui.Row();
-var clear = actions.Button("Clear").Danger();
-actions.Spacer();
-var save = actions.Button("Save").Primary().Disabled(!canSave);
-actions.Draw();
-if (clear.Clicked) Clear();
-if (save.Clicked) Save();
+using (var actions = ui.Row())
+{
+    if (actions.Button("Clear").Danger().Clicked()) Clear();
+    actions.Spacer();
+    if (actions.Button("Save").Primary().Disabled(!canSave).Clicked()) Save();
+}
 ```
 
 The extensions capture colors from the current palette at declaration.
@@ -115,50 +104,24 @@ The gallery's optional
 read once at startup with `--styled`, which also enables the shortcuts in
 the sample. Only the sample reads this legacy file.
 
-## Choose the boundary by data dependency
+## Interaction timing
+
+Use ordinary `if` statements. An inline result fixes the positions of
+declared controls and returns the native result immediately. Later controls
+can read the new state. If two buttons share a spacer, declare both before
+testing either. See [scoped layout](scopes.md).
 
 ```csharp
-var ui = new Ui();
-if (ui.Button("Save").Disabled(!canSave).Clicked())
-    Save();
-
-var row = ui.Row();
-row.Text("Files");
-row.Spacer();
-var open = row.Button("Open");
-var create = row.Button("New");
-row.Draw();
-
-if (open.Clicked)
-    Open();
-if (create.Clicked)
-    Create();
-```
-
-Immediate value builders collect options. Each terminal call (`Draw`,
-`Response`, `Changed` or `Clicked`) submits once. Store the response to read
-several flags. In a row, declaring a button reserves one slot immediately.
-Its borrowed fluent handle edits that same slot until the row draws. It never
-submits a second copy. A result read before Draw or a modifier after Draw
-throws. The only native submission boundary inside this sequence is
-`row.Draw()`. Row copies refer to the same frame storage. Pass a row
-by value to helpers. There is no draw-on-dispose behavior.
-
-This keeps CPUI's visual order, flexible space and inline results while
-preserving ImGui's current-frame activation. A decision that changes the next
-sibling must run outside this deferred sequence. Native RAII scopes, raw
-ImGui and immediate builders can be mixed between rows.
-
-Use an immediate column for controls whose order depends on preceding input.
-It restores the native spacing and group even on early return.
-
-```csharp
-using (ui.Column(gap: 10))
+RowButton open, create;
+using (var row = ui.Row())
 {
-    ui.CheckBox("Advanced").Draw(ref advanced);
-    if (advanced)
-        ui.Slider("Limit").Range(1, 100).Draw(ref limit);
+    row.Text("Files");
+    row.Spacer();
+    open = row.Button("Open");
+    create = row.Button("New");
 }
+if (open.Clicked()) Open();
+if (create.Clicked()) Create();
 ```
 
 ## Editing
@@ -171,13 +134,16 @@ if (ui.Slider("Opacity").Range(0f, 1f).Step(0.05f).Changed(ref opacity))
 if (ui.Select("Theme", themes).Changed(settings.Theme, out var next))
     settings.Theme = next;
 
-var search = ui.Row();
-var query = search.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
-var go = search.Button("Go");
-search.Draw();
+RowInput query;
+RowButton go;
+using (var search = ui.Row())
+{
+    query = search.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
+    go = search.Button("Go");
+}
 if (query.Changed)
     keyword = query.Value;
-if (query.Submitted || go.Clicked)
+if (query.Submitted || go.Clicked())
     Search(keyword);
 ```
 

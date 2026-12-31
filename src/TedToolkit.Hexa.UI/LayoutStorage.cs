@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Runtime.InteropServices;
 
 using Hexa.NET.ImGui;
@@ -15,6 +16,7 @@ public static class LayoutStorage
         ArgumentOutOfRangeException.ThrowIfNegative(containers);
         ArgumentOutOfRangeException.ThrowIfNegative(itemsPerContainer);
         var frame = _current ??= new();
+        frame.Scopes.EnsureCapacity(containers);
         for (var i = 0; i < containers; i++)
         {
             var data = frame.At(i);
@@ -102,6 +104,14 @@ internal sealed class LayoutData
     internal LayoutSurface? Surface;
     internal HashSet<(bool Automatic, int Id)>? Mounts;
     internal bool HasComponents;
+    internal LayoutData? Parent;
+    internal int Submitted;
+    internal Vector2 Origin, Extent, Cursor;
+    internal int Column, Scope;
+    internal float Width;
+    internal bool OpenPath;
+    internal bool Pending;
+    internal bool ResumeChild => Submitted > 0 && Span[Submitted - 1].Child is { Pending: true };
     internal int EditCount;
     internal int ValidationPass;
     internal long Generation;
@@ -111,6 +121,12 @@ internal sealed class LayoutData
     internal float MinWidth;
     internal int Columns;
     internal int? ClickedIndex;
+
+    internal void EnsureOpen()
+    {
+        if (Submitted > 0 && (!OpenPath || Parent is { } parent && parent.Span[^1].Child != this))
+            throw new InvalidOperationException("This group has its final bounds. Declare all layers and surfaces before asking for results.");
+    }
 
     internal Span<RowItem> Span => CollectionsMarshal.AsSpan(Items);
 
@@ -122,6 +138,11 @@ internal sealed class LayoutData
         Owner = null;
         Surface = null;
         Mounts?.Clear();
+        Parent = null;
+        Submitted = Column = 0;
+        Origin = Extent = Cursor = default;
+        Width = 0;
+        OpenPath = Pending = false;
         HasComponents = false;
         EditCount = ValidationPass = 0;
         Root = null!;
@@ -132,18 +153,24 @@ internal sealed class LayoutData
 
 internal readonly record struct LayoutLease(LayoutData Data, long Generation)
 {
-    internal LayoutData Get(RowState expected)
+    internal LayoutData Current()
     {
         if (Data is null || Data.Generation != Generation || !LayoutStorage.InFrame)
             throw new InvalidOperationException("Layout handle is outside its frame.");
-        if (Data.Root.State != expected)
+        return Data;
+    }
+
+    internal LayoutData Get(RowState expected)
+    {
+        var data = Current();
+        if (data.Root.State != expected || expected == RowState.Collecting && data.State == RowState.Closed)
             throw new InvalidOperationException(expected == RowState.Complete
-                ? "Draw the root before reading results." : "The layout has already been submitted.");
+                ? "Close the root scope before reading results." : "The layout is no longer open.");
         return Data;
     }
 }
 
-internal enum RowState : byte { Collecting, Drawing, Complete }
+internal enum RowState : byte { Collecting, Closed, Drawing, Complete, Cancelled }
 
 internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 {
@@ -151,7 +178,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 
     internal void Validate(LayoutData root)
     {
-        var data = lease.Get(RowState.Collecting);
+        var data = lease.Current();
         if (data.Root != root)
             throw new InvalidOperationException("The edit belongs to another root.");
         ref var item = ref data.Span[index];
@@ -160,6 +187,26 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         item.ValidationPass = root.ValidationPass;
     }
 
-    internal ref RowItem Configuration => ref lease.Get(RowState.Collecting).Span[index];
+    internal ref RowItem Configuration
+    {
+        get
+        {
+            var data = lease.Get(RowState.Collecting);
+            if (index < data.Submitted)
+                throw new InvalidOperationException("This control has already been submitted.");
+            return ref data.Span[index];
+        }
+    }
+
+    internal ref readonly RowItem ReadNow()
+    {
+        var data = lease.Current();
+        if (data.Root.State == RowState.Collecting && index >= data.Submitted)
+            Layout.Flush(data);
+        if (data.Root.State is not (RowState.Collecting or RowState.Complete) || index >= data.Submitted)
+            throw new InvalidOperationException("The control has no result.");
+        return ref data.Span[index];
+    }
+
     internal ref readonly RowItem Result => ref lease.Get(RowState.Complete).Span[index];
 }

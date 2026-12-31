@@ -13,7 +13,7 @@ surfaces. All three work with your existing ImGui host.
 
 Start with [functions and ref parameters](docs/ui/functions.md),
 [Grid, Wrap and Stack](docs/ui/composition.md) or the
-[first-frame layout decision](docs/ui/deferred-row.md).
+[scope lifetime](docs/ui/scopes.md).
 See [package checks and performance limits](docs/ui/verification.md) before releasing.
 
 ## Repository layout
@@ -106,19 +106,21 @@ ImGui.TextUnformatted("Hello");
 
 Install `TedToolkit.Hexa.UI` for native defaults. Install
 `TedToolkit.Hexa.UI.Styles` to get both packages. Inside a visible window,
-keep the editor and its data in the owning view and read actions after Draw.
+open a scope and test native results on the line where you need them.
 
 ```csharp
 using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 
-var actions = new Ui().Row();
-actions.Muted("Local draft");
-actions.Spacer();
-var save = actions.Button("Save").Primary().Disabled(!canSave);
-actions.Draw();
-if (save.Clicked)
-    Save();
+using (var row = new Ui().Row())
+{
+    if (row.CheckBox("Network", ref enabled))
+        UpdateNetwork(enabled);
+
+    row.Spacer();
+    if (row.Button("Save").Primary().Disabled(!enabled).Clicked())
+        Save();
+}
 ```
 
 ## Quick start with RAII

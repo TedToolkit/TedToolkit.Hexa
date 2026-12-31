@@ -99,22 +99,33 @@ public readonly ref struct LayoutCheck
     /// <summary>Disable input for this checkbox.</summary>
     public LayoutCheck Disabled(bool disabled = true) => new(_layout, _label, disabled);
 
+    /// <summary>Submit once and update the caller's value before returning.</summary>
+    public bool Changed(ref bool value)
+    {
+        var slot = Queue(value);
+        ref readonly var result = ref slot.ReadNow();
+        value = result.Checked;
+        return result.Changed;
+    }
+
     /// <summary>Queue a snapshot and retain the destination only in the returned binding.</summary>
     public LayoutEdit<bool> Bind(ref bool value)
     {
-        var slot = _layout.Queue(new RowItem
-        {
-            Kind = ItemKind.CheckBox, Label = _label, Checked = value, Disabled = _disabled,
-        });
+        var slot = Queue(value);
         return new(slot, ref value, Read);
     }
+
+    private ItemSlot Queue(bool value) => _layout.Queue(new RowItem
+    {
+        Kind = ItemKind.CheckBox, Label = _label, Checked = value, Disabled = _disabled,
+    });
 
     private static bool Read(in RowItem item) => item.Checked;
 }
 
 public readonly ref partial struct Layout
 {
-    /// <summary>Configure a checkbox for Bind(ref value).</summary>
+    /// <summary>Configure a checkbox before calling Changed(ref value).</summary>
     public LayoutCheck CheckBox(string label) => new(this, label);
 
     /// <summary>Submit two bindings and write back before component notification.</summary>
@@ -132,16 +143,16 @@ public readonly ref partial struct Layout
 public readonly ref partial struct DeferredRow
 {
     /// <summary>Return a measured cell for a reusable layout function.</summary>
-    public Layout Cell(int? key = null) => new Layout(_lease.Get(RowState.Collecting)).Cell(key: key);
+    public Layout Cell(int? key = null) => Content.Cell(key: key);
 
-    /// <summary>Configure a checkbox for Bind(ref value).</summary>
-    public LayoutCheck CheckBox(string label) => new Layout(_lease.Get(RowState.Collecting)).CheckBox(label);
+    /// <summary>Configure a checkbox before calling Changed(ref value).</summary>
+    public LayoutCheck CheckBox(string label) => Content.CheckBox(label);
 
     /// <summary>Bind a flexible single-line editor to a caller-owned string.</summary>
     public LayoutEdit<string> Bind(TextInputBuilder editor, ref string value)
     {
         editor.Validate(value, true);
-        var slot = Append(new RowItem { Kind = ItemKind.Editor, Editor = editor, Label = value, Weight = 1 });
+        var slot = Append(new RowItem { Kind = ItemKind.Editor, Editor = editor, Label = value, Weight = 1, Inline = true });
         return new(slot, ref value, Read);
     }
 

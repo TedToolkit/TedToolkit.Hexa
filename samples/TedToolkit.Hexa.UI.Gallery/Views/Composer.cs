@@ -25,22 +25,24 @@ internal sealed class Composer(bool styled)
         ImGui.SeparatorText("Composer");
         ui.Text(title);
         ui.TextArea("##message").Draw(ref _draft);
-        var actions = ui.Row(gap);
-        var clear = actions.Button("Clear").Disabled(_draft.Length == 0);
-        actions.Spacer();
-        var example = showExample ? actions.Button("Example") : default;
-        var send = actions.Button("Send").Disabled(string.IsNullOrWhiteSpace(_draft));
-        if (styled)
+        RowButton clear, example, send;
+        using (var actions = ui.Row(gap))
         {
-            clear.Ghost();
-            send.Primary();
+            clear = actions.Button("Clear").Disabled(_draft.Length == 0);
+            actions.Spacer();
+            example = showExample ? actions.Button("Example") : default;
+            send = actions.Button("Send").Disabled(string.IsNullOrWhiteSpace(_draft));
+            if (styled)
+            {
+                clear.Ghost();
+                send.Primary();
+            }
         }
-        actions.Draw();
-        if (clear.Clicked)
+        if (clear.Clicked())
             _draft = "";
-        if (showExample && example.Clicked)
+        if (showExample && example.Clicked())
             _draft = "Could we review the layout together?";
-        if (send.Clicked)
+        if (send.Clicked())
         {
             _last = _draft;
             _draft = "";
