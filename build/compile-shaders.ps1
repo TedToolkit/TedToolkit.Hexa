@@ -3,12 +3,15 @@ $ErrorActionPreference = 'Stop'
 $directory = Join-Path $PSScriptRoot '../src/TedToolkit.Hexa.Rendering.SDL3/Shaders'
 Push-Location $directory
 try {
-    foreach ($stage in 'Vertex', 'Fragment') {
+    foreach ($name in 'Vertex', 'UvVertex', 'Fragment', 'OverlayVertex', 'OverlayFragment') {
+        $stage = if ($name.EndsWith('Vertex')) { 'Vertex' } else { 'Fragment' }
+        $source = if ($name.StartsWith('Overlay')) { 'Overlay.hlsl' } else { 'Surface.hlsl' }
         $profile = if ($stage -eq 'Vertex') { 'vs_6_0' } else { 'ps_6_0' }
-        $common = @('Surface.hlsl', '-E', "${stage}Main", '-T', $profile, '-O3', '-WX')
-        & $Dxc @common -Fo "$stage.dxil"
+        $common = @($source, '-E', "${stage}Main", '-T', $profile, '-O3', '-WX')
+        if ($name -eq 'UvVertex') { $common += @('-D', 'TEXTURED=1') }
+        & $Dxc @common -Fo "$name.dxil"
         if ($LASTEXITCODE) { throw "DXIL failed for $stage" }
-        & $Dxc @common -spirv -Fo "$stage.spv"
+        & $Dxc @common -spirv -Fo "$name.spv"
         if ($LASTEXITCODE) { throw "SPIR-V failed for $stage" }
     }
 } finally { Pop-Location }

@@ -363,38 +363,49 @@ dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --viewport
 
 ![Flange assembly in the SDL GPU viewport](docs/ui/viewport.png)
 
-Drag to orbit and scroll to zoom. Toggle the fasteners, exploded view,
-orthographic projection, supersampling and PBR. Adjust metal roughness and
-point-light strength with the sliders. The [sample](samples/TedToolkit.Hexa.UI.Gallery/ModelWindow.cs)
-uses four uploaded meshes to draw 18 parts. Prepare a resource in
-`GpuWindow.Ready()` with `_body = Device.CreateMesh(vertices, indices)`
-and create one `_panel = new Viewport(Device)` per panel. Inside `Draw()` use
+Click an individual bolt, drag to orbit and scroll to zoom. Switch the
+fasteners, exploded view, projection, supersampling, PBR, surface maps
+and image-based lighting independently. The [Gallery](samples/TedToolkit.Hexa.UI.Gallery/ModelWindow.cs)
+uses four meshes for 18 parts in four indexed draws.
 
 ```csharp
+// Once in Ready, with a persistent Scene and SceneNode fields
+_panel = new Viewport(Device);
+var mesh = Device.CreateMesh(vertices, indices, uv);
+var maps = Device.LoadMaps("paint.png", "normal.png", "orm.png");
+_joint = _scene.Group();
+_part = _joint.Add(mesh).Material(Material.Paint(Vector3.One).WithMaps(maps));
+
+// In Draw
+_joint.Local = Transform.Identity.RotateY(angle);
 using var window = Ui.Window("Assembly").FillViewport().Draw();
-using var view = window.Viewport(_panel).Lighting(Lighting.Custom).Draw();
-view.Light(Light.Directional(new Vector3(-1, 2, 1), Vector3.One, 2));
-view.Light(Light.Point(new Vector3(2, 1, -2), new Vector3(0.6f, 0.8f, 1), 4, 6));
-view.Mesh(_body).Material(paint).Draw();
-view.Mesh(_bolt).Transform(placement).Material(brass).Draw();
-view.Draw(_fasteners);
+using var view = window.Viewport(_panel).Draw();
+if (view.Clicked()) _selected = view.Pick(_scene)?.Node;
+view.Draw(_scene);
+if (_selected is { IsAlive: true } node) view.Outline(node).Draw();
 ```
 
-Use [Material.Paint and Material.Metal](docs/ui/viewport.md#materials-and-lighting)
-with linear RGB, or provide a metallic factor and roughness directly.
-Keep a [Scene](docs/ui/viewport.md#scene-data) for editable lists of lights
-and mesh instances. Direct declarations and groups can share a frame.
-The mesh reference identifies the uploaded buffers. Camera movement,
-color changes and repeated placements reuse them. Unchanged declarations
-reuse the previous color texture. The input consists of local float
-positions, normals and 32-bit indices. No geometry kernel is required.
-At 800 × 480, the [offscreen benchmark](docs/ui/viewport.md#offscreen-cost)
-with 18 occurrences of a 1,024-triangle mesh took 0.19–0.27 µs for a static
-PBR scene and 0.55–0.60 ms for a moving camera with a directional and a
-point light on Windows x64 (D3D12 and Vulkan). Simple shading took
-0.34–0.44 ms per orbit frame. All measured paths recorded **0 repeat uploads and 0 B** of
-managed allocations in the timed batches. See [ownership and device
-requirements](docs/ui/viewport.md).
+Choose [scene nodes](docs/ui/scene.md) for editable or selectable parts,
+`view.Mesh(mesh).Material(paint).Draw()` for a temporary draw and
+`view.Draw(span)` for ready-made commands. The mesh owns immutable
+buffers. A node identifies an occurrence without an application-supplied ID.
+A viewport owns its camera, image and input. Resources can be shared
+across viewports on the same device.
+
+[Materials](docs/ui/viewport.md#materials-and-lighting) take linear factors.
+UVs and texture maps are optional. The procedural studio works with no
+environment files. `.Environment(studio)` selects an optional prefiltered
+environment. For direct light alone use
+`.Lighting(Lighting.Custom with { Environment = 0 })` and add lights.
+No geometry kernel is required.
+
+At 800 × 480 the [offscreen benchmark](docs/ui/viewport.md#offscreen-cost)
+uses 18 instances of one 1,024-triangle mesh. An orbit uploads **0 instance
+bytes**, moving one part uploads **128 bytes**, and selecting another
+part updates **48 uniform bytes** without redrawing geometry. Both Windows
+backends measured **0 B managed allocation and zero repeat mesh uploads**
+after warmup. See [CPU submission costs](docs/ui/viewport.md#cpu-submission)
+for the cost of Fluent calls, tracked nodes and prebuilt spans.
 
 ## Packages
 

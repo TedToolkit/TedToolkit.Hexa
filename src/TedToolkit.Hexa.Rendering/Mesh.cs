@@ -10,6 +10,18 @@ public readonly record struct Vertex(Vector3 Position, Vector3 Normal);
 /// <summary>Immutable geometry on one device. Create it once per revision, outside the draw loop.</summary>
 public abstract class Mesh : IDisposable
 {
+    internal TriangleIndex? PickData { get; private set; }
+
+    /// <summary>CPU array payload retained for triangle picking, shared by all occurrences.</summary>
+    public long PickBytes => PickData?.Bytes ?? 0;
+
+    /// <summary>Whether the surface carries a UV channel.</summary>
+    public bool HasUV { get; protected init; }
+
+    /// <summary>Build one local acceleration structure shared by every occurrence.</summary>
+    protected void EnablePicking(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices) =>
+        PickData = new TriangleIndex(vertices, indices);
+
     internal object Owner { get; }
 
     /// <summary>True after the device buffers have been retired.</summary>
@@ -38,6 +50,7 @@ public abstract class Mesh : IDisposable
     {
         if (IsDisposed) return;
         IsDisposed = true;
+        PickData = null;
         Release();
         GC.SuppressFinalize(this);
     }
@@ -47,4 +60,8 @@ public abstract class Mesh : IDisposable
 }
 
 /// <summary>One occurrence of an uploaded mesh in a frame.</summary>
-public readonly record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Material Surface);
+public readonly record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Material Surface)
+{
+    /// <summary>Optional persistent identity. Anonymous draws leave this empty.</summary>
+    public SceneNode Node { get; init; }
+}

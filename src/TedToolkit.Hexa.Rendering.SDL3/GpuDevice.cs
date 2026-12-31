@@ -12,6 +12,11 @@ public sealed unsafe partial class GpuDevice : IDisposable
     internal SDLGPUDevicePtr Handle { get; private set; }
     internal SDLGPUGraphicsPipelinePtr Pipeline { get; private set; }
 
+    internal SDLGPUGraphicsPipelinePtr UvPipeline, OverlayPipeline;
+    internal SDLGPUSamplerPtr Repeat, Clamp, Nearest;
+    internal GpuMaps White = null!;
+    internal GpuEnvironment Empty = null!;
+
     /// <summary>SDL renderer used by the ImGui SDLRenderer3 backend.</summary>
     public SDLRendererPtr Renderer { get; private set; }
 
@@ -36,6 +41,13 @@ public sealed unsafe partial class GpuDevice : IDisposable
             Renderer = SDL.CreateGPURenderer(Handle, window);
             Check(!Renderer.IsNull);
             Pipeline = CreatePipeline();
+            UvPipeline = CreatePipeline(uv: true);
+            OverlayPipeline = CreatePipeline(overlay: true);
+            Repeat = Sampler(SDLGPUSamplerAddressMode.Repeat);
+            Clamp = Sampler(SDLGPUSamplerAddressMode.ClampToEdge);
+            Nearest = Sampler(SDLGPUSamplerAddressMode.ClampToEdge, SDLGPUFilter.Nearest);
+            White = (GpuMaps)CreateMaps(1, 1, [255, 255, 255, 255]);
+            Empty = CreateEnvironment(null);
         }
         catch
         {
@@ -78,6 +90,10 @@ public sealed unsafe partial class GpuDevice : IDisposable
         if (Handle.IsNull) return;
         SDL.WaitForGPUIdle(Handle);
         foreach (var resource in _resources.ToArray()) resource.Dispose();
+        foreach (var sampler in new[] { Repeat, Clamp, Nearest })
+            if (!sampler.IsNull) SDL.ReleaseGPUSampler(Handle, sampler);
+        if (!OverlayPipeline.IsNull) SDL.ReleaseGPUGraphicsPipeline(Handle, OverlayPipeline);
+        if (!UvPipeline.IsNull) SDL.ReleaseGPUGraphicsPipeline(Handle, UvPipeline);
         if (!Pipeline.IsNull) SDL.ReleaseGPUGraphicsPipeline(Handle, Pipeline);
         if (!Renderer.IsNull) SDL.DestroyRenderer(Renderer);
         SDL.DestroyGPUDevice(Handle);

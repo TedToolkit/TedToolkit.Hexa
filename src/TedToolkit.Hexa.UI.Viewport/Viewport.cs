@@ -11,6 +11,7 @@ public sealed class Viewport : IDisposable
     private static int _next;
     private readonly int _identity = Interlocked.Increment(ref _next);
     private readonly GpuTarget _target;
+    private bool _pressed, _dragged;
     private int _lastFrame = -1;
 
     /// <summary>Create a panel for the current GPU window.</summary>
@@ -22,16 +23,26 @@ public sealed class Viewport : IDisposable
     /// <summary>Actual GPU scene passes including the first visible frame.</summary>
     public long PassCount => _target.PassCount;
 
+    /// <summary>Indexed draws in the last geometry pass.</summary>
+    public int DrawCalls => _target.DrawCalls;
+
+    /// <summary>Total uploaded instance bytes.</summary>
+    public long InstanceBytes => _target.InstanceBytes;
+
+    /// <summary>Total display passes, including changes to selection.</summary>
+    public long CompositeCount => _target.CompositeCount;
+
     internal unsafe RenderFrame Begin(Vector2 extent, Vector4 background, int samples, Lighting? lights)
     {
         if (extent.X <= 0 || extent.Y <= 0) return default;
         var frame = ImGui.GetFrameCount();
         if (_lastFrame == frame) throw new InvalidOperationException("Use one viewport per visible panel.");
+        if (frame != _lastFrame + 1) _pressed = false;
         _lastFrame = frame;
         ImGui.PushID(_identity);
         try { ImGui.InvisibleButton("##mesh", extent); }
         finally { ImGui.PopID(); }
-        if (!ImGui.IsItemVisible()) return default;
+        if (!ImGui.IsItemVisible()) { _pressed = false; return default; }
 
         var io = ImGui.GetIO();
         const float zoomStep = 0.12f;
@@ -46,7 +57,14 @@ public sealed class Viewport : IDisposable
         var pixels = extent * io.DisplayFramebufferScale * samples;
         var width = Math.Max(1, (int)MathF.Round(pixels.X));
         var height = Math.Max(1, (int)MathF.Round(pixels.Y));
-        var view = _target.Begin(width, height, Camera.Project((float)width / height), background, lights);
+        if (ImGui.IsItemActivated()) { _pressed = true; _dragged = false; }
+        _dragged |= drag;
+        var click = _pressed && !_dragged && ImGui.IsMouseReleased(ImGuiMouseButton.Left);
+        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) _pressed = false;
+        var pointer = ImGui.IsItemHovered()
+            ? new PanelPointer((io.MousePos - ImGui.GetItemRectMin()) / extent, click, pixels.Y / extent.Y)
+            : new PanelPointer(new Vector2(-1), false, pixels.Y / extent.Y);
+        var view = _target.Begin(width, height, Camera.Project((float)width / height), background, lights, pointer);
         var image = new ImTextureRef(null, new ImTextureID(_target.Texture.Handle));
         ImGui.GetWindowDrawList().AddImage(image, ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
         return view;
@@ -70,6 +88,8 @@ public readonly ref struct ViewportBuilder
     private readonly Viewport? _panel;
     private Vector2 Extent { get; init; }
     private Lighting? Lights { get; init; }
+    private EnvironmentMap? Map { get; init; }
+    private bool OverrideMap { get; init; }
     private int Samples { get; init; }
     private Vector4 Clear { get; init; }
 
@@ -87,6 +107,10 @@ public readonly ref struct ViewportBuilder
     /// <summary>Render at twice the physical width and height. Uses four times as many pixels.</summary>
     public ViewportBuilder Supersample(bool enabled = true) => this with { Samples = enabled ? 2 : 1 };
 
+    /// <summary>Use device-owned diffuse and specular maps for this view.</summary>
+    public ViewportBuilder Environment(EnvironmentMap? map) =>
+        this with { Map = map, OverrideMap = true };
+
     /// <summary>Set the key light and environment for physical materials.</summary>
     public ViewportBuilder Lighting(scoped in Lighting lighting) => this with { Lights = lighting };
 
@@ -94,5 +118,6 @@ public readonly ref struct ViewportBuilder
     public ViewportBuilder Background(Vector4 color) => this with { Clear = color };
 
     /// <summary>Reserve an image and submit any changed geometry at the end of the scope.</summary>
-    public RenderFrame Draw() => _panel is null ? default : _panel.Begin(Extent, Clear, Samples, Lights);
+    public RenderFrame Draw() => _panel is null ? default : _panel.Begin(Extent, Clear, Samples,
+        OverrideMap ? (Lights ?? global::TedToolkit.Hexa.Rendering.Lighting.Studio) with { Map = Map } : Lights);
 }

@@ -36,7 +36,21 @@ struct LightBlock { float4 settings; Emitter items[64]; };
 cbuffer Lighting : register(b0, space3) { LightBlock lights; };
 #endif
 
-float3 shade(float3 normal, float3 toEye, float4 tint, float3 world, float4 factors, LIGHT_BLOCK rig)
+// Derive a tangent frame from the UV gradients. Preserve mirrored seams.
+float3 mappedNormal(float3 n, float3 detail, float3 dx, float3 dy, float2 du, float2 dv)
+{
+    float determinant = du.x * dv.y - du.y * dv.x;
+    float3 t = dx * dv.y - dy * du.y;
+    t -= n * dot(n, t);
+    if (abs(determinant) < 1e-12f || dot(t, t) < 1e-20f) return n;
+    t = normalize(t) * sign(determinant);
+    float3 b = cross(n, t);
+    b *= sign(dot(b, dy * du.x - dx * dv.x) * determinant);
+    return normalize(t * detail.x + b * detail.y + n * detail.z);
+}
+
+float3 shade(float3 normal, float3 toEye, float4 tint, float3 world, float4 factors, LIGHT_BLOCK rig,
+    float3 irradiance, float3 prefiltered, float2 lut, float occlusion)
 {
     float3 n = normalize(normal);
     if (tint.w == 0.0f)
@@ -83,7 +97,12 @@ float3 shade(float3 normal, float3 toEye, float4 tint, float3 world, float4 fact
     float3 envF = lerp(fresnel(f0, nv), f0, rough);
     float3 reflected = studio(reflect(-v, n), rough) * envF * (1.0f - 0.5f * alpha);
     float3 fill = (1.0f - envF) * diffuse * (0.36f + 0.24f * n.y);
-    float3 rgb = (direct + rig.settings.y * (fill + reflected)) * rig.settings.z;
+    if (rig.settings.w > 0)
+    {
+        reflected = prefiltered * (f0 * lut.x + lut.y);
+        fill = (1.0f - envF) * diffuse * irradiance;
+    }
+    float3 rgb = (direct + occlusion * rig.settings.y * (fill + reflected)) * rig.settings.z;
     // Compress bright highlights with one scalar to preserve their hue.
     float peak = max(max(rgb.x, rgb.y), rgb.z);
     const float knee = 0.72f;

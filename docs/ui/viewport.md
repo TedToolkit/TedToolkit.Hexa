@@ -10,8 +10,8 @@ geometry kernel.
 
 | Package | Owns | Dependencies |
 | --- | --- | --- |
-| TedToolkit.Hexa.Rendering | Vertex format, mesh lifetime contract, orbit camera, draw descriptions and change detection | System.Numerics |
-| TedToolkit.Hexa.Rendering.SDL3 | Device, upload, depth, graphics pipeline and shared texture | Rendering, Hexa.NET.SDL3 |
+| TedToolkit.Hexa.Rendering | Meshes, transforms, scene nodes, ray queries, orbit camera and draw descriptions | System.Numerics |
+| TedToolkit.Hexa.Rendering.SDL3 | Device, assets, instanced draws, selection and shared texture | Rendering, Hexa.NET.SDL3 |
 | TedToolkit.Hexa.UI.Viewport | Window integration, input and ImGui image submission | Rendering.SDL3, UI.SDL3 |
 
 The normal UI host keeps its existing renderer. The GPU host opts into
@@ -39,7 +39,7 @@ view.Mesh(_body).Color(aluminum).Draw();
 view.Mesh(_body).Transform(offset).Color(accent).Draw();
 ```
 
-- Each vertex is two float3 attributes, local position and normal. Use
+- Each vertex has local float3 position and normal, plus optional float2 UV. Use
   separate vertices for different corner normals at a sharp edge. Rebase
   large double coordinates before conversion. Use 32-bit triangle indices.
 - CreateMesh validates the spans, copies them to staging memory and submits
@@ -47,7 +47,7 @@ view.Mesh(_body).Transform(offset).Color(accent).Draw();
   A mesh owns immutable buffers on one device. Replace it when geometry
   changes and dispose the retired mesh outside the active drawing scope.
 - Mesh identity comes from the persistent resource reference. Draw only
-  records that reference, a world matrix and a tint. It cannot re-upload
+  records that reference, a world matrix, material and optional scene node. It cannot re-upload
   vertices. There is no lookup by label, call site, array address or hash.
 - Each viewport owns reusable ordered draw storage. Compare the current
   declarations with the previous successful pass, including count, camera,
@@ -100,9 +100,11 @@ the driver. The host can also save a hidden GPU frame with
 checks instead.
 
 The flange, sleeve, bolt and washer use four uploads. Eight placements of
-each fastener produce 18 indexed draws in a changed frame. Each occurrence
-has a separate transform and uniform block. GPU instancing could reduce
-the draw count in a future backend. An unchanged panel has zero scene
+each fastener give 18 parts in four indexed draws. Each compatible mesh
+and map set shares an instanced draw. A fullscreen composite applies
+the visible selection outline. Click to select a part or clear the selection
+on empty space. Maps toggles the body's surface maps. IBL switches between
+the baked and procedural studio. An unchanged panel has zero scene
 draws and still participates in the ImGui frame. The existing event loop
 sleeps when idle. Use `RequestFrame()` to wake it when a worker has queued
 a new model for the render thread.
@@ -119,6 +121,10 @@ the roughness slider affects the gold sleeve and washers. Fill controls
 a cool point light. Neither slider rebuilds the mesh buffers.
 
 ## Scene data
+
+For hierarchical parts use [scene nodes and picking](scene.md).
+The Gallery uses this path. Anonymous objects in the flat list have no
+selection identity.
 
 Keep a scene across frames when a model editor or simulation needs to
 change individual occurrences. Both the scene and direct API feed the same
@@ -168,8 +174,9 @@ Use linear RGB factors for materials. The metallic-roughness model uses a
 GGX specular lobe, Schlick Fresnel, diffuse energy sharing, a directional
 key light and an approximate procedural studio reflection. The preview
 uses a display curve and sRGB output. It needs only positions and normals.
-It does not implement HDR environment maps, texture maps, shadows,
-transmission or a complete glTF renderer. Keep the original
+Optional [material maps and environment cubes](scene.md#environment-and-baking)
+add UV detail and prefiltered reflections. Shadows, transmission and glTF
+scene import are outside this preview. Keep the original
 `.Color()` path for simple shaded inspection with its fixed light.
 Physical materials take values in [0, 1]. Perceptual roughness has a
 shader floor of 0.09 to keep the highlight finite. Set
@@ -179,9 +186,11 @@ lighting only. Exposure is a linear multiplier. All surfaces are opaque.
 The same [lighting functions](../../src/TedToolkit.Hexa.Rendering.SDL3/Shaders/Lighting.hlsli)
 are compiled with HLSL and embedded into Metal source. The CPU sends the
 active light count, environment, exposure and packed emitters as a fragment
-uniform block once per changed pass. Per-occurrence constants are separate
-from the immutable vertex and index streams. These small uniform updates
-are expected even when `UploadCount` stays unchanged.
+uniform block once per changed pass. A second vertex stream holds 128 bytes per instance.
+A camera change reuses that stream. A pose or material edit replaces the
+range between the first and last changed instances. The public counters
+separate mesh uploads, instance bytes, uniform bytes, indexed draws and
+composites.
 
 ## Device and shaders
 
@@ -191,11 +200,11 @@ existing `Hexa.NET.ImGui.Backends.SDL3` 1.0.18. The
 and [texture properties](https://wiki.libsdl.org/SDL3/SDL_GetTextureProperties)
 let SDLRenderer3 use an SDL texture directly. There is no CPU copy between
 the scene pass and the UI. The preview needs an SDL 3.4 GPU driver and
-support for RGBA8 color and D32 depth. Initialization fails with an SDL
+support for RGBA8 color, R32F tokens, RGBA16F cube sampling and D32 depth. Initialization fails with an SDL
 error if the requested device or pipeline is unavailable.
 
 The package embeds DXIL for D3D12, SPIR-V for Vulkan and Metal source for
-Metal. Rebuild both binaries from [Surface.hlsl](../../src/TedToolkit.Hexa.Rendering.SDL3/Shaders/Surface.hlsl)
+Metal. Rebuild the surface, UV and overlay binaries from the [shader sources](../../src/TedToolkit.Hexa.Rendering.SDL3/Shaders/)
 with a SPIR-V enabled [DXC](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.8.2505.1)
 by running `./build/compile-shaders.ps1 -Dxc <absolute-path-to-dxc>`.
 Keep the Metal source and the vertex uniform layout in sync. Only the
@@ -226,40 +235,80 @@ They verify 1,024 warmed frames with a moving camera and a metal surface
 through the real backend. They require one initial upload and 0 B
 of rendering-thread managed allocations per warmed frame. The readbacks
 are outside the allocation window. On macOS pass `--gpu metal` on a
-supported device. So far only Windows x64 D3D12 and Vulkan have been tested.
+supported device. The second GPU scenario checks instance batching, one
+changed record, release versus orbit, hidden selection, texture sampling,
+cube face and roughness level, invalid KTX data and another 1,024 moving
+frames with selection, visibility and IBL. So far only Windows x64 D3D12 and Vulkan have been tested.
 
 ## Offscreen cost
 
 Windows x64, .NET 11.0.1 Release, 800 × 480, one sample per pixel.
 Each column is the median batch mean from the final local run. The
 [benchmark](../../benchmarks/TedToolkit.Hexa.Rendering.Benchmark/Program.cs)
-uploads a 1,024-triangle ring once (61,440 bytes), then reuses that
-same mesh at one or 18 transforms. Visibility alternates 17 and 18.
-Each workload warms for at least a second, then measures nine batches.
+uploads two 1,024-triangle rings once. The plain mesh is 61,440 bytes and
+the UV version is 77,824 bytes. Each retains 102,400 bytes of CPU picking
+arrays. Each workload uses one of the meshes at one or 18 transforms,
+warms for at least a second, then measures nine batches.
 
-| Mean per frame | D3D12 | Vulkan |
-| --- | ---: | ---: |
-| Simple shading, static, one occurrence | 0.076 µs | 0.066 µs |
-| PBR scene, static, one occurrence | 0.080 µs | 0.061 µs |
-| Simple shading, static, 18 occurrences | 0.221 µs | 0.208 µs |
-| PBR scene, static, 18 occurrences | 0.272 µs | 0.186 µs |
-| Simple shading, orbit, one occurrence | 108.306 µs | 53.997 µs |
-| PBR, orbit, one occurrence | 130.068 µs | 67.248 µs |
-| Simple shading, orbit, 18 occurrences | 438.392 µs | 342.207 µs |
-| PBR, orbit, 18 occurrences | 601.965 µs | 553.739 µs |
-| Simple shading, toggle the last occurrence | 373.171 µs | 311.736 µs |
-| PBR, change roughness, 18 occurrences | 593.401 µs | 546.115 µs |
+| Mean per frame, 18 occurrences | D3D12 | Vulkan | Instance bytes/frame |
+| --- | ---: | ---: | ---: |
+| Simple shading, static | 0.840 µs | 0.950 µs | 0 |
+| PBR scene, static | 0.169 µs | 0.164 µs | 0 |
+| Simple shading, orbit | 676.170 µs | 565.281 µs | 0 |
+| PBR, orbit | 832.443 µs | 713.302 µs | 0 |
+| Toggle the last occurrence | 612.035 µs | 519.009 µs | 64 average |
+| PBR, change roughness on every occurrence | 921.339 µs | 783.524 µs | 2,304 |
+| Sweep a hover ray and submit tracked objects | 2.033 µs | 4.627 µs | 0 |
+| Change selection, composite only | 127.551 µs | 144.287 µs | 0 |
+| Move one joint | 876.197 µs | 789.302 µs | 128 |
+| UV maps and baked IBL, orbit | 801.737 µs | 743.501 µs | 0 |
+
+Each geometry pass uses one indexed draw and a composite. A changed
+selection alone submits 48 uniform bytes and a fullscreen triangle.
+An orbit frame submits 2,192 uniform bytes including the light block.
+All these paths reused the initial mesh buffers. The cost of the extra
+color target and composite is included. Timings on a shared desktop
+vary considerably with background work.
 
 The PBR scene uses a metallic surface, a directional key, a point light
 and the procedural studio. The static scene uses `view.Draw(scene)`.
 The physical orbit case declares each occurrence directly. The material
 case alternates roughness between 0.30 and 0.65 without moving the camera.
-The final run was taken after the separate package-consumer build ended.
+The textured case uses a directional key, the baked studio and all three material maps.
 
-Static batches time 8,192 CPU declarations of the entire frame and assert
+Static and hover batches time 8,192 CPU declarations of the entire frame and assert
 zero scene passes. Dynamic batches render 128 frames, wait for GPU idle
 once at the end and amortize that wait across the batch. This measures
 offscreen throughput. It excludes window presentation, ImGui compositing,
 model generation and the initial upload. Scheduling and device load affect
-these numbers. Both drivers recorded zero repeat uploads and zero managed
+these numbers. Both drivers recorded zero repeat mesh uploads and zero managed
 bytes in every timed batch. This budget excludes native and GPU memory.
+
+## CPU submission
+
+Run `dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --cpu`.
+A recording target isolates declaration and change detection from graphics
+drivers. Every workload uses the same paint and triangle mesh. The span
+contains prebuilt commands. The Fluent case reconstructs the command
+from the same inputs each frame. Tracked nodes retain their local pose.
+Motion changes a single joint. The ray hits its child. Each case warms for
+at least 300 ms and reports the median of nine batch means. No measured
+batch allocated managed memory on the rendering thread.
+
+| CPU time per frame | 18 parts | 1,024 parts | 10,000 parts |
+| --- | ---: | ---: | ---: |
+| Prebuilt span | 0.159 µs | 5.188 µs | 45.938 µs |
+| Fluent mesh calls | 0.414 µs | 18.202 µs | 172.381 µs |
+| Tracked scene | 0.161 µs | 7.507 µs | 64.312 µs |
+| Tracked with an outline | 0.168 µs | 7.498 µs | 73.331 µs |
+| Tracked with one ray query | 0.263 µs | 7.639 µs | 62.188 µs |
+| Move a joint | 0.469 µs | 10.777 µs | 104.181 µs |
+| Move a joint and pick | 1.472 µs | 11.084 µs | 124.825 µs |
+
+On this Windows x64 .NET 11 Release run the builder occupies 120 bytes
+and a draw 128 bytes. The JIT may elide copies. Sizes alone do not
+measure copying. The builder constructs a new value from its unchanged
+fields on each call. Submission borrows commands by readonly reference.
+The scene still visits visible occurrences and compares commands on
+unchanged frames. Editing the hierarchy invalidates the scene pick index.
+GPU batching and transfers are measured separately in the offscreen run.

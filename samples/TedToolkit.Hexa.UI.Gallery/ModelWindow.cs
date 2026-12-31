@@ -14,7 +14,13 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
     private static readonly Vector4 Enamel = new(0.18f, 0.72f, 0.7f, 1);
     private static readonly Vector4 Canvas = new(0.103f, 0.136f, 0.19f, 1);
     private static readonly OrbitCamera Home = new() { Target = new(0, -0.21f, 0), Distance = 3.9f, Pitch = 0.62f, Yaw = 0.38f };
-    private Mesh _body = null!, _sleeve = null!, _bolt = null!, _washer = null!;
+    private readonly Scene _scene = new();
+    private SceneNode _body, _sleeve, _fasteners;
+    private readonly SceneNode[] _bolts = new SceneNode[Fasteners], _washers = new SceneNode[Fasteners];
+    private SceneNode? _selected;
+    private EnvironmentMap _studio = null!;
+    private MaterialMaps _paint = null!;
+    private bool _ibl = true, _texture = true;
     private Viewport _panel = null!;
     private string _status = null!;
     private static readonly Material Coating = Material.Paint(new(0.016f, 0.31f, 0.29f), 0.32f);
@@ -22,7 +28,6 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
     private bool _physical = true;
     private float _roughness = 0.27f;
     private float _fill = 4;
-    private readonly Scene _fasteners = new();
     private bool _showFasteners = true;
     private bool _exploded;
     private bool _smooth = true;
@@ -34,29 +39,38 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
     protected override void Ready()
     {
         _panel = new Viewport(Device) { Camera = Home };
-        _body = TurnedPart.Create(Device, RoundSides, [
+        var path = Path.Combine(AppContext.BaseDirectory, "Studio");
+        _studio = Device.LoadEnvironment(path);
+        _paint = Device.LoadMaps(Path.Combine(path, "paint.png"), Path.Combine(path, "normal.png"), Path.Combine(path, "orm.png"));
+        var body = TurnedPart.Create(Device, RoundSides, [
             new(1.36f, -0.34f), new(1.4f, -0.30f), new(1.4f, -0.19f),
             new(1.37f, -0.17f), new(1.37f, -0.12f), new(1.4f, -0.10f),
             new(1.4f, 0.06f), new(1.36f, 0.1f), new(0.84f, 0.1f),
             new(0.77f, 0.17f), new(0.77f, 0.42f), new(0.72f, 0.47f),
-            new(0.57f, 0.47f), new(0.57f, -0.34f)]);
-        _sleeve = TurnedPart.Create(Device, RoundSides, [
+            new(0.57f, 0.47f), new(0.57f, -0.34f)], textured: true);
+        var sleeve = TurnedPart.Create(Device, RoundSides, [
             new(0.57f, -0.32f), new(0.57f, 0.47f), new(0.65f, 0.47f),
             new(0.65f, 0.53f), new(0.62f, 0.56f), new(0.47f, 0.56f),
             new(0.44f, 0.53f), new(0.44f, -0.32f)]);
-        _bolt = TurnedPart.Create(Device, HexSides, [
+        var bolt = TurnedPart.Create(Device, HexSides, [
             new(0.125f, 0.14f), new(0.125f, 0.25f), new(0.105f, 0.27f),
             new(0.052f, 0.27f), new(0.052f, 0.20f), new(0, 0.20f), new(0, 0.14f)], flat: true);
-        _washer = TurnedPart.Create(Device, RoundSides, [
+        var washer = TurnedPart.Create(Device, RoundSides, [
             new(0.165f, 0.1f), new(0.165f, 0.13f), new(0.155f, 0.14f),
             new(0.08f, 0.14f), new(0.08f, 0.1f)]);
+        var root = _scene.Group();
+        _body = root.Add(body);
+        _sleeve = root.Add(sleeve);
+        _fasteners = root.Group();
         for (var i = 0; i < Fasteners; i++)
         {
-            var placement = Matrix4x4.CreateTranslation(BoltCircle, 0, 0)
-                * Matrix4x4.CreateRotationY(i * MathF.Tau / Fasteners);
-            _fasteners.Objects.Add(new(_washer, placement, default));
-            _fasteners.Objects.Add(new(_bolt, placement, Stainless));
+            var angle = i * MathF.Tau / Fasteners;
+            var station = _fasteners.Group();
+            station.Local = Transform.Identity.RotateY(angle);
+            _washers[i] = station.Add(washer).At(BoltCircle, 0, 0);
+            _bolts[i] = station.Add(bolt).At(BoltCircle, 0, 0);
         }
+        _selected = _bolts[^1];
         _status = $"HEXA    /    3D       Flange assembly    /    {Device.Driver}    /    {Device.UploadCount} mesh uploads";
     }
 
@@ -77,7 +91,8 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
                 _roughness = 0.27f;
                 _fill = 4;
                 _exploded = false;
-                _showFasteners = true;
+                _showFasteners = _physical = _smooth = _texture = _ibl = true;
+                _selected = null;
             }
         }
         using (var grid = window.Grid(2))
@@ -85,26 +100,29 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
             using (grid.Cell()) window.Slider("Roughness").Range(0f, 1f).Disabled(!_physical).Draw(ref _roughness);
             using (grid.Cell()) window.Slider("Fill").Range(0f, 20f).Disabled(!_physical).Draw(ref _fill);
         }
-        window.Text("Drag to orbit     /     Scroll to zoom");
-        using var view = window.Viewport(_panel).Lighting(Lighting.Studio).Background(Canvas).Supersample(_smooth).Draw();
+        using (var row = window.Row())
+        {
+            row.CheckBox("Maps", ref _texture);
+            row.CheckBox("IBL", ref _ibl);
+            row.Text("Click to select    /    Drag to orbit    /    Scroll to zoom");
+        }
+        using var view = window.Viewport(_panel).Environment(_ibl ? _studio : null)
+            .Background(Canvas).Supersample(_smooth).Draw();
         if (_physical) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));
         var bronze = _physical ? Material.Metal(new(0.96f, 0.59f, 0.19f), _roughness) : Material.Simple(Brass);
         var steel = _physical ? Stainless : Material.Simple(Steel);
         var lift = _exploded ? 0.21f : 0;
-        view.Mesh(_body).Material(_physical ? Coating : Material.Simple(Enamel)).Draw();
-        view.Mesh(_sleeve).Transform(Matrix4x4.CreateTranslation(0, lift, 0)).Material(bronze).Draw();
-        if (_showFasteners)
+        _body.Surface = _physical ? Coating.WithMaps(_texture ? _paint : null) : Material.Simple(Enamel);
+        _sleeve.At(0, lift, 0).Material(bronze);
+        _fasteners.Visible = _showFasteners;
+        for (var i = 0; i < Fasteners; i++)
         {
-            for (var i = 0; i < _fasteners.Objects.Count; i += 2)
-            {
-                var washer = _fasteners.Objects[i];
-                _fasteners.Objects[i] = washer with { Surface = bronze };
-                var bolt = washer.Transform;
-                bolt.M42 += lift;
-                _fasteners.Objects[i + 1] = new(_bolt, bolt, steel);
-            }
-            view.Draw(_fasteners);
+            _washers[i].Surface = bronze;
+            _bolts[i].At(BoltCircle, lift, 0).Material(steel);
         }
+        if (view.Clicked()) _selected = view.Pick(_scene)?.Node;
+        view.Draw(_scene);
+        if (_selected is { IsVisible: true } node) view.Outline(node).Draw();
         return false;
     }
 }

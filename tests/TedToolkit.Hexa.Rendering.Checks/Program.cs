@@ -12,6 +12,7 @@ Reject<ArgumentOutOfRangeException>(() => Mesh.Validate(triangle, [0, 1, 3]));
 Reject<ArgumentException>(() => Mesh.Validate([default], [0, 0, 0]));
 
 var device = new object();
+VerifyHierarchy(device, triangle, indices);
 using var body = new TestMesh(device);
 using var other = new TestMesh(device);
 using var panel = new TestTarget(device);
@@ -111,6 +112,106 @@ Console.WriteLine("Mesh validation, identity, removal, resize and scope copies p
 if (args is ["--gpu", var driver]) GpuChecks.Run(driver, triangle, indices);
 else if (args.Length != 0) throw new ArgumentException("Expected --gpu <driver> or no options.");
 
+static void VerifyHierarchy(object owner, Vertex[] vertices, uint[] elements)
+{
+    using var mesh = new TestMesh(owner);
+    mesh.Index(vertices, elements);
+    using var panel = new TestTarget(owner);
+    var scene = new Scene();
+    var root = scene.Group();
+    var arm = root.Group().At(1, 0, 0);
+    var node = arm.Add(mesh).At(-1, 0, 0);
+    var far = scene.Add(mesh).At(0, 0, 1);
+    var copy = node;
+    Check(copy.IsAlive && node.Parent == arm && node.WorldMatrix == Matrix4x4.Identity);
+    Reject<InvalidOperationException>(() => root.Reparent(node));
+    Reject<ArgumentException>(() => arm.Reparent(new Scene().Group()));
+    root.Local = Transform.Identity.RotateY(MathF.PI / 2);
+    Check(Vector3.Distance(arm.WorldMatrix.Translation, -Vector3.UnitZ) < 1e-5f);
+    root.Local = Transform.Identity;
+    node.Local = node.Local with { Scale = new(3, 2, 0.5f) };
+    var hit = scene.Pick(Vector3.Zero, Vector3.UnitZ * 2);
+    Check(hit is { Distance: 0.25f, Triangle: 0 } && hit.Value.Node == node && hit.Value.Normal == Vector3.UnitZ);
+    Check(scene.Pick(Vector3.Zero, Vector3.UnitZ, 0.2f) is null);
+    Check(mesh.PickBytes > 0);
+    node.Picking = PickMode.Occlude;
+    Check(scene.Pick(Vector3.Zero, Vector3.UnitZ) is null);
+    node.Picking = PickMode.Ignore;
+    Check(scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == far);
+    node.Picking = PickMode.Select;
+    node.Mesh = null;
+    Check(scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == far);
+    node.Mesh = mesh;
+    Check(scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == node);
+    root.Visible = false;
+    Check(node.Visible && !node.IsVisible && scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == far);
+    root.Visible = true;
+    var world = node.WorldMatrix;
+    node.Reparent(root, keepWorld: true);
+    Check(world == node.WorldMatrix && scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == node);
+    arm.Local = Transform.Identity with { Scale = Vector3.Zero };
+    Reject<InvalidOperationException>(() => node.Reparent(arm, keepWorld: true));
+    Check(node.Parent == root);
+    arm.Local = Transform.Identity.RotateY(0.7f) with { Scale = new(1, 2, 3) };
+    Reject<InvalidOperationException>(() => node.Reparent(arm, keepWorld: true));
+    Check(node.Parent == root);
+    var pointer = new PanelPointer(new(0.5f), true, 2);
+    using (var frame = panel.Begin(240, 120, Matrix4x4.Identity, Vector4.Zero, pointer: pointer))
+    {
+        Check(frame.Clicked() && frame.Pick(scene)?.Node == node);
+        using (frame.Transform(Transform.Identity.Translate(0, 0, 0.25f)))
+        {
+            Check(frame.Pick(scene) is { Distance: 0.5f });
+            frame.Draw(scene);
+        }
+        frame.Outline(root).Draw();
+    }
+    Check(panel.Count == 2 && panel.Selection == (1, 1, 4f));
+    using var otherPanel = new TestTarget(owner);
+    foreach (bool ortho in new[] { false, true })
+    {
+        var camera = new OrbitCamera { Orthographic = ortho, Yaw = 0.04f };
+        using var frame = otherPanel.Begin(320, 160, camera.Project(2), Vector4.Zero, pointer: pointer);
+        Check(frame.Pick(scene)?.Node == far);
+        frame.Draw(scene);
+    }
+    for (var i = -128; i < 1024; ++i)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        root.At((i & 1) * 0.01f, 0, 0);
+        far.Visible = (i & 2) == 0;
+        using (var frame = panel.Begin(128, 128, Matrix4x4.Identity, Vector4.Zero, pointer: pointer))
+        {
+            Check(frame.Pick(scene)?.Node == node);
+            frame.Draw(scene);
+            frame.Outline(node).Draw();
+        }
+        if (i >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == before);
+    }
+    root.Remove();
+    var replacement = scene.Add(mesh);
+    Check(!copy.IsAlive && !arm.IsAlive && copy != replacement && replacement.IsAlive);
+    Reject<InvalidOperationException>(() => copy.At(0, 0, 0));
+    Check(scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == replacement);
+    replacement.Remove();
+    far.Remove();
+    Check(scene.Pick(Vector3.Zero, Vector3.UnitZ) is null && !mesh.IsDisposed);
+    var carrier = scene.Group();
+    for (int i = 0; i < 128; ++i) carrier.Add(mesh).At(i + 2, 0, 0);
+    var moving = carrier.Add(mesh);
+    Check(scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == moving);
+    for (int i = -128; i < 1024; i++)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        moving.At((i & 1) == 0 ? 0 : -2, 0, 0);
+        carrier.Visible = (i & 2) == 0;
+        var picked = scene.Pick(Vector3.Zero, Vector3.UnitZ);
+        Check((picked?.Node == moving) == ((i & 3) == 0));
+        if (i >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == before);
+    }
+    Console.WriteLine("Hierarchy, picking, stale handles and 1024 moving frames passed at 0 B.");
+}
+
 static void Check(bool ok, [CallerArgumentExpression(nameof(ok))] string? expression = null)
 {
     if (!ok) throw new InvalidOperationException(expression);
@@ -125,6 +226,7 @@ static void Reject<T>(Action run) where T : Exception
 
 sealed class TestMesh(object device) : Mesh(device)
 {
+    internal void Index(Vertex[] vertices, uint[] elements) => EnablePicking(vertices, elements);
     internal int Releases;
     protected override void Release() => Releases++;
 }
@@ -132,6 +234,9 @@ sealed class TestMesh(object device) : Mesh(device)
 sealed class TestTarget(object device) : RenderTarget(device)
 {
     internal int Resizes, Count;
+    internal (int, int, float) Selection;
+    protected override void Composite(int first, int last, Vector4 color, float width)
+        => Selection = (first, last, width);
     protected override void Resize(int width, int height) => Resizes++;
     protected override void Render(in Matrix4x4 camera, Vector4 background, ReadOnlySpan<MeshDraw> draws)
         => Count = draws.Length;

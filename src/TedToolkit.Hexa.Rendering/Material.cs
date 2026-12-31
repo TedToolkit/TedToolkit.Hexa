@@ -27,6 +27,12 @@ public readonly record struct Material
         IsPhysical = true;
     }
 
+    /// <summary>Optional images shared across occurrences.</summary>
+    public MaterialMaps? Maps { get; private init; }
+
+    /// <summary>Bind immutable maps. Meshes using this surface require a UV channel.</summary>
+    public Material WithMaps(MaterialMaps? maps) => this with { Maps = maps };
+
     /// <summary>Simple shaded tint for technical inspection.</summary>
     public static Material Simple(Vector4 tint) => new(tint);
 
@@ -39,9 +45,12 @@ public readonly record struct Material
     public static Material Paint(Vector3 color, float roughness = 0.45f) => new(color, 0, roughness);
 }
 
-/// <summary>Optional key light, procedural environment gain and exposure multiplier.</summary>
+/// <summary>Optional key light, environment gain and exposure multiplier.</summary>
 public readonly record struct Lighting(Light Key, float Environment, float Exposure)
 {
+    /// <summary>Optional prefiltered environment. Omit for procedural studio lighting.</summary>
+    public EnvironmentMap? Map { get; init; }
+
     /// <summary>High side light with broad studio reflections.</summary>
     public static Lighting Studio { get; } = new(Light.Directional(new(-0.45f, 0.85f, 0.65f), Vector3.One, 2.6f), 0.9f, 1);
 

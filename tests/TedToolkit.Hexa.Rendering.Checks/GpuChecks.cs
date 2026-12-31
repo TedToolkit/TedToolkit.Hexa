@@ -49,9 +49,148 @@ internal static unsafe class GpuChecks
             VerifyWindow(device, mesh);
             var expectedBytes = vertices.Length * sizeof(Vertex) + indices.Length * sizeof(uint);
             Require(device.UploadCount == 1 && device.UploadedBytes == expectedBytes);
-            Console.WriteLine($"{driver} depth, clear, resize, first-frame image, orbit, zoom, AA and 1024 UI frames passed. 1 upload, 0 B/frame.");
+            VerifyInstances(device, mesh);
+            VerifyCube(device, mesh);
+            Console.WriteLine($"{driver} depth, clear, resize, first-frame image, orbit, zoom, AA and 1024 UI frames passed. Instancing, selection, UV, IBL and 1024 changing frames at 0 B/frame.");
         }
         finally { SDL.Quit(); }
+    }
+
+    private static void VerifyCube(GpuDevice device, Mesh mesh)
+    {
+        // A small in-memory KTX2 fixture with two levels in smallest-first storage order.
+        // Positive Z is red at the base and green at the roughest level. Other faces are blue.
+        var folder = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = folder.FullName;
+            var diffuse = Path.Combine(path, "diffuse.ktx2");
+            var specular = Path.Combine(path, "specular.ktx2");
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Studio", "brdf.png"), Path.Combine(path, "brdf.png"));
+            using (var writer = new BinaryWriter(File.Create(specular)))
+            {
+                writer.Write(new byte[] { 0xab, 75, 84, 88, 32, 50, 48, 0xbb, 13, 10, 26, 10 });
+                foreach (var field in new[] { 97, 2, 2, 2, 0, 0, 6, 2, 0 }) writer.Write(field);
+                writer.Write(new byte[32]);
+                foreach (var field in new long[] { 176, 192, 192, 128, 48, 48 }) writer.Write(field);
+                foreach (int area in new[] { 1, 4 })
+                for (int face = 0; face < 6; ++face)
+                for (int i = 0; i < area; ++i)
+                {
+                    writer.Write((Half)(face == 4 && area == 4 ? 2 : 0));
+                    writer.Write((Half)(face == 4 && area == 1 ? 2 : 0));
+                    writer.Write((Half)(face != 4 ? 2 : 0));
+                    writer.Write((Half)1);
+                }
+            }
+            File.Copy(specular, diffuse);
+            using var env = device.LoadEnvironment(path);
+            using var target = device.CreateTarget();
+            var camera = new OrbitCamera();
+            int Color(float roughness)
+            {
+                // Use an odd extent to sample exactly along +Z, even for the one-texel cube level.
+                using (var frame = target.Begin(65, 65, camera.Project(1), Vector4.UnitW, Lighting.Custom with { Map = env }))
+                    frame.Mesh(mesh).Material(Material.Metal(Vector3.One, roughness)).Draw();
+                Require(SDL.SetRenderTarget(device.Renderer, target.Texture));
+                var rgb = Read(device.Renderer, 32);
+                Require(SDL.SetRenderTarget(device.Renderer, default(SDLTexturePtr)));
+                return rgb;
+            }
+            var smooth = Color(0);
+            var rough = Color(1);
+            Console.WriteLine($"Cube +Z smooth {smooth:X6}, rough {rough:X6}");
+            Require((smooth >> 16) > (smooth >> 8 & 255) && (smooth & 255) == 0);
+            Require((rough >> 8 & 255) > (rough >> 16) && (rough & 255) == 0);
+            File.WriteAllBytes(specular, [0, 1, 2]);
+            var rejected = false;
+            try { using var invalid = device.LoadEnvironment(path); }
+            catch (InvalidDataException) { rejected = true; }
+            Require(rejected);
+        }
+        finally { folder.Delete(recursive: true); }
+    }
+
+    private static void VerifyInstances(GpuDevice device, Mesh mesh)
+    {
+        const int size = 128;
+        var path = Path.Combine(AppContext.BaseDirectory, "Studio");
+        using var env = device.LoadEnvironment(path);
+        using var maps = device.CreateMaps(1, 1, [255, 0, 0, 255]);
+        using var paint = device.LoadMaps(Path.Combine(path, "paint.png"), Path.Combine(path, "normal.png"), Path.Combine(path, "orm.png"));
+        using var uv = device.CreateMesh([
+            new(new(-0.8f, -0.8f, 0.5f), Vector3.UnitZ), new(new(0.8f, -0.8f, 0.5f), Vector3.UnitZ),
+            new(new(0, 0.8f, 0.5f), Vector3.UnitZ)], [0, 1, 2], [Vector2.Zero, Vector2.UnitX, Vector2.UnitY]);
+        Require(uv.HasUV && !mesh.HasUV && device.UploadedBytes == 84 + 108);
+        using var panel = device.CreateTarget();
+        using (var invalid = panel.Begin(size, size, Matrix4x4.Identity, Vector4.Zero))
+        {
+            bool rejected = false;
+            try { invalid.Mesh(mesh).Material(Material.Paint(Vector3.One).WithMaps(maps)).Draw(); }
+            catch (ArgumentException) { rejected = true; }
+            Require(rejected);
+        }
+        var scene = new Scene();
+        var front = scene.Add(uv).At(0, 0, -0.1f).Material(Material.Simple(Vector4.One).WithMaps(maps));
+        var behind = scene.Add(mesh);
+        for (int i = 1; i < 8; ++i) scene.Add(mesh).At(i * 2, 0, 0);
+        var pointer = new PanelPointer(new(0.5f), false);
+        var lights = Lighting.Custom with { Map = env, Environment = 1 };
+
+        void Submit(SceneNode selected)
+        {
+            using var frame = panel.Begin(size, size, Matrix4x4.Identity, Vector4.UnitW, lights, pointer);
+            Require(frame.Pick(scene)?.Node == front);
+            frame.Draw(scene);
+            if (selected.IsAlive) frame.Outline(selected).Width(4).Color(new(0, 1, 0, 1)).Draw();
+        }
+
+        int CountGreen()
+        {
+            Require(SDL.SetRenderTarget(device.Renderer, panel.Texture));
+            Pixel(device.Renderer, size / 2, true);
+            var surface = SDL.RenderReadPixels(device.Renderer, default);
+            Require(!surface.IsNull);
+            var count = 0;
+            try
+            {
+                byte r, g, b, a;
+                for (int x = 0; x < size; ++x)
+                {
+                    Require(SDL.ReadSurfacePixel(surface, x, size / 2, &r, &g, &b, &a));
+                    if (g == 255 && r == 0 && b == 0) count++;
+                }
+            }
+            finally { SDL.DestroySurface(surface); }
+            Require(SDL.SetRenderTarget(device.Renderer, default(SDLTexturePtr)));
+            return count;
+        }
+
+        Submit(default);
+        Require(CountGreen() == 0);
+        Submit(behind);
+        Require(CountGreen() == 0);
+        Submit(front);
+        Require(CountGreen() > 0);
+        Require(panel.DrawCalls == 2 && panel.InstanceBytes == 9 * 128 && panel.InstanceUploads == 1);
+        Require(panel.CompositeCount == 4 && panel.PassCount == 2);
+        var physical = Material.Paint(Vector3.One).WithMaps(paint);
+        front.Surface = physical;
+        Submit(default);
+        Require(panel.InstanceBytes == 9 * 128 + 128);
+        Require(SDL.SetRenderTarget(device.Renderer, panel.Texture));
+        Require(Read(device.Renderer, size / 2) != 0);
+        Require(SDL.SetRenderTarget(device.Renderer, default(SDLTexturePtr)));
+        for (int i = -128; i < 1024; i++)
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            front.At((i & 1) * 0.02f, 0, -0.1f);
+            behind.Visible = (i & 2) != 0;
+            Submit((i & 4) == 0 ? front : behind);
+            if (i >= 0) Require(GC.GetAllocatedBytesForCurrentThread() == before);
+        }
+        Require(device.UploadCount == 2);
+        device.WaitIdle();
     }
 
     private static void VerifyLighting(GpuDevice device, Mesh mesh)
@@ -99,6 +238,7 @@ internal static unsafe class GpuChecks
         var renderer = (Backend.SDLRenderer*)device.Renderer.Handle;
         Require(Backend.ImGuiImplSDL3.SDLRenderer3Init(renderer));
         using var panel = new Viewport(device);
+        int clicks = 0;
         try
         {
             for (var i = -128; i < 1024; i++)
@@ -121,6 +261,12 @@ internal static unsafe class GpuChecks
             Require(panel.Camera.Yaw != initial.Yaw && panel.Camera.Pitch != initial.Pitch);
             io.AddMouseButtonEvent(0, false);
             SubmitInputFrame();
+            Require(clicks == 0);
+            io.AddMouseButtonEvent(0, true);
+            SubmitInputFrame();
+            io.AddMouseButtonEvent(0, false);
+            SubmitInputFrame();
+            Require(clicks == 1);
             io.AddMouseWheelEvent(0, 1);
             SubmitInputFrame();
             Require(panel.Camera.Distance < initial.Distance);
@@ -137,6 +283,7 @@ internal static unsafe class GpuChecks
                 using (var window = Ui.Window("Mesh").FillViewport().Borderless().Draw())
                 {
                     using var view = window.Viewport(panel).Supersample(smooth).Draw();
+                    if (view.Clicked()) clicks++;
                     if (physical)
                     {
                         view.Light(Light.Point(new(1, 1, 2), Vector3.One, 2, 5));

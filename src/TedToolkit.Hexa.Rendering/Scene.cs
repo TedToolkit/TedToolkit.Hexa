@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace TedToolkit.Hexa.Rendering;
 
 /// <summary>Optional reusable group of render data. The device retains ownership of the mesh buffers.</summary>
-public sealed class Scene
+public sealed partial class Scene
 {
     /// <summary>Draw order. Repeated entries can reference the same mesh.</summary>
     public List<MeshDraw> Objects { get; } = new();

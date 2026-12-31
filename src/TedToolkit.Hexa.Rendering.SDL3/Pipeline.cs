@@ -8,39 +8,53 @@ public sealed unsafe partial class GpuDevice
     internal const SDLPixelFormat ColorFormat = SDLPixelFormat.Rgba32;
     internal const SDLGPUTextureFormat DepthFormat = SDLGPUTextureFormat.D32Float;
 
-    private SDLGPUGraphicsPipelinePtr CreatePipeline()
+    private SDLGPUGraphicsPipelinePtr CreatePipeline(bool uv = false, bool overlay = false)
     {
-        var vert = LoadShader(SDLGPUShaderStage.Vertex);
+        var vert = LoadShader(SDLGPUShaderStage.Vertex, uv, overlay);
         SDLGPUShaderPtr frag = default;
         try
         {
-            frag = LoadShader(SDLGPUShaderStage.Fragment);
-            var stream = new SDLGPUVertexBufferDescription { Pitch = (uint)sizeof(Vertex) };
-            var attributes = stackalloc SDLGPUVertexAttribute[]
+            frag = LoadShader(SDLGPUShaderStage.Fragment, false, overlay);
+            var streams = stackalloc SDLGPUVertexBufferDescription[]
             {
-                new() { Location = 0, Format = SDLGPUVertexElementFormat.Float3 },
-                new() { Location = 1, Format = SDLGPUVertexElementFormat.Float3, Offset = (uint)sizeof(Vector3) },
+                new() { Pitch = (uint)sizeof(Vertex) + (uv ? (uint)sizeof(Vector2) : 0) },
+                new() { Slot = 1, Pitch = (uint)sizeof(Instance), InputRate = SDLGPUVertexInputRate.Instance },
             };
-            var color = new SDLGPUColorTargetDescription { Format = SDL.GetGPUTextureFormatFromPixelFormat(ColorFormat) };
+            var attributes = stackalloc SDLGPUVertexAttribute[11];
+            attributes[0] = new() { Format = SDLGPUVertexElementFormat.Float3 };
+            attributes[1] = new() { Location = 1, Format = SDLGPUVertexElementFormat.Float3, Offset = (uint)sizeof(Vector3) };
+            if (uv) attributes[2] = new() { Location = 2, Format = SDLGPUVertexElementFormat.Float2, Offset = (uint)sizeof(Vertex) };
+            uint count = uv ? 3u : 2u;
+            for (uint i = 0; i < sizeof(Instance) / sizeof(Vector4); i++, count++)
+                attributes[count] = new()
+                {
+                    Location = count, BufferSlot = 1, Format = SDLGPUVertexElementFormat.Float4,
+                    Offset = i * (uint)sizeof(Vector4),
+                };
+            var colors = stackalloc SDLGPUColorTargetDescription[]
+            {
+                new() { Format = SDL.GetGPUTextureFormatFromPixelFormat(ColorFormat) },
+                new() { Format = SDLGPUTextureFormat.R32Float },
+            };
             var info = new SDLGPUGraphicsPipelineCreateInfo
             {
                 VertexShader = vert,
                 FragmentShader = frag,
                 PrimitiveType = SDLGPUPrimitiveType.Trianglelist,
-                VertexInputState = new()
+                VertexInputState = overlay ? default : new()
                 {
-                    VertexBufferDescriptions = &stream, NumVertexBuffers = 1,
-                    VertexAttributes = attributes, NumVertexAttributes = 2,
+                    VertexBufferDescriptions = streams, NumVertexBuffers = 2,
+                    VertexAttributes = attributes, NumVertexAttributes = count,
                 },
                 RasterizerState = new() { EnableDepthClip = 1 },
-                DepthStencilState = new()
+                DepthStencilState = overlay ? default : new()
                 {
                     CompareOp = SDLGPUCompareOp.Less, EnableDepthTest = 1, EnableDepthWrite = 1,
                 },
                 TargetInfo = new()
                 {
-                    ColorTargetDescriptions = &color, NumColorTargets = 1,
-                    DepthStencilFormat = DepthFormat, HasDepthStencilTarget = 1,
+                    ColorTargetDescriptions = colors, NumColorTargets = overlay ? 1u : 2u,
+                    DepthStencilFormat = DepthFormat, HasDepthStencilTarget = (byte)(overlay ? 0 : 1),
                 },
             };
             var pipeline = SDL.CreateGPUGraphicsPipeline(Handle, &info);
@@ -54,14 +68,15 @@ public sealed unsafe partial class GpuDevice
         }
     }
 
-    private SDLGPUShaderPtr LoadShader(SDLGPUShaderStage stage)
+    private SDLGPUShaderPtr LoadShader(SDLGPUShaderStage stage, bool uv, bool overlay)
     {
+        string prefix = overlay ? "Overlay" : uv ? "Uv" : "";
         var formats = (SDLGPUShaderFormat)SDL.GetGPUShaderFormats(Handle);
         var (format, name) = formats switch
         {
-            _ when formats.HasFlag(SDLGPUShaderFormat.Spirv) => (SDLGPUShaderFormat.Spirv, $"{stage}.spv"),
-            _ when formats.HasFlag(SDLGPUShaderFormat.Dxil) => (SDLGPUShaderFormat.Dxil, $"{stage}.dxil"),
-            _ when formats.HasFlag(SDLGPUShaderFormat.Msl) => (SDLGPUShaderFormat.Msl, "Surface.metal"),
+            _ when formats.HasFlag(SDLGPUShaderFormat.Spirv) => (SDLGPUShaderFormat.Spirv, $"{prefix}{stage}.spv"),
+            _ when formats.HasFlag(SDLGPUShaderFormat.Dxil) => (SDLGPUShaderFormat.Dxil, $"{prefix}{stage}.dxil"),
+            _ when formats.HasFlag(SDLGPUShaderFormat.Msl) => (SDLGPUShaderFormat.Msl, overlay ? "Overlay.metal" : "Surface.metal"),
             _ => throw new NotSupportedException($"Unsupported shader formats {formats}."),
         };
         var type = typeof(GpuDevice);
@@ -74,7 +89,7 @@ public sealed unsafe partial class GpuDevice
                 ?? throw new InvalidOperationException("Missing shared lighting source.");
             using var functions = new StreamReader(include);
             using var source = new StreamReader(stream);
-            var metal = source.ReadToEnd().Replace("#include \"Lighting.hlsli\"", functions.ReadToEnd());
+            var metal = (uv ? "#define TEXTURED 1\n" : "") + source.ReadToEnd().Replace("#include \"Lighting.hlsli\"", functions.ReadToEnd());
             code = System.Text.Encoding.UTF8.GetBytes(metal + '\0');
         }
         else
@@ -89,7 +104,8 @@ public sealed unsafe partial class GpuDevice
             var info = new SDLGPUShaderCreateInfo
             {
                 Code = data, CodeSize = (nuint)code.Length, Format = (uint)format,
-                Entrypoint = entry, Stage = stage, NumUniformBuffers = 1,
+                Entrypoint = entry, Stage = stage, NumUniformBuffers = vertex && overlay ? 0u : 1u,
+                NumSamplers = vertex ? 0u : overlay ? 2u : 6u,
             };
             var shader = SDL.CreateGPUShader(Handle, &info);
             Check(!shader.IsNull);

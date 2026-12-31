@@ -9,4 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Viewport/TedToolkit.Hexa.UI.Viewport.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../samples/TedToolkit.Hexa.UI.Gallery/Studio/*" Link="Studio/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

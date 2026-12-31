@@ -8,11 +8,12 @@ namespace TedToolkit.Hexa.UI.Gallery;
 // normal so chamfers and flat faces can share positions without smoothing.
 internal static class TurnedPart
 {
-    internal static Mesh Create(GpuDevice device, int sides, ReadOnlySpan<Vector2> profile, bool flat = false)
+    internal static Mesh Create(GpuDevice device, int sides, ReadOnlySpan<Vector2> profile, bool flat = false, bool textured = false)
     {
         const int verticesPerQuad = 4;
         const int indicesPerQuad = 6;
         var vertices = new Vertex[profile.Length * sides * verticesPerQuad];
+        var uv = textured ? new Vector2[vertices.Length] : Array.Empty<Vector2>();
         var indices = new uint[profile.Length * sides * indicesPerQuad];
         var vertex = 0;
         var index = 0;
@@ -28,6 +29,16 @@ internal static class TurnedPart
                 var start = (uint)vertex;
                 var nl = flat ? Vector3.Normalize(left + right) : left;
                 var nr = flat ? nl : right;
+                if (textured)
+                {
+                    const float repeats = 8;
+                    float u0 = repeats * i / sides, u1 = repeats * (i + 1) / sides;
+                    float v0 = (float)edge / profile.Length, v1 = (float)(edge + 1) / profile.Length;
+                    uv[vertex] = new(u0, v0);
+                    uv[vertex + 1] = new(u0, v1);
+                    uv[vertex + 2] = new(u1, v1);
+                    uv[vertex + 3] = new(u1, v0);
+                }
                 vertices[vertex++] = At(a, left, nl);
                 vertices[vertex++] = At(b, left, nl);
                 vertices[vertex++] = At(b, right, nr);
@@ -42,7 +53,7 @@ internal static class TurnedPart
             Vertex At(Vector2 point, Vector3 radial, Vector3 face) =>
                 new(radial * point.X + Vector3.UnitY * point.Y, face * normal.X + Vector3.UnitY * normal.Y);
         }
-        return device.CreateMesh(vertices, indices);
+        return device.CreateMesh(vertices, indices, uv);
 
         Vector3 Direction(int sector)
         {

@@ -3,8 +3,18 @@ using Hexa.NET.SDL3;
 
 namespace TedToolkit.Hexa.Rendering.SDL3;
 
-internal sealed class GpuMesh(GpuDevice device) : Mesh(device.MeshOwner)
+internal sealed class GpuMesh : Mesh
 {
+    private readonly GpuDevice device;
+
+    internal GpuMesh(GpuDevice device, ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices,
+        bool textured, bool pickable) : base(device.MeshOwner)
+    {
+        this.device = device;
+        HasUV = textured;
+        Count = (uint)indices.Length;
+        if (pickable) EnablePicking(vertices, indices);
+    }
     internal SDLGPUBufferPtr Vertices, Indices;
     internal uint Count;
 
@@ -18,19 +28,28 @@ internal sealed class GpuMesh(GpuDevice device) : Mesh(device.MeshOwner)
 
 public sealed unsafe partial class GpuDevice
 {
+    [StructLayout(LayoutKind.Sequential)]
+    private readonly record struct TexturedVertex(Vertex Vertex, System.Numerics.Vector2 UV);
+
     /// <summary>Copy a triangle list once. Both input spans can be reused when this returns.</summary>
-    public Mesh CreateMesh(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
+    public Mesh CreateMesh(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices,
+        ReadOnlySpan<System.Numerics.Vector2> uv = default, bool pickable = true)
     {
         EnsureAlive();
         Mesh.Validate(vertices, indices);
+        if (!uv.IsEmpty && uv.Length != vertices.Length)
+            throw new ArgumentException("Expected one UV per vertex.", nameof(uv));
+        foreach (var coordinate in uv)
+            if (!float.IsFinite(coordinate.LengthSquared())) throw new ArgumentException("Invalid UV.", nameof(uv));
         var positions = MemoryMarshal.AsBytes(vertices);
         var elements = MemoryMarshal.AsBytes(indices);
-        var size = checked(positions.Length + elements.Length);
+        var vertexBytes = checked(positions.Length + MemoryMarshal.AsBytes(uv).Length);
+        var size = checked(vertexBytes + elements.Length);
         var transferInfo = new SDLGPUTransferBufferCreateInfo
         {
             Usage = SDLGPUTransferBufferUsage.Upload, Size = (uint)size,
         };
-        var mesh = new GpuMesh(this) { Count = (uint)indices.Length };
+        var mesh = new GpuMesh(this, vertices, indices, !uv.IsEmpty, pickable);
         var staging = SDL.CreateGPUTransferBuffer(Handle, &transferInfo);
         Check(!staging.IsNull);
         try
@@ -38,11 +57,16 @@ public sealed unsafe partial class GpuDevice
             var mapped = SDL.MapGPUTransferBuffer(Handle, staging, false);
             Check(mapped != null);
             var bytes = new Span<byte>(mapped, size);
-            positions.CopyTo(bytes);
-            elements.CopyTo(bytes[positions.Length..]);
+            if (uv.IsEmpty) positions.CopyTo(bytes);
+            else
+            {
+                var textured = MemoryMarshal.Cast<byte, TexturedVertex>(bytes[..vertexBytes]);
+                for (int i = 0; i < vertices.Length; i++) textured[i] = new(vertices[i], uv[i]);
+            }
+            elements.CopyTo(bytes[vertexBytes..]);
             SDL.UnmapGPUTransferBuffer(Handle, staging);
 
-            mesh.Vertices = CreateBuffer(SDLGPUBufferUsageFlags.Vertex, positions.Length);
+            mesh.Vertices = CreateBuffer(SDLGPUBufferUsageFlags.Vertex, vertexBytes);
             mesh.Indices = CreateBuffer(SDLGPUBufferUsageFlags.Index, elements.Length);
 
             var commands = SDL.AcquireGPUCommandBuffer(Handle);
@@ -53,8 +77,8 @@ public sealed unsafe partial class GpuDevice
                 SDL.CancelGPUCommandBuffer(commands);
                 Check(false);
             }
-            Upload(pass, staging, mesh.Vertices, 0, positions.Length);
-            Upload(pass, staging, mesh.Indices, positions.Length, elements.Length);
+            Upload(pass, staging, mesh.Vertices, 0, vertexBytes);
+            Upload(pass, staging, mesh.Indices, vertexBytes, elements.Length);
             SDL.EndGPUCopyPass(pass);
             Check(SDL.SubmitGPUCommandBuffer(commands));
             _resources.Add(mesh);
@@ -70,7 +94,7 @@ public sealed unsafe partial class GpuDevice
         finally { SDL.ReleaseGPUTransferBuffer(Handle, staging); }
     }
 
-    private SDLGPUBufferPtr CreateBuffer(SDLGPUBufferUsageFlags usage, int size)
+    internal SDLGPUBufferPtr CreateBuffer(SDLGPUBufferUsageFlags usage, int size)
     {
         var info = new SDLGPUBufferCreateInfo { Usage = (uint)usage, Size = (uint)size };
         var buffer = SDL.CreateGPUBuffer(Handle, &info);

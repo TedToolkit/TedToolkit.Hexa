@@ -1,10 +1,11 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace TedToolkit.Hexa.Rendering;
 
 /// <summary>One persistent panel. Keeps the previous ordered command stream for exact comparisons.</summary>
-public abstract class RenderTarget : IDisposable
+public abstract partial class RenderTarget : IDisposable
 {
     private readonly object _owner;
     private readonly List<MeshDraw> _draws = new();
@@ -22,6 +23,8 @@ public abstract class RenderTarget : IDisposable
     protected Lighting Lights { get; private set; }
     private int _width, _height, _count;
     private long _sequence;
+    /// <summary>True when the submitted geometry stream differs from the previous successful pass.</summary>
+    protected bool InstancesChanged { get; private set; } = true;
     private bool _active, _dirty = true, _disposed;
 
     /// <summary>Associate the panel with the device that owns its meshes.</summary>
@@ -31,7 +34,8 @@ public abstract class RenderTarget : IDisposable
     public long PassCount { get; private set; }
 
     /// <summary>Begin one set of declarations. Closing the scope renders changes immediately.</summary>
-    public RenderFrame Begin(int width, int height, scoped in Matrix4x4 camera, Vector4 background, Lighting? lighting = null)
+    public RenderFrame Begin(int width, int height, scoped in Matrix4x4 camera, Vector4 background, Lighting? lighting = null,
+        PanelPointer? pointer = null)
     {
         if (_disposed) throw new ObjectDisposedException(GetType().Name);
         if (_active) throw new InvalidOperationException("Close the previous frame first.");
@@ -44,7 +48,11 @@ public abstract class RenderTarget : IDisposable
             _height = height;
             _dirty = true;
         }
+        _pointer = pointer;
+        _outline = default;
+        _stack.Clear();
         var lights = lighting ?? Lighting.Studio;
+        lights.Map?.Validate(_owner);
         if (lights != Lights)
         {
             if (!(lights.Environment >= 0 && lights.Exposure >= 0) ||
@@ -77,30 +85,42 @@ public abstract class RenderTarget : IDisposable
         _lightCount++;
     }
 
-    internal void Add(long sequence, in MeshDraw draw)
+    internal void Add(long sequence, in MeshDraw input)
     {
         if (!_active || sequence != _sequence) throw new InvalidOperationException("Expired frame.");
-        Validate(draw.Mesh);
+        Validate(input);
+        if (_stack.Count == 0) Record(input);
+        else Record(input with { Transform = input.Transform * _stack[^1].World });
+    }
+
+    private void Record(in MeshDraw draw)
+    {
         if (_count == _draws.Count)
         {
             _draws.Add(draw);
-            _dirty = true;
+            InstancesChanged = _dirty = true;
         }
         else
         {
             ref var old = ref CollectionsMarshal.AsSpan(_draws)[_count];
-            if (!ReferenceEquals(old.Mesh, draw.Mesh) || old.Surface != draw.Surface || old.Transform != draw.Transform)
+            if (!ReferenceEquals(old.Mesh, draw.Mesh) || old.Node != draw.Node || old.Surface != draw.Surface || old.Transform != draw.Transform)
             {
                 old = draw;
-                _dirty = true;
+                InstancesChanged = _dirty = true;
             }
         }
         _count++;
     }
 
-    private void Validate(Mesh mesh)
+    private void Validate(in MeshDraw draw)
     {
+        var mesh = draw.Mesh;
         ArgumentNullException.ThrowIfNull(mesh);
+        if (draw.Surface.Maps is { } maps)
+        {
+            maps.Validate(_owner);
+            if (!mesh.HasUV) throw new ArgumentException("A textured material requires vertex UVs.");
+        }
         if (mesh.IsDisposed) throw new ObjectDisposedException(nameof(Mesh));
         if (!ReferenceEquals(mesh.Owner, _owner)) throw new ArgumentException("Mesh belongs to another device.");
     }
@@ -112,15 +132,23 @@ public abstract class RenderTarget : IDisposable
         if (_count < _draws.Count)
         {
             _draws.RemoveRange(_count, _draws.Count - _count);
-            _dirty = true;
+            InstancesChanged = _dirty = true;
         }
         _dirty |= _lastLights != _lightCount;
         _lastLights = _lightCount;
-        if (!_dirty) return;
         var draws = CollectionsMarshal.AsSpan(_draws);
-        foreach (ref readonly var draw in draws) Validate(draw.Mesh);
-        Render(_camera, _background, draws);
-        PassCount++;
+        var overlay = ResolveOutline(draws);
+        if (!_dirty && overlay == _previous) return;
+        if (_dirty)
+        {
+            Lights.Map?.Validate(_owner);
+            foreach (ref readonly var draw in draws) Validate(draw);
+            Render(_camera, _background, draws);
+            InstancesChanged = false;
+            PassCount++;
+        }
+        Composite(overlay.First, overlay.Last, overlay.Color, overlay.Width);
+        _previous = overlay;
         _dirty = false;
     }
 
@@ -146,7 +174,7 @@ public abstract class RenderTarget : IDisposable
 }
 
 /// <summary>Stack-only draw scope. A default scope skips all commands.</summary>
-public readonly ref struct RenderFrame
+public readonly ref partial struct RenderFrame
 {
     private readonly RenderTarget? _target;
     private readonly long _sequence;
@@ -157,12 +185,14 @@ public readonly ref struct RenderFrame
     }
 
     /// <summary>Start one instance using existing geometry.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public MeshBuilder Mesh(Mesh mesh) => new(this, mesh);
 
     /// <summary>Record one local or directional light for the whole panel.</summary>
     public void Light(scoped in Light light) => _target?.AddLight(_sequence, light);
 
     /// <summary>Record one preconfigured occurrence.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Draw(scoped in MeshDraw draw) => _target?.Add(_sequence, draw);
 
     /// <summary>Borrow a contiguous collection without allocating an enumerator.</summary>
@@ -178,6 +208,7 @@ public readonly ref struct RenderFrame
         if (_target is null) return;
         foreach (ref readonly var light in CollectionsMarshal.AsSpan(scene.Lights)) Light(light);
         Draw(CollectionsMarshal.AsSpan(scene.Objects));
+        scene.Submit(this);
     }
 
     /// <summary>Submit at most once, even if a copy is disposed.</summary>
@@ -189,26 +220,40 @@ public readonly ref struct MeshBuilder
 {
     private readonly RenderFrame _frame;
     private readonly Mesh _mesh;
-    private Material Surface { get; init; }
-    private Matrix4x4 World { get; init; }
+    private readonly Material _surface;
+    private readonly Matrix4x4 _world;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal MeshBuilder(RenderFrame frame, Mesh mesh)
     {
         _frame = frame;
         _mesh = mesh;
-        Surface = new(Vector4.One);
-        World = Matrix4x4.Identity;
+        _surface = new(Vector4.One);
+        _world = Matrix4x4.Identity;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private MeshBuilder(RenderFrame frame, Mesh mesh, scoped in Matrix4x4 world, scoped in Material surface)
+    {
+        _frame = frame;
+        _mesh = mesh;
+        _surface = surface;
+        _world = world;
     }
 
     /// <summary>Set the surface tint.</summary>
-    public MeshBuilder Color(Vector4 color) => this with { Surface = new(color) };
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public MeshBuilder Color(Vector4 color) => new(_frame, _mesh, _world, new Material(color));
 
     /// <summary>Use a physical surface on this occurrence only.</summary>
-    public MeshBuilder Material(scoped in Material material) => this with { Surface = material };
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public MeshBuilder Material(scoped in Material material) => new(_frame, _mesh, _world, material);
 
     /// <summary>Set the local-to-world matrix.</summary>
-    public MeshBuilder Transform(scoped in Matrix4x4 transform) => this with { World = transform };
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public MeshBuilder Transform(scoped in Matrix4x4 transform) => new(_frame, _mesh, transform, _surface);
 
     /// <summary>Record one draw without uploading any vertex or index data.</summary>
-    public void Draw() => _frame.Draw(new MeshDraw(_mesh, World, Surface));
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Draw() => _frame.Draw(new MeshDraw(_mesh, _world, _surface));
 }
