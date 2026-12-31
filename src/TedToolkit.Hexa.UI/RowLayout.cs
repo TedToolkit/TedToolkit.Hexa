@@ -57,19 +57,21 @@ internal static class RowLayout
         var height = 0f;
         var buttonsOnly = true;
         var free = MathF.Floor(width - data.Cursor.X) - gap.X * (items.Length - 1);
+        var index = data.Submitted;
         foreach (ref var item in items)
         {
+            var slot = index++;
             buttonsOnly &= item.Kind == ItemKind.Button;
             if (item.Kind == ItemKind.Spacer) continue;
             item.Size = item.Kind switch
             {
                 ItemKind.Container => Layout.Arrange(item.Child!, width),
                 ItemKind.Component => item.View!.Measure(width),
-                ItemKind.CheckBox => new(frame + style.ItemInnerSpacing.X + ImGui.CalcTextSize(item.Label!, true).X, frame),
-                ItemKind.Text => Layout.MeasureText(in item),
+                ItemKind.CheckBox => new(frame + style.ItemInnerSpacing.X + data.Measurements.Measure(slot, item.Label!, true).X, frame),
+                ItemKind.Text => data.Measurements.Literal(slot, in item),
                 ItemKind.Editor or ItemKind.Slider => new(MinimumEditorFrameWidths * frame,
                     item.Inline || item.Label!.Length == 0 ? frame : frame + ImGui.GetTextLineHeightWithSpacing()),
-                _ => new(Math.Max(item.Width, item.Action.Button.Measure(style.FramePadding.X)), frame),
+                _ => new(data.Measurements.ButtonWidth(slot, in item, style.FramePadding.X), frame),
             };
             if (item.Size == Vector2.Zero) continue;
             if (!float.IsFinite(item.Size.X) || !float.IsFinite(item.Size.Y) || item.Size.X < 0 || item.Size.Y < 0)
@@ -97,12 +99,7 @@ internal static class RowLayout
         }
         if (cursor.X > 0) height = Math.Max(height, data.Extent.Y - cursor.Y);
         if (horizontal && unused > 0)
-            cursor.X += data.Alignment switch
-            {
-                Alignment.Center => MathF.Floor(unused / 2),
-                Alignment.End => unused,
-                _ => 0,
-            };
+            cursor.X += Offset(data.Alignment, unused);
         var alignRight = false;
         for (var i = 0; i < items.Length; i++)
         {
@@ -149,6 +146,13 @@ internal static class RowLayout
         data.Cursor = cursor;
         return data.Extent;
     }
+
+    internal static float Offset(Alignment alignment, float unused) => alignment switch
+    {
+        Alignment.Center => MathF.Floor(unused / 2),
+        Alignment.End => unused,
+        _ => 0,
+    };
 
     private static Vector2 ContinueActions(LayoutData data, Span<RowItem> items, float width, Vector2 gap, float left)
     {

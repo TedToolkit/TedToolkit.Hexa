@@ -20,6 +20,9 @@ public readonly struct NativeLayouts
     /// <summary>Configure an equal-column native table.</summary>
     public NativeGridBuilder Grid() => default;
 
+    /// <summary>Configure a grid with equal columns. Equivalent to Grid().Columns(columns).</summary>
+    public NativeGridBuilder Grid(int columns) => Grid().Columns(columns);
+
     /// <summary>Group successive functions on one line using their native extents.</summary>
     public NativeRowBuilder Row() => default;
 

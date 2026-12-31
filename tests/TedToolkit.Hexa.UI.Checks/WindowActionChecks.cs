@@ -48,7 +48,7 @@ internal sealed partial class WindowActionChecks
         nested.Heading("Hidden").CheckBox("Network").Draw(ref enabled)
             .Slider("Volume").Range(0, 100).Draw(ref volume)
             .TextInput("Name").Draw(ref name).Button("Reset").OnClick(ResetAction);
-        using (var grid = nested.Grid().Columns(2).Draw())
+        using (var grid = nested.Grid(2).Draw())
         {
             grid.Cell().Heading("Network").CheckBox("Enabled").Draw(ref enabled)
                 .Slider("Volume").Range(0, 100).Draw(ref volume).TextInput("Name").Draw(ref name);
@@ -97,7 +97,7 @@ internal sealed partial class WindowActionChecks
                     using (var child = window.Child().Height(window.LineHeight * 4).Border().Draw())
                     {
                         Require(child.Visible, "visible child");
-                        using var grid = child.Grid().Columns(2).Draw();
+                        using var grid = child.Grid(2).Draw();
                         var value = true;
                         grid.Cell().Heading("Settings").CheckBox("Wi-Fi").Draw(ref value);
                         grid.Cell().Button("OK").Draw().Text("Ready");

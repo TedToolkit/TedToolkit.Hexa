@@ -127,7 +127,53 @@ as `Fluent / native - 1`. Timer resolution and scheduling limit precision.
 [CI checks](../../tests/TedToolkit.Hexa.UI.Checks/CostChecks.cs) run the same
 scenes and gate visual geometry and managed allocation independently of timings.
 
+### Cached text and button rows
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --layout 12
+```
+
+On Windows x64 with .NET 11.0.1, five runs per build alternated the same
+`--responses 12` executable from `0c14b8a` with the previous and updated UI
+assemblies. The benchmark measures the same four enabled buttons at the
+right edge. Each run uses the warmup and short pairs described below.
+Percentages and time differences are medians of within-run comparisons.
+
+| Capture policy | Median extra UI time | Median UI delta | UI range | Median CPU frame delta |
+| --- | ---: | ---: | ---: | ---: |
+| Previous default | 592 ns | +34.6% | +33.6% to +35.2% | +17.9% |
+| Default | 314 ns | +18.9% | +18.2% to +22.7% | +10.1% |
+| One snapshot | 345 ns | +21.2% | +20.2% to +21.9% | +11.0% |
+| Four snapshots | 428 ns | +26.3% | +25.5% to +26.8% | +13.6% |
+
+Five additional runs of the updated executable used `--layout 12`.
+The native loop normally measures every caption. `KnownWidth` lets it
+reuse the total width of an invariant group, including padding and gaps.
+`Translated` switches prebuilt English and German strings every frame.
+`Conditional` alternates two and four visible buttons. The geometry check
+compares the initial frame, the first change and the switch back.
+
+| Scene | Median extra UI time | Median UI delta | UI range | Median CPU frame delta |
+| --- | ---: | ---: | ---: | ---: |
+| Actions | 302 ns | +18.2% | +17.1% to +20.2% | +9.8% |
+| KnownWidth | 456 ns | +30.5% | +29.9% to +33.5% | +15.9% |
+| Translated | 438 ns | +24.9% | +24.6% to +26.8% | +13.5% |
+| Conditional | 355 ns | +24.1% | +23.5% to +26.5% | +12.2% |
+
+The results describe the combined optimization. They do not isolate the
+gain from either change. The [measurement checks](../../tests/TedToolkit.Hexa.UI.Checks/TextMeasurementChecks.cs)
+compare native rectangles under different advances, DPI scales, English
+and Chinese strings, hidden IDs, changing padding, gaps and overflow.
+They switch paths between mouse press and release in both directions.
+The portable checks use the default font and its fallback glyphs. When
+Microsoft YaHei is installed, a separate check switches Chinese to English
+and back on the Gallery font. No font is bundled with the checks.
+The allocation gate checks each of 1,024 warmed iterations in this test
+and each of the nine paired scenes. See the [cache contract](deferred-row.md#text-measurement-lifetime).
+
 ### Measured button response cost
+
+The following measurements record the earlier change at `0c14b8a`.
 
 ```powershell
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --responses 12

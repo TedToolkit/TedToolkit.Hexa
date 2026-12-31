@@ -41,6 +41,7 @@ static void Preferences(ref bool open, ref bool sync, ref int volume, Action sav
 | Name or pattern | What it does |
 | --- | --- |
 | `Window`, `Child`, `Row`, `Grid`, `Column`, `Wrap`, `Stack` | Start configuring a container. Its `Draw()` enters a scope. Use `using` to close it. |
+| `Grid(3)`, `Row(Alignment.End)` | Short forms of `Grid().Columns(3)` and `Row().Align(Alignment.End)`. Both return the same builders and accept further options. |
 | `Size`, `Border`, `Columns`, `Gap`, `Align`, `Range`, `Disabled` | Set options before drawing. Keep the returned builder or continue the chain. |
 | `Text`, `Separator`, `Spacing` | Add content directly. No extra `Draw()` is needed. |
 | `Cell()`, `Spacer()`, `SameLine()` | Start another grid cell, distribute free row width, or put the next native control on the same line. |
@@ -58,6 +59,21 @@ earlier positions. `[UiAction]` can generate a cached handler from an
 instance method. Keep scopes local to this frame. Hidden windows and
 children skip UI work, but C# still evaluates arguments.
 
+`Spacer()` works with both styles. An immediate result after it fixes
+the first button at the right edge. Further immediate buttons fill to
+its left or wrap. To keep several actions in source and Tab order,
+declare them together with cached handlers. The root dispatches once
+in the same frame. See the [compatibility rule](docs/ui/deferred-row.md#compatibility-rule).
+
+```csharp
+using (var row = child.Row().Draw())
+{
+    row.Text("Settings").Spacer()
+       .Button("Cancel").OnClick(CancelAction)
+       .Button("Save").OnClick(SaveAction);
+}
+```
+
 Measured buttons keep clicks and layout bounds by default. For hover,
 focus, right clicks or exact native bounds, use `var r = row.Button("Save").Response();`
 and test `r.Clicked`. If you need details after the row closes, opt in with
@@ -70,7 +86,7 @@ See [button results on demand](docs/ui/fluent.md#button-results-on-demand).
 For a fixed toolbar, use `window.Button(label).Clicked()` and
 `window.SameLine()`. Each plain button calls `ImGui.Button` once. Avoiding
 a full `Response()` saves six item queries per enabled button, or 48 across
-this toolbar. Use `Row().Align(Alignment.End).Draw()` when the group needs
+this toolbar. Use `Row(Alignment.End).Draw()` when the group needs
 automatic placement, overflow handling and stable item IDs.
 
 The direct control measurements below are from `bbea3f5`. This update
@@ -89,27 +105,38 @@ within run-to-run variation.
 
 ### Four right-aligned actions
 
-The default `row.Button(label).OnClick(handler)` path saves 20 native
-item queries per idle group of four enabled buttons. It still measures
-the current captions, scopes IDs, handles overflow and dispatches callbacks
-after submission. The direct ImGui baseline measures the same captions
-and assumes the buttons fit. It only asks for clicks in every comparison.
+A row reuses text measurements and takes a shorter submission path when
+all its buttons fit. It still assigns native IDs, checks available space
+and dispatches actions. Adding a spacer, requesting an immediate result
+or running out of room selects the general path before drawing.
 
-| Fluent capture policy | UI delta | CPU frame delta |
+Five interleaved runs per build of `--responses 12` used the same executable
+and a click-only native baseline that measures the labels each frame.
+The median extra submission time fell from **592 ns to 314 ns per row**.
+
+| Four enabled buttons | UI delta | CPU frame delta |
 | --- | ---: | ---: |
-| Previous automatic capture (`bbea3f5`) | +39.8% | +21.8% |
-| Clicks only, the default | **+34.6%** | **+18.4%** |
-| One `CaptureResponse()` | +37.0% | +20.4% |
-| Four `CaptureResponse()` calls | +42.3% | +22.6% |
+| Previous default (`0c14b8a`) | +34.6% | +17.9% |
+| `OnClick`, default | **+18.9%** | **+10.1%** |
+| One `CaptureResponse()` | +21.2% | +11.0% |
+| Four `CaptureResponse()` calls | +26.3% | +13.6% |
 
-These are five-run medians from `--responses 12` with 160 alternating
-pairs of 256 frames per scene. The longer `--cost` batches previously
-showed +43.8% for this row. Repeating those batches under higher timing
-variation gave +44.9% for the previous build and +36.7% for the new one.
-On logical processor 26, the same short-pair test went from +68.7% to
-+58.9% for click-only submission. Neither run reached native parity.
-Use direct controls and `SameLine()`
-for fixed groups that do not need automatic placement.
+Five separate runs of `--layout 12` vary what the native code can assume.
+Both modes alternate 160 pairs of 256 frames per scene.
+
+| Layout comparison | Extra UI time | UI delta | CPU frame delta |
+| --- | ---: | ---: | ---: |
+| Fixed captions, native remeasures | +302 ns | +18.2% | +9.8% |
+| Fixed captions, native knows total width | +456 ns | +30.5% | +15.9% |
+| Switch English and German every frame | +438 ns | +24.9% | +13.5% |
+| Alternate two and four actions | +355 ns | +24.1% | +12.2% |
+
+Direct controls with `SameLine()` remain cheaper for fixed groups with
+known geometry. Layout caches text sizes per slot and recomputes positions
+each frame. Font, DPI and caption changes take effect on the first draw.
+After in-place glyph metric edits or remaps, call
+`LayoutStorage.InvalidateTextMeasurements()` before drawing.
+See [cache lifetime](docs/ui/deferred-row.md#text-measurement-lifetime).
 
 The [paired benchmark](benchmarks/TedToolkit.Hexa.UI.Benchmark/CostScenes.cs)
 ran in Release on Windows x64 with .NET 11.0.1, one logical processor and
@@ -118,11 +145,12 @@ time adds `NewFrame` and `Render`. No GPU or OS presentation is involved.
 `--cost` alternates 20 pairs of 2,048 frames after warmup. The controls
 are idle. CI compares geometry and requires **0 B of managed allocations**
 on the rendering thread in each of 1,024 warmed frame pairs per scene.
-Initial capacity growth, changing text and starting async work can allocate.
+Initial capacity growth, constructing new strings and starting async work can allocate.
 
 ```powershell
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --cost
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --responses
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --layout
 ```
 
 See [method, CPU affinity and before/after results](docs/ui/verification.md#direct-imgui-comparison).

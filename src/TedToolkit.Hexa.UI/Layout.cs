@@ -53,8 +53,14 @@ public readonly ref partial struct Layout
     /// <summary>Configure a row before entering its scope with Draw.</summary>
     public RowBuilder Row() => new(new LayoutBuilder(LayoutMode.Row, _lease));
 
+    /// <summary>Configure row alignment. Equivalent to Row().Align(alignment).</summary>
+    public RowBuilder Row(Alignment alignment) => Row().Align(alignment);
+
     /// <summary>Configure a grid before entering its scope with Draw.</summary>
     public GridBuilder Grid() => new(new LayoutBuilder(LayoutMode.Grid, _lease));
+
+    /// <summary>Configure a grid with equal columns. Equivalent to Grid().Columns(columns).</summary>
+    public GridBuilder Grid(int columns) => Grid().Columns(columns);
 
     /// <summary>Configure a wrap before entering its scope with Draw.</summary>
     public LayoutBuilder Wrap() => new(LayoutMode.Wrap, _lease);
@@ -145,6 +151,7 @@ public readonly ref partial struct Layout
         var button = new ButtonBuilder(label);
         if (_lease.Data is null) return default;
         var data = PrepareAppend(span, anchor);
+        data.HasLabels = true;
         data.Items.Add(default);
         ref var item = ref data.Span[^1];
         item.Kind = ItemKind.Button;
@@ -161,6 +168,8 @@ public readonly ref partial struct Layout
         var data = PrepareAppend(span, anchor);
         item.Span = span;
         item.Anchor = anchor;
+        data.HasNonButton = true;
+        data.HasLabels |= item.Kind is ItemKind.Text or ItemKind.CheckBox;
         data.Items.Add(item);
         return new ItemSlot(_lease, data.Items.Count - 1);
     }
@@ -273,6 +282,7 @@ public readonly ref partial struct Layout
             GrowChild(data, width, gap);
         if (items.IsEmpty)
             return data.Extent;
+        if (data.HasLabels) data.Measurements.Prepare(data, style);
         if (data.Mode == LayoutMode.Row)
         {
             var rowSize = RowLayout.Place(data, items, width, gap, style);
@@ -299,8 +309,10 @@ public readonly ref partial struct Layout
         var column = data.Column;
         var cursor = data.Cursor;
         var extent = data.Extent;
-        foreach (ref var item in items)
+        for (var i = 0; i < items.Length; i++)
         {
+            var index = data.Submitted + i;
+            ref var item = ref items[i];
             var limit = width;
             if (data.Mode == LayoutMode.Grid)
             {
@@ -320,10 +332,10 @@ public readonly ref partial struct Layout
                 ItemKind.Container => Arrange(item.Child!, limit),
                 ItemKind.Component => item.View!.Measure(limit),
                 ItemKind.Editor or ItemKind.Slider => EditorSize(item.Label!, limit),
-                ItemKind.Text => MeasureText(in item),
+                ItemKind.Text => data.Measurements.Literal(index, in item),
                 ItemKind.CheckBox => new Vector2(ImGui.GetFrameHeight() + style.ItemInnerSpacing.X +
-                    ImGui.CalcTextSize(item.Label!, true).X, ImGui.GetFrameHeight()),
-                _ => new Vector2(Math.Max(item.Width, item.Action.Button.Measure(style.FramePadding.X)), ImGui.GetFrameHeight()),
+                    data.Measurements.Measure(index, item.Label!, true).X, ImGui.GetFrameHeight()),
+                _ => new Vector2(data.Measurements.ButtonWidth(index, in item, style.FramePadding.X), ImGui.GetFrameHeight()),
             };
             if (!float.IsFinite(preferred.X) || !float.IsFinite(preferred.Y) || preferred.X < 0 || preferred.Y < 0)
                 throw new InvalidOperationException("Invalid component size.");
@@ -374,12 +386,6 @@ public readonly ref partial struct Layout
             Anchor.BottomRight => space,
             _ => Vector2.Zero,
         };
-    }
-
-    internal static Vector2 MeasureText(in RowItem item)
-    {
-        using var font = ImGuiRaii.Font(default, item.FontSize, enable: item.FontSize > 0);
-        return ImGui.CalcTextSize(item.Label!);
     }
 
     private static float Boundary(LayoutData data, int column, float width, float gap, long total)

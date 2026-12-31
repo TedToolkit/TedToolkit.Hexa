@@ -45,7 +45,8 @@ a new string.
 
 - Container names such as `Window`, `Child`, `Row` and `Grid` create builders.
   Set options such as `Size`, `Columns` and `Gap`, then enter with
-  `using var grid = child.Grid().Columns(2).Draw();`.
+  `using var grid = child.Grid(2).Draw();`. `Grid(2)` and `Row(Alignment.End)`
+  are shortcuts for `Grid().Columns(2)` and `Row().Align(Alignment.End)`.
 - Control names such as `Button` and `Slider` take the label first.
   Finish with `Draw()` or `Draw(ref value)` to continue on the same level.
   `Text` and `Separator` already add content. `Cell()` starts another cell.
@@ -59,6 +60,12 @@ button call. `Response()` also reads the item's state and bounds.
 `Row()` retains clicks and layout bounds by default. Call `Response()` for
 immediate details or `CaptureResponse()` before submission to read the
 `Response` property later. A late request without a snapshot throws.
+
+Layout measures changed labels with the current font and DPI. The cache
+retains one label per reusable slot. Call `LayoutStorage.InvalidateTextMeasurements()`
+after editing glyph advances or remapping glyphs in place. Call
+`LayoutStorage.Release()` before destroying the context.
+
 Use `VisibleRows` to clip long lists. See the
 [measured cost against direct ImGui](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/README.md#cost-compared-with-direct-imgui)
 for submission times, whole-frame times and allocation limits.

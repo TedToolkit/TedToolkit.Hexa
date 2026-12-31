@@ -8,7 +8,7 @@ namespace TedToolkit.Hexa.UI.Benchmark;
 // The checks compile these same workloads without taking a BenchmarkDotNet dependency.
 internal sealed class CostScenes
 {
-    internal enum Scene { Toolbar, Preferences, Documents, Actions, OneResponse, AllResponses }
+    internal enum Scene { Toolbar, Preferences, Documents, Actions, OneResponse, AllResponses, KnownWidth, Translated, Conditional }
 
     private const string Title = "Workspace";
     private const int Maximum = 100;
@@ -17,6 +17,9 @@ internal sealed class CostScenes
     private readonly string[] _levels = ["Volume", "Zoom", "Brightness", "Opacity"];
     private readonly string[] _documents = Enumerable.Range(1, 10_000).Select(i => $"Document {i}").ToArray();
     private readonly string[] _actions = ["Reset", "Cancel", "Apply", "Save changes"];
+    private readonly string[] _translated = ["Zurücksetzen", "Abbrechen", "Anwenden", "Änderungen speichern"];
+    private readonly string[] _fewer = ["Cancel", "Save changes"];
+    private float _knownWidth;
     private readonly bool[] _enabled;
     private readonly int[] _values;
     private readonly Action _activate;
@@ -33,7 +36,14 @@ internal sealed class CostScenes
 
     private void Activate() => _activations++;
 
-    internal void Native(Scene scene)
+    private string[] Labels(Scene scene, int frame) => (frame & 1) == 0 ? _actions : scene switch
+    {
+        Scene.Translated => _translated,
+        Scene.Conditional => _fewer,
+        _ => _actions,
+    };
+
+    internal void Native(Scene scene, int frame)
     {
         var visible = ImGui.Begin(Title);
         try
@@ -72,16 +82,25 @@ internal sealed class CostScenes
                 case Scene.Actions:
                 case Scene.OneResponse:
                 case Scene.AllResponses:
-                    var style = ImGui.GetStyle();
-                    var padding = 2 * style.FramePadding.X;
-                    var width = style.ItemSpacing.X * (_actions.Length - 1);
-                    foreach (var label in _actions)
-                        width += MathF.Ceiling(ImGui.CalcTextSize(label, true).X + padding);
+                case Scene.KnownWidth:
+                case Scene.Translated:
+                case Scene.Conditional:
+                    var labels = Labels(scene, frame);
+                    var width = _knownWidth;
+                    if (scene != Scene.KnownWidth || width == 0)
+                    {
+                        var style = ImGui.GetStyle();
+                        var padding = 2 * style.FramePadding.X;
+                        width = style.ItemSpacing.X * (labels.Length - 1);
+                        foreach (var label in labels)
+                            width += MathF.Ceiling(ImGui.CalcTextSize(label, true).X + padding);
+                        if (scene == Scene.KnownWidth) _knownWidth = width;
+                    }
                     ImGui.SetCursorPosX(ImGui.GetCursorPosX() + ImGui.GetContentRegionAvail().X - width);
-                    for (var i = 0; i < _actions.Length; i++)
+                    for (var i = 0; i < labels.Length; i++)
                     {
                         if (i != 0) ImGui.SameLine();
-                        if (ImGui.Button(_actions[i])) _activate();
+                        if (ImGui.Button(labels[i])) _activate();
                     }
                     break;
             }
@@ -89,7 +108,7 @@ internal sealed class CostScenes
         finally { ImGui.End(); }
     }
 
-    internal void Fluent(Scene scene)
+    internal void Fluent(Scene scene, int frame)
     {
         using var window = Ui.Window(Title).Draw();
         if (!window.Visible) throw new InvalidOperationException("Benchmark window is hidden.");
@@ -113,8 +132,11 @@ internal sealed class CostScenes
                     if (window.Selectable(_documents[i], _selected == i)) _selected = i;
                 break;
             case Scene.Actions:
+            case Scene.KnownWidth:
+            case Scene.Translated:
+            case Scene.Conditional:
                 using (var row = window.Row().Align(Alignment.End).Draw())
-                    foreach (var label in _actions)
+                    foreach (var label in Labels(scene, frame))
                         row.Button(label).OnClick(_activate);
                 break;
             case Scene.OneResponse:
@@ -142,10 +164,20 @@ internal sealed class CostScenes
     // Only the untimed preflight copies vertices. Keep the native and fluent inputs identical.
     internal void Verify(Scene scene)
     {
+        VerifyFrame(scene, 0);
+        if (scene is Scene.Translated or Scene.Conditional)
+        {
+            VerifyFrame(scene, 1);
+            VerifyFrame(scene, 2);
+        }
+    }
+
+    private void VerifyFrame(Scene scene, int frame)
+    {
         for (var i = 0; i < 3; i++)
         {
             Begin();
-            Native(scene);
+            Native(scene, frame);
             ImGui.Render();
         }
         var data = ImGui.GetDrawData();
@@ -156,7 +188,7 @@ internal sealed class CostScenes
         for (var i = 0; i < vertices.Size; i++) expected[i] = vertices[i];
         var indices = data.TotalIdxCount;
         Begin();
-        Fluent(scene);
+        Fluent(scene, frame);
         ImGui.Render();
         data = ImGui.GetDrawData();
         if (data.CmdListsCount != 1 || data.TotalVtxCount != expected.Length || data.TotalIdxCount != indices)

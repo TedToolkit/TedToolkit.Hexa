@@ -68,6 +68,10 @@ public readonly ref partial struct Layout
         root.State = RowState.Drawing;
         try
         {
+            if (root.Mode == LayoutMode.Row && !root.HasNonButton && !root.OpenPath &&
+                root.Submitted == 0 && root.Surface is null && TrySubmitButtonRow(root))
+                return root.Extent;
+
             var size = Arrange(root, root.Width);
             ImGui.SetCursorScreenPos(root.Origin);
             using var id = ImGuiRaii.ID(root.Scope);
@@ -80,6 +84,45 @@ public readonly ref partial struct Layout
             root.Callbacks?.Clear();
             throw;
         }
+    }
+
+    // A complete, flat row needs only one measurement pass and one submission pass.
+    // No item is submitted until the whole row is known to fit.
+    private static bool TrySubmitButtonRow(LayoutData root)
+    {
+        var items = root.Span;
+        var style = ImGui.GetStyle();
+        root.Measurements.Prepare(root, style);
+        var gap = root.HorizontalGap ?? style.ItemSpacing.X;
+        var padding = style.FramePadding.X;
+        var height = ImGui.GetFrameHeight();
+        var remaining = root.Width - gap * (items.Length - 1);
+        for (var i = 0; i < items.Length; i++)
+        {
+            ref var item = ref items[i];
+            var width = MathF.Ceiling(root.Measurements.ButtonWidth(i, in item, padding));
+            remaining -= width;
+            if (!(remaining >= 0)) return false;
+            item.Size = new(width, height);
+        }
+
+        var x = RowLayout.Offset(root.Alignment, remaining);
+        using var scope = ImGuiRaii.ID(root.Scope);
+        using var group = ImGuiRaii.Group();
+        for (var i = 0; i < items.Length; i++)
+        {
+            ref var item = ref items[i];
+            item.Position = new(x, 0);
+            ImGui.SetCursorScreenPos(root.Origin + item.Position);
+            using var id = ImGuiRaii.ID(i);
+            SubmitButton(root, i, ref item.Action, item.Size.X);
+            x += item.Size.X + gap;
+        }
+
+        root.Extent = items[^1].Position + items[^1].Size;
+        root.Submitted = items.Length;
+        root.Pending = false;
+        return true;
     }
 
     // A function can ask for an edit, then add more controls in the same

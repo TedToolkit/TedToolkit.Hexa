@@ -8,7 +8,7 @@ using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI;
 
 Console.WriteLine($"ButtonBuilder size: {Unsafe.SizeOf<ButtonBuilder>()} bytes");
-if (args is ["--cost" or "--responses"] or ["--cost" or "--responses", _])
+if (args is ["--cost" or "--responses" or "--layout"] or ["--cost" or "--responses" or "--layout", _])
 {
     CostRunner.Run(args);
     return;

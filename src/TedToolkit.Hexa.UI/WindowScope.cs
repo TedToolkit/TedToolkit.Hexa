@@ -99,8 +99,14 @@ public readonly ref struct WindowScope
     /// <summary>Configure a row before entering its scope with Draw.</summary>
     public RowBuilder Row() => Content.Row();
 
+    /// <summary>Configure row alignment. Equivalent to Row().Align(alignment).</summary>
+    public RowBuilder Row(Alignment alignment) => Row().Align(alignment);
+
     /// <summary>Configure a grid before entering its scope with Draw.</summary>
     public GridBuilder Grid() => Content.Grid();
+
+    /// <summary>Configure a grid with equal columns. Equivalent to Grid().Columns(columns).</summary>
+    public GridBuilder Grid(int columns) => Grid().Columns(columns);
 
     /// <summary>Configure a wrap before entering its scope with Draw.</summary>
     public LayoutBuilder Wrap() => Content.Wrap();

@@ -22,9 +22,13 @@ public static class LayoutStorage
         {
             var data = frame.At(i);
             data.Items.EnsureCapacity(itemsPerContainer);
+            data.Measurements.Reserve(itemsPerContainer);
             data.PrefixWeights.EnsureCapacity(itemsPerContainer);
         }
     }
+
+    /// <summary>Call after mutating the current font's glyph metrics or remaps in place.</summary>
+    public static void InvalidateTextMeasurements() => _current?.ClearMeasurements();
 
     /// <summary>Release the thread's retained capacity after the last draw, for example at shutdown.</summary>
     public static void Release()
@@ -42,6 +46,7 @@ public static class LayoutStorage
         var number = ImGui.GetFrameCount();
         if (frame.Context != context || frame.Number != number)
         {
+            if (frame.Context != context) frame.ClearMeasurements();
             frame.Reset();
             frame.Context = context;
             frame.Number = number;
@@ -94,6 +99,11 @@ public static class LayoutStorage
             return _containers[index];
         }
 
+        internal void ClearMeasurements()
+        {
+            foreach (var data in _containers) data.Measurements.Clear();
+        }
+
         internal void Reset()
         {
             for (var i = 0; i < Used; i++)
@@ -108,6 +118,8 @@ public static class LayoutStorage
 internal sealed class LayoutData
 {
     internal readonly List<RowItem> Items = [];
+    internal TextMeasurements Measurements;
+    internal bool HasLabels, HasNonButton;
     internal readonly List<long> PrefixWeights = [];
     internal LayoutData Root = null!;
     internal LayoutComponent? Owner;
@@ -159,7 +171,7 @@ internal sealed class LayoutData
         ActionLeft = null;
         Callbacks?.Clear();
         OpenPath = Pending = false;
-        HasComponents = false;
+        HasComponents = HasLabels = HasNonButton = false;
         EditCount = ValidationPass = 0;
         Root = null!;
         State = RowState.Collecting;

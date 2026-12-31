@@ -26,6 +26,44 @@ using (var row = Ui.Current.Row().Draw())
 
 See [cached actions and dynamic captions](functions.md#several-actions-at-the-right-edge).
 
+## Compatibility rule
+
+Every supported declaration must work whether or not an optimization applies.
+Choose the path internally before the first native item. Preserve item IDs,
+hit rectangles, keyboard order and exactly one submission per control.
+Never replay application code, wait for the next frame or require a caller
+to opt out when a spacer, conditional sibling or width change appears.
+
+- `Spacer()` shares the remaining width. It introduces no event queue.
+  `Clicked()`, `Changed(ref value)` and `Response()` submit the pending
+  prefix and return the native result on that line.
+- After a spacer the first immediate button can claim the right edge.
+  Another immediate button then uses space to its left or wraps below.
+  Later declarations cannot move an item that already handled input.
+- For a trailing group in source and Tab order, register `OnClick` handlers
+  as above. The root measures the declared group, submits in order and runs
+  activated handlers once when it closes in the same frame.
+- A fresh flat row of buttons uses [direct submission](../../src/TedToolkit.Hexa.UI/LayoutScope.cs)
+  only after all widths fit. Mixed, nested, decorated, partially submitted
+  and overflowing rows use the general layout path. Both use the same button
+  submission code. [Transition checks](../../tests/TedToolkit.Hexa.UI.Checks/TextMeasurementChecks.cs)
+  press on one path and release on the other, in both directions.
+
+## Text measurement lifetime
+
+Each reusable layout slot remembers one label, its literal or hidden-ID mode
+and its measured size. Changing the label, including a busy caption, remeasures
+that slot immediately. A different context, font, bake, effective size, density,
+DPI scale, fallback character or atlas texture generation invalidates reuse.
+Text with a local font size override is always measured under that override.
+The layout recomputes padding, gaps, widths, positions and visibility each time.
+
+After editing glyph metrics or remapping glyphs in place with unchanged
+font identity, call `LayoutStorage.InvalidateTextMeasurements()` on the
+render thread before drawing. `LayoutStorage.Reserve()` can preallocate
+storage. Retained label references are bounded by peak slot capacity.
+Call `LayoutStorage.Release()` before destroying the context.
+
 ## Ownership and sequence
 
 1. A local readonly `ref struct` borrows a reusable list of value descriptors.

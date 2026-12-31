@@ -26,7 +26,7 @@ internal sealed partial class LayoutGallery
     private void DrawFunctions(Ui ui)
     {
         ui.Separator("Grid   /   Draw a function in each cell");
-        using (var grid = ui.Grid().Columns(2).Draw())
+        using (var grid = ui.Grid(2).Draw())
         {
             Toggle(grid.Cell(), "Network", ref _network);
             Toggle(grid.Cell(), "Audio", ref _audio);
@@ -52,7 +52,7 @@ internal sealed partial class LayoutGallery
         DrawPin(ui);
 
         ui.Separator("Editors   /   Apply changes when the form closes");
-        using (var form = ui.Grid().Columns(2).Draw())
+        using (var form = ui.Grid(2).Draw())
         {
             form.TextInput("Nickname").Placeholder("Device name").OnChange(_nickname, RenameAction);
             form.Slider("Volume").Range(0, 100).Step(5).Disabled(!_audio).OnChange(_volume, SetVolumeAction);

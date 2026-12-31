@@ -27,7 +27,7 @@ method in an ordinary `if` block. No handler is kept by the layout.
 ```csharp
 static void Preferences(Ui ui, ref bool network, ref bool sound)
 {
-    using var grid = ui.Grid().Columns(2).Draw();
+    using var grid = ui.Grid(2).Draw();
     Setting(grid.Cell(), "Network", ref network);
     Setting(grid.Cell(), "Sound", ref sound);
 }
@@ -57,7 +57,7 @@ an entire moving group. For large collections clip to visible rows first.
 static void Options(Ui ui, string[] tags, ref int selected,
     ref bool enabled, ref string nickname, ref int volume)
 {
-    using var grid = ui.Grid().Columns(2).Draw();
+    using var grid = ui.Grid(2).Draw();
     using (var row = grid.Row().Draw())
     {
         row.CheckBox("Audio", ref enabled);
@@ -82,7 +82,7 @@ next sibling. Add children through the parent, e.g. `grid.Row().Draw()`. Calling
 ## Align a fixed group
 
 ```csharp
-using var row = window.Row().Gap(8).Align(Alignment.End).Draw();
+using var row = window.Row(Alignment.End).Gap(8).Draw();
 row.Button("Cancel").OnClick(CancelAction)
    .Button("Save").OnClick(SaveAction);
 ```
@@ -269,7 +269,7 @@ static bool Project(Ui ui, float width, ref bool pinned)
 
 ## Advanced integration
 
-- Use `ui.Native.Grid().Columns(2).Draw()`, `ui.Native.Row().Draw()`,
+- Use `ui.Native.Grid(2).Draw()`, `ui.Native.Row().Draw()`,
   `ui.Native.Wrap().CellWidth(width).Draw()` or `ui.Native.Stack().Layers(layers).Draw()`
   when a function works directly with ImGui's cursor. A wrap
   function needs a known width. A native stack needs its layer rectangles.

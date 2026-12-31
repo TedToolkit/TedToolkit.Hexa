@@ -27,14 +27,15 @@ internal static class CostRunner
         try
         {
             var scenes = new CostScenes();
-            var responses = args[0] == "--responses";
-            CostScenes.Scene[] workloads = responses
-                ? [CostScenes.Scene.Actions, CostScenes.Scene.OneResponse, CostScenes.Scene.AllResponses]
-                : [CostScenes.Scene.Toolbar, CostScenes.Scene.Preferences, CostScenes.Scene.Documents, CostScenes.Scene.Actions];
-            // Shorter pairs sample the small response cost more often at the same frame budget.
-            var frames = responses ? ResponseBatch : NormalBatch;
+            CostScenes.Scene[] workloads = args[0] switch
+            {
+                "--responses" => [CostScenes.Scene.Actions, CostScenes.Scene.OneResponse, CostScenes.Scene.AllResponses],
+                "--layout" => [CostScenes.Scene.Actions, CostScenes.Scene.KnownWidth, CostScenes.Scene.Translated, CostScenes.Scene.Conditional],
+                _ => [CostScenes.Scene.Toolbar, CostScenes.Scene.Preferences, CostScenes.Scene.Documents, CostScenes.Scene.Actions],
+            };
+            var frames = args[0] == "--cost" ? NormalBatch : ResponseBatch;
             var pairs = FramesPerScene / frames;
-            if (responses)
+            if (args[0] == "--responses")
                 Console.WriteLine("Shared click-only native baseline. Fluent captures 0, 1 or 4 full responses.");
             foreach (var scene in workloads) scenes.Verify(scene);
             // Warm all code paths before the first timed pair. A short, scene-local
@@ -86,8 +87,8 @@ internal static class CostRunner
         {
             CostScenes.Begin();
             var entered = Stopwatch.GetTimestamp();
-            if (fluent) scenes.Fluent(scene);
-            else scenes.Native(scene);
+            if (fluent) scenes.Fluent(scene, i);
+            else scenes.Native(scene, i);
             submit += Stopwatch.GetTimestamp() - entered;
             ImGui.Render();
         }

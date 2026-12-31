@@ -116,8 +116,7 @@ public struct ButtonBuilder
 
     private readonly bool Plain => !Running && !DisabledByCaller && !_background && Hint is null;
 
-    internal readonly float Measure(float padding) =>
-        MathF.Max(1, MathF.Ceiling(ImGui.CalcTextSize(Caption(Running), true).X + 2 * padding));
+    internal readonly string MeasuredCaption => Caption(Running);
 
     internal readonly bool Activate(float width)
     {

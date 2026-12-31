@@ -21,10 +21,10 @@ internal static class CostChecks
                 {
                     var before = GC.GetAllocatedBytesForCurrentThread();
                     CostScenes.Begin();
-                    scenes.Native(scene);
+                    scenes.Native(scene, i);
                     ImGui.Render();
                     CostScenes.Begin();
-                    scenes.Fluent(scene);
+                    scenes.Fluent(scene, i);
                     ImGui.Render();
                     if (i >= 0 && GC.GetAllocatedBytesForCurrentThread() != before)
                         throw new InvalidOperationException($"{scene} allocated in pair {i}.");

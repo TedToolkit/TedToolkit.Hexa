@@ -69,8 +69,14 @@ public readonly ref partial struct Ui
     /// <summary>Configure a row before entering its scope with Draw.</summary>
     public RowBuilder Row() => new(new LayoutBuilder(LayoutMode.Row));
 
+    /// <summary>Configure row alignment. Equivalent to Row().Align(alignment).</summary>
+    public RowBuilder Row(Alignment alignment) => Row().Align(alignment);
+
     /// <summary>Configure a grid before entering its scope with Draw.</summary>
     public GridBuilder Grid() => new(new LayoutBuilder(LayoutMode.Grid));
+
+    /// <summary>Configure a grid with equal columns. Equivalent to Grid().Columns(columns).</summary>
+    public GridBuilder Grid(int columns) => Grid().Columns(columns);
 
     /// <summary>Configure a wrap before entering its scope with Draw.</summary>
     public LayoutBuilder Wrap() => new(LayoutMode.Wrap);
