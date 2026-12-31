@@ -48,6 +48,53 @@ internal static class FluentChecks
         Console.WriteLine($"{AllocationCheck.Samples} warmed frames with search, settings and clipped rows allocated {bytes} managed bytes.");
         Require(bytes == 0, "fluent allocation budget");
         CheckDataLast(io);
+        CheckChaining(io);
+    }
+
+    private static void CheckChaining(ImGuiIOPtr io)
+    {
+        var enabled = true;
+        var count = 2;
+        var text = "Sample";
+        for (var i = -AllocationCheck.Warmup; i < AllocationCheck.Samples; i++)
+        {
+            ImGui.NewFrame();
+            try
+            {
+                var ui = Ui.Current;
+                ImGui.SetNextWindowSize(io.DisplaySize);
+                using var window = ImGuiRaii.Window("Fluent siblings");
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                ui.Separator("Settings")
+                    .CheckBox("Enabled").Draw(ref enabled)
+                    .Select("Choice", Choices).Draw(ref count)
+                    .Slider("Count").Range(1, 10).Draw(ref count)
+                    .TextInput("Name").ReadOnly().Draw(ref text)
+                    .Button("Submit").Primary().Disabled().Draw()
+                    .Text("End");
+                using (var grid = ui.BeginGrid(2))
+                {
+                    Require(grid.Succeed, "visible table");
+                    grid.Cell().Button("First").Draw().Text("In the first cell");
+                    Require(ImGui.TableGetColumnIndex() == 0, "Draw stays in its cell");
+                    grid.Cell().Text("Second");
+                    Require(ImGui.TableGetColumnIndex() == 1, "only Cell advances the grid");
+                }
+                using (var row = ui.BeginRow())
+                {
+                    var start = ImGui.GetCursorScreenPos();
+                    row.Cell().Button("Left").Draw().Text("Detail");
+                    row.Cell().Button("Right").Draw();
+                    var next = ImGui.GetItemRectMin();
+                    Require(next.X > start.X && next.Y == start.Y, "only Cell advances the row");
+                }
+                var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+                Require(i < 0 || allocated == 0, "chained controls allocated");
+                Require(enabled && count == 2 && text == "Sample", "unchanged values");
+            }
+            finally { ImGui.EndFrame(); }
+        }
+        Console.WriteLine($"Fluent Draw and native cells passed. {AllocationCheck.Samples} frames allocated 0 managed bytes.");
     }
 
     private static void CheckDataLast(ImGuiIOPtr io)

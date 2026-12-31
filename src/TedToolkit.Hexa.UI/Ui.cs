@@ -12,6 +12,33 @@ public readonly ref partial struct Ui
 {
     private const int DefaultTextAreaRows = 3;
 
+    /// <summary>Stateless access to the current native window or cell. Does not open a window.</summary>
+    public static Ui Current => default;
+
+    /// <summary>Current horizontal and vertical spacing between controls.</summary>
+    public Vector2 ItemSpacing => ImGui.GetStyle().ItemSpacing;
+
+    /// <summary>Available content size at the current cursor position.</summary>
+    public Vector2 Available => ImGui.GetContentRegionAvail();
+
+    /// <summary>Current scaled font size in pixels.</summary>
+    public float FontSize => ImGui.GetFontSize();
+
+    /// <summary>Draw a separator with an optional caption in the current window.</summary>
+    public Ui Separator(string? label = null)
+    {
+        if (string.IsNullOrEmpty(label)) ImGui.Separator();
+        else ImGui.SeparatorText(label);
+        return this;
+    }
+
+    /// <summary>Insert the native vertical spacing before the next item.</summary>
+    public Ui Spacing()
+    {
+        ImGui.Spacing();
+        return this;
+    }
+
     /// <summary>Fits as many equal columns as the minimum width allows.</summary>
     public Layout Grid(float minWidth, float? gap = null) => new(LayoutMode.Grid, gap, minWidth);
 
@@ -50,11 +77,12 @@ public readonly ref partial struct Ui
     public ButtonBuilder Button(string label) => new(label);
 
     /// <summary>Draws literal, unformatted text.</summary>
-    public void Text(string text, Vector4? color = null)
+    public Ui Text(string text, Vector4? color = null)
     {
         ArgumentNullException.ThrowIfNull(text);
         using var foreground = ImGuiRaii.StyleColor(ImGuiCol.Text, color.GetValueOrDefault(), enable: color.HasValue);
         ImGui.TextUnformatted(text);
+        return this;
     }
 
     /// <summary>Creates a checkbox.</summary>

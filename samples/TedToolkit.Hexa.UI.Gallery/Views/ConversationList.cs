@@ -36,8 +36,8 @@ internal sealed class ConversationList
 
     internal void Draw()
     {
-        var ui = new Ui();
-        ImGui.SeparatorText("Conversations");
+        var ui = Ui.Current;
+        ui.Separator("Conversations");
         using (var row = ui.Row())
         {
             var query = row.Edit(ui.TextInput("##query").Placeholder("Filter by number"), _query);

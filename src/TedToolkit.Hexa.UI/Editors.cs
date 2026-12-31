@@ -24,7 +24,11 @@ public readonly record struct CheckBoxBuilder
     public CheckBoxBuilder Disabled(bool disabled = true) => this with { IsDisabled = disabled };
 
     /// <summary>Submits and writes back the current value.</summary>
-    public void Draw(ref bool value) => Changed(ref value);
+    public Ui Draw(scoped ref bool value)
+    {
+        Changed(ref value);
+        return Ui.Current;
+    }
 
     /// <summary>Writes back the edited value and reports a change.</summary>
     public bool Changed(ref bool value)
@@ -92,7 +96,11 @@ public readonly record struct RangedSlider<T> where T : unmanaged, INumber<T>
     public RangedSlider<T> Disabled(bool disabled = true) => this with { IsDisabled = disabled };
 
     /// <summary>Submits and writes back the edited value.</summary>
-    public void Draw(ref T value) => Changed(ref value);
+    public Ui Draw(scoped ref T value)
+    {
+        Changed(ref value);
+        return Ui.Current;
+    }
 
     /// <summary>Writes a changed value and reports whether it differed after snapping.</summary>
     public bool Changed(ref T value)
@@ -142,7 +150,11 @@ public readonly ref struct SelectBuilder<T>
     }
 
     /// <summary>Submits and writes back the selection.</summary>
-    public void Draw(ref T value) => Changed(ref value);
+    public Ui Draw(scoped ref T value)
+    {
+        Changed(ref value);
+        return Ui.Current;
+    }
 
     /// <summary>Reports a changed selection.</summary>
     public bool Changed(ref T value)

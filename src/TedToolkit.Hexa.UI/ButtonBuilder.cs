@@ -41,7 +41,11 @@ public readonly record struct ButtonBuilder
     public ButtonBuilder Colors(ButtonColors colors) => this with { Palette = colors, Fill = null };
 
     /// <summary>Submits once and discards the result.</summary>
-    public void Draw() => _ = Response();
+    public Ui Draw()
+    {
+        Response();
+        return Ui.Current;
+    }
 
     /// <summary>Submits once and returns native activation, including keyboard activation.</summary>
     public bool Clicked() => Response().Clicked;

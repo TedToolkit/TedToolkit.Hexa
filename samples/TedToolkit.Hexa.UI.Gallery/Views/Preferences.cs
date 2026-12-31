@@ -24,7 +24,7 @@ internal sealed partial class Preferences
         using var window = ImGuiRaii.Window("Preferences", ImGuiWindowFlags.NoDecoration |
             ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove);
         if (window)
-            DrawSettings(new Ui(), jade, chinese, bold);
+            DrawSettings(Ui.Current, jade, chinese, bold);
     }
 
     private void DrawSettings(Ui ui, bool jade, bool chinese, ImFontPtr bold)
@@ -35,8 +35,8 @@ internal sealed partial class Preferences
             ui.Text(jade ? "HEXA     /     JADE" : "HEXA     /     INDIGO", ImGui.GetStyle().Colors[(int)ImGuiCol.TextLink]);
             ui.Heading(chinese ? "工作区偏好" : "Workspace preferences");
         }
-        ImGui.Spacing();
-        using (var grid = ui.Grid(ImGui.GetFontSize() * CardWidthEm))
+        ui.Spacing();
+        using (var grid = ui.Grid(ui.FontSize * CardWidthEm))
         {
             Setting(grid, Badge.Network, chinese ? "网络" : "Network", chinese ? "显示连接延迟" : "Show latency", ref _network);
             Setting(grid, Badge.Display, chinese ? "显示" : "Display", chinese ? "显示分辨率" : "Show resolution", ref _display);
@@ -47,7 +47,7 @@ internal sealed partial class Preferences
         if (current != _saved)
             _confirmed = false;
         var count = Convert.ToInt32(_network) + Convert.ToInt32(_display) + Convert.ToInt32(_sound);
-        ImGui.Spacing();
+        ui.Spacing();
         using (var row = ui.Row())
         {
             row.Muted(chinese ? ChineseCount[count] : EnglishCount[count]);

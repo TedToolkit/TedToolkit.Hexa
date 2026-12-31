@@ -2,8 +2,35 @@
 
 This implements the next step of [#22](https://github.com/TedToolkit/TedToolkit.Hexa/issues/22)
 on top of the [first-frame layout decision](deferred-row.md). The caller
-owns the ImGui context, window, theme and application state. Create a local
-`Ui` inside a visible window. There is no hidden service lookup.
+owns the ImGui context, window, theme and application state.
+
+## Windows, cells and chaining
+
+`Ui.Current` is a stateless value. It opens no window and stores no
+native pointer. Each command uses the active ImGui window or child at
+the time it runs. The same value can be passed to multiple helpers.
+
+```csharp
+static void Settings(ref bool enabled, ref int volume)
+{
+    Ui.Current.Separator("Settings")
+        .CheckBox("Enabled").Draw(ref enabled)
+        .Slider("Volume").Range(0, 100).Disabled(!enabled).Draw(ref volume)
+        .Text("Changes apply immediately.");
+}
+```
+
+An immediate control's `Draw()` finishes that control and returns the
+current UI. A chain inside `grid.Cell()` stays in that cell until the
+next `Cell()`. It does not advance or dispose a parent. Use `using` to
+end rows and grids. Explicit layout `Draw` still submits a whole root.
+Use `Clicked()`, `Changed(ref value)` or `Response()` for results.
+
+Editors take scoped references to caller data. Button palette extensions
+accept a readonly reference to the builder. Fluent configuration still
+returns an immutable value. Keep mutable native layout scopes in one
+local and avoid copying them into helpers. Returning a reference to a
+temporary builder would outlive the expression that created it.
 
 ## Compose views
 

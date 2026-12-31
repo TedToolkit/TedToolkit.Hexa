@@ -1,5 +1,3 @@
-using Hexa.NET.ImGui;
-
 namespace TedToolkit.Hexa.UI.Gallery;
 
 internal sealed partial class LayoutGallery
@@ -27,14 +25,14 @@ internal sealed partial class LayoutGallery
 
     private void DrawFunctions(Ui ui)
     {
-        ImGui.SeparatorText("Grid   /   Draw a function in each cell");
+        ui.Separator("Grid   /   Draw a function in each cell");
         using (var grid = ui.GridColumns(2))
         {
             Toggle(grid.Cell(), "Network", ref _network);
             Toggle(grid.Cell(), "Audio", ref _audio);
         }
 
-        ImGui.SeparatorText("Row   /   React on the same line");
+        ui.Separator("Row   /   React on the same line");
         using (var row = ui.Row())
         {
             row.CheckBox("Alerts", ref _alerts);
@@ -42,7 +40,7 @@ internal sealed partial class LayoutGallery
             row.Text(_alerts ? "Notifications on" : "Notifications off");
         }
 
-        ImGui.SeparatorText("Wrap   /   Natural widths");
+        ui.Separator("Wrap   /   Natural widths");
         using (var wrap = ui.Wrap())
         {
             for (var i = 0; i < Tags.Length; i++)
@@ -51,10 +49,10 @@ internal sealed partial class LayoutGallery
         }
         ui.Text(Tags[_selected]);
 
-        ImGui.SeparatorText("Stack   /   Separate hit regions");
+        ui.Separator("Stack   /   Separate hit regions");
         DrawPin(ui);
 
-        ImGui.SeparatorText("Editors   /   Apply changes when the form closes");
+        ui.Separator("Editors   /   Apply changes when the form closes");
         using (var form = ui.GridColumns(2))
         {
             form.TextInput("Nickname").Placeholder("Device name").OnChange(_nickname, RenameAction);
@@ -78,7 +76,7 @@ internal sealed partial class LayoutGallery
     private void DrawPin(Ui ui)
     {
         using var stack = ui.Stack();
-        var open = stack.Button("Open project", minWidth: ImGui.GetContentRegionAvail().X);
+        var open = stack.Button("Open project", minWidth: ui.Available.X);
         var pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.Right);
         if (open.Clicked())
             _notice.Show("Opened project", NoticeDuration);

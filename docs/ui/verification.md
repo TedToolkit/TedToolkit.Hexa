@@ -83,6 +83,10 @@ short builder factories, ID forwarding and palette lookup. The JIT decides
 what to inline. Large layout, editing and rendering routines have no forced
 inline policy. This is independent of the allocation budget.
 
+The fluent chain check draws a sequence of immediate controls, verifies
+that only `Cell()` advances a native row or table, and checks the same
+allocation budget on every measured frame.
+
 ## Package contract
 
 Release builds use the same NuGet props as the RAII packages. Each UI package

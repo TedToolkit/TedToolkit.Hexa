@@ -21,8 +21,8 @@ internal sealed class Composer(bool styled)
 
     internal void Draw(string title, int gap, bool showExample)
     {
-        var ui = new Ui();
-        ImGui.SeparatorText("Composer");
+        var ui = Ui.Current;
+        ui.Separator("Composer");
         ui.Text(title);
         ui.TextArea("##message").Draw(ref _draft);
         using (var actions = ui.Row(gap))

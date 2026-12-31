@@ -42,7 +42,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
 
     internal void Draw()
     {
-        var ui = new Ui();
+        var ui = Ui.Current;
         using (var tabs = ui.Tabs("Showcase"))
         {
             if (tabs)
@@ -71,11 +71,11 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
 
     private void Composition()
     {
-        var ui = new Ui();
-        ImGui.SeparatorText("Grid   /   Nested components");
+        var ui = Ui.Current;
+        ui.Separator("Grid   /   Nested components");
         ui.Draw(_devices);
 
-        ImGui.SeparatorText("Wrap   /   Natural button widths");
+        ui.Separator("Wrap   /   Natural button widths");
         using (var tags = ui.Wrap())
         {
             for (var i = 0; i < Tags.Length; i++)
@@ -100,7 +100,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
         if (amount > 0)
             ImGui.ProgressBar(amount, new Vector2(-1, ImGui.GetTextLineHeight()), "Pinned");
 
-        ImGui.SeparatorText("Grid   /   Weighted tracks and spans");
+        ui.Separator("Grid   /   Weighted tracks and spans");
         using (var tracks = ui.GridColumns([1, 2, 1]))
         {
             if (tracks.Button("Back").Clicked())
@@ -123,7 +123,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
 
     private void Controls()
     {
-        var ui = new Ui();
+        var ui = Ui.Current;
         _calendar.Changed("Due date", ref _date);
         ui.ColorPicker("Accent").Changed(ref _color);
         ui.Icon("*", color: _color);
@@ -215,7 +215,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
 
         internal void DrawStatus()
         {
-            var ui = new Ui();
+            var ui = Ui.Current;
             ui.Cell();
             ui.Text(name);
             ui.Cell();

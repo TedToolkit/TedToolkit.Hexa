@@ -35,7 +35,8 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
         if (!window)
             return;
 
-        using (var header = new Ui().Row())
+        var ui = Ui.Current;
+        using (var header = ui.Row())
         {
             header.Text("HEXA   /   UI Gallery");
             header.Spacer();
@@ -64,16 +65,15 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
             }
         }
 
-        ImGui.Separator();
-        ImGui.Spacing();
+        ui.Separator().Spacing();
         using var transition = _transition.FadeIn();
         if (_showLayouts)
         {
             _layouts.Draw();
             return;
         }
-        var available = ImGui.GetContentRegionAvail();
-        var wide = available.X >= ImGui.GetFontSize() * WideLayoutEm;
+        var available = ui.Available;
+        var wide = available.X >= ui.FontSize * WideLayoutEm;
         using (var pane = ImGuiRaii.Child("Library", new Vector2(wide ? available.X * ListWidthShare : 0,
                    wide ? 0 : ImGui.GetTextLineHeightWithSpacing() * NarrowListLines), ImGuiChildFlags.Borders))
         {

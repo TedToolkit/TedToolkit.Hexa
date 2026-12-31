@@ -57,7 +57,11 @@ public readonly record struct TextInputBuilder
     public TextInputBuilder ReadOnly(bool readOnly = true) => this with { Locked = readOnly };
 
     /// <summary>Submits the input and writes back the result.</summary>
-    public void Draw(ref string value) => Response(ref value);
+    public Ui Draw(scoped ref string value)
+    {
+        Response(ref value);
+        return Ui.Current;
+    }
 
     /// <summary>Writes back the input and reports an actual edit.</summary>
     public bool Changed(ref string value) => Response(ref value).Changed;
