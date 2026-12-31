@@ -88,6 +88,8 @@ finally
     ImGui.DestroyContext(context);
 }
 
+CostChecks.Run();
+
 static void CheckGallery(bool styled, bool layouts = false, bool controls = false, bool functions = false)
 {
     var gallery = new Gallery(styled, layouts, controls, functions);

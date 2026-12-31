@@ -34,7 +34,8 @@ public readonly record struct CheckBoxBuilder
     public bool Changed(ref bool value)
     {
         if (WindowScope.Hidden) return false;
-        using var disabled = ImGuiRaii.Disabled(enable: IsDisabled);
+        if (!IsDisabled) return ImGui.Checkbox(_label, ref value);
+        using var disabled = ImGuiRaii.Disabled();
         return ImGui.Checkbox(_label, ref value);
     }
 

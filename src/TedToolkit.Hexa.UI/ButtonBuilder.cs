@@ -87,30 +87,56 @@ public struct ButtonBuilder
     public readonly Ui OnClick(AsyncAction action)
     {
         ArgumentNullException.ThrowIfNull(action);
-        if (Submit(0, action.IsRunning).Clicked) action.Execute();
+        if (Activate(action.IsRunning)) action.Execute();
         return Ui.Current;
     }
 
     /// <summary>Submits once and discards the result.</summary>
     public readonly Ui Draw()
     {
-        Response();
+        Clicked();
         return Ui.Current;
     }
 
     /// <summary>Submits once and returns native activation, including keyboard activation.</summary>
-    public readonly bool Clicked() => Response().Clicked;
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public readonly bool Clicked() => Activate(false);
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private readonly bool Activate(bool running)
+    {
+        if (WindowScope.Hidden) return false;
+        if (!running && Plain)
+            return ImGui.Button(_label);
+        return DrawConfigured(0, running || Running, capture: false).Clicked;
+    }
 
     /// <summary>Submits once and captures the complete response.</summary>
     public readonly ButtonResponse Response() => Submit(0);
 
+    private readonly bool Plain => !Running && !DisabledByCaller && !_background && Hint is null;
+
     internal readonly float Measure(float padding) =>
         MathF.Max(1, MathF.Ceiling(ImGui.CalcTextSize(Caption(Running), true).X + 2 * padding));
 
-    internal readonly ButtonResponse Submit(float width, bool running = false)
+    // Measured items retain the full response for handles read after submission.
+    internal readonly ButtonResponse Submit(float width)
     {
         if (WindowScope.Hidden) return default;
-        running |= Running;
+        if (Plain)
+            return Capture(ImGui.Button(_label, new Vector2(width, 0)), disabled: false);
+        return DrawConfigured(width, Running, capture: true);
+    }
+
+    private static ButtonResponse Capture(bool clicked, bool disabled)
+    {
+        var hovered = ImGui.IsItemHovered();
+        return new(clicked, hovered && !disabled && ImGui.IsItemClicked(ImGuiMouseButton.Right),
+            hovered, ImGui.IsItemFocused(), ImGui.IsItemActive(), ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+    }
+
+    private readonly ButtonResponse DrawConfigured(float width, bool running, bool capture)
+    {
         var disabled = DisabledByCaller || running;
         ButtonResponse result;
         using (ImGuiRaii.Disabled(enable: disabled))
@@ -123,14 +149,12 @@ public struct ButtonBuilder
             using var text = ImGuiRaii.StyleColor(ImGuiCol.Text, colors.Text, enable: _palette);
             using var identity = ImGuiRaii.ID(_label, enable: running && PendingLabel is not null);
             var clicked = ImGui.Button(Caption(running), new Vector2(width, 0));
-            result = new ButtonResponse(clicked, !disabled && ImGui.IsItemClicked(ImGuiMouseButton.Right),
-                ImGui.IsItemHovered(), ImGui.IsItemFocused(), ImGui.IsItemActive(),
-                ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+            result = capture ? Capture(clicked, disabled) : default(ButtonResponse) with { Clicked = clicked };
         }
 
         // ImGui can focus the first item even when navigation is inactive.
         if (Hint is not null && (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) ||
-            (result.Focused && ImGui.GetIO().NavVisible)))
+            (ImGui.GetIO().NavVisible && (capture ? result.Focused : ImGui.IsItemFocused()))))
         {
             using var tooltip = ImGuiRaii.Tooltip();
             if (tooltip)

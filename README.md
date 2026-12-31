@@ -16,6 +16,85 @@ Start with [functions and ref parameters](docs/ui/functions.md),
 [scope lifetime](docs/ui/scopes.md).
 See [package checks and performance limits](docs/ui/verification.md) before releasing.
 
+## How to read the UI API
+
+`Ui.Current` uses the current ImGui window or cell. `Ui.Window(title)`
+configures a new window. Call this example once per frame. The caller
+keeps the fields and passes in a cached save handler.
+
+```csharp
+using TedToolkit.Hexa.UI;
+
+static void Preferences(ref bool open, ref bool sync, ref int volume, Action save)
+{
+    using var window = Ui.Window("Preferences").Size(800, 560).Draw(ref open);
+    using var child = window.Child().Border().Draw();
+    child.Separator("General")
+         .CheckBox("Sync").Draw(ref sync)
+         .Slider("Volume").Range(0, 100).Draw(ref volume);
+
+    using var row = child.Row().Draw();
+    row.Text("Workspace").Spacer().Button("Save").Disabled(!sync).OnClick(save);
+}
+```
+
+| Name or pattern | What it does |
+| --- | --- |
+| `Window`, `Child`, `Row`, `Grid`, `Column`, `Wrap`, `Stack` | Start configuring a container. Its `Draw()` enters a scope. Use `using` to close it. |
+| `Size`, `Border`, `Columns`, `Gap`, `Align`, `Range`, `Disabled` | Set options before drawing. Keep the returned builder or continue the chain. |
+| `Text`, `Separator`, `Spacing` | Add content directly. No extra `Draw()` is needed. |
+| `Cell()`, `Spacer()`, `SameLine()` | Start another grid cell, distribute free row width, or put the next native control on the same line. |
+| `Button`, `CheckBox`, `Slider`, `TextInput` | Configure a control. `Draw()` finishes the control at the current level. `Draw(ref value)` writes the edit back on this line. |
+| `Clicked()`, `Changed(ref value)`, `Response()` | Request a result now. Pick one terminal call. Use `Response()` for details such as hover, focus or bounds. |
+| `OnClick`, `OnChange` | Register an action. Direct buttons run it on activation. A measured layout dispatches handlers in order after root submission in this frame. |
+| `Key`, `VisibleRows` | Give changing items stable identity or enumerate only the visible portion of a fixed-height list. |
+| `Submit()` | Explicitly finish a root layout for its size, a width override or a set of edits. Normally `using` handles this. |
+
+For an immediate decision, use `if (window.Button("Save").Clicked()) Save();`.
+For several buttons after a spacer, use cached handlers so the row knows
+all widths before placing the first button. Asking for a result fixes
+earlier positions. `[UiAction]` can generate a cached handler from an
+instance method. Keep scopes local to this frame. Hidden windows and
+children skip UI work, but C# still evaluates arguments.
+
+## Cost compared with direct ImGui
+
+For a fixed toolbar, use `window.Button(label).Clicked()` and
+`window.SameLine()`. Each plain button calls `ImGui.Button` once. Avoiding
+a full `Response()` saves six item queries per enabled button, or 48 across
+this toolbar. Use `Row().Align(Alignment.End).Draw()` when the group needs
+automatic placement, overflow handling and stable item IDs.
+
+| Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Toolbar, 8 buttons | 2.014 µs | 2.011 µs | +26 ns | +1.3% | −0.1% |
+| Preferences, 8 checkboxes and 4 sliders | 3.388 µs | 3.326 µs | −31 ns | −1.0% | −0.4% |
+| Documents, 10,000 selectable rows with clipping | 8.983 µs | 8.968 µs | −24 ns | −0.3% | −1.2% |
+| Right-aligned actions, 4 measured buttons | 1.618 µs | 2.298 µs | +705 ns | +43.8% | +22.1% |
+
+Each column is the median of five runs. Deltas are computed **within each
+run** before taking the median, so subtracting the displayed medians can
+give a different result. Small positive and negative differences fall
+within run-to-run variation. The measured row has a consistent cost.
+Both versions measure captions each frame. The Fluent row also tracks
+item identity, retains full responses and queues callbacks until the
+group is complete. The direct version assumes the group fits.
+
+The [paired benchmark](benchmarks/TedToolkit.Hexa.UI.Benchmark/CostScenes.cs)
+ran in Release on Windows x64 with .NET 11.0.1, one logical processor and
+a 1024 × 768 viewport. UI time includes window entry and exit. CPU frame
+time adds `NewFrame` and `Render`. No GPU or OS presentation is involved.
+Each run alternates 20 pairs of 2,048 frames after warmup. The controls
+are idle. CI compares geometry and requires **0 B of managed allocations**
+on the rendering thread in each of 1,024 warmed frame pairs per scene.
+Initial capacity growth, changing text and starting async work can allocate.
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --cost
+```
+
+See [method, CPU affinity and before/after results](docs/ui/verification.md#direct-imgui-comparison).
+
 ## Repository layout
 
 | Directory | Contents |

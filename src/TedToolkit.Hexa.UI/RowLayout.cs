@@ -50,9 +50,8 @@ internal static class RowLayout
 {
     private const int MinimumEditorFrameWidths = 3;
 
-    internal static Vector2 Place(LayoutData data, Span<RowItem> items, float width, Vector2 gap)
+    internal static Vector2 Place(LayoutData data, Span<RowItem> items, float width, Vector2 gap, ImGuiStylePtr style)
     {
-        var style = ImGui.GetStyle();
         var frame = ImGui.GetFrameHeight();
         var hasContent = false;
         var height = 0f;
@@ -187,6 +186,8 @@ internal static class RowLayout
         unused = total == 0 ? free : 0;
         if (free < 0)
             return false;
+        if (total == 0)
+            return true;
 
         long cumulative = 0;
         float used = 0;

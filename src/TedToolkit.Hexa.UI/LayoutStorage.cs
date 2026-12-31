@@ -189,10 +189,10 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         if (!Skipped) lease.Get(RowState.Collecting).Root.EditCount++;
     }
 
-    internal void OnClick(Action action) =>
+    internal Layout OnClick(Action action) =>
         Register(action, null, null, static c => ((Action)c.Handler)());
 
-    internal void OnClick<TState>(TState state, Action<TState> action) where TState : class =>
+    internal Layout OnClick<TState>(TState state, Action<TState> action) where TState : class =>
         Register(action, state, null, static c => ((Action<TState>)c.Handler)((TState)c.State!));
 
     internal void OnChange<T>(Action<T> action, ReadValue<T> read) =>
@@ -202,9 +202,9 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         where TState : class =>
         Register(action, state, read, static c => ((Action<TState, T>)c.Handler)((TState)c.State!, c.Value<T>()));
 
-    private void Register(Delegate handler, object? state, Delegate? reader, Action<LayoutCallback> invoke)
+    private Layout Register(Delegate handler, object? state, Delegate? reader, Action<LayoutCallback> invoke)
     {
-        if (Skipped) return;
+        if (Skipped) return default;
         ArgumentNullException.ThrowIfNull(handler);
         ref var item = ref Configuration;
         if (item.HasCallback)
@@ -212,6 +212,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         item.HasCallback = true;
         var owner = lease.Data;
         (owner.Root.Callbacks ??= []).Add(new(owner, index, handler, state, reader, invoke));
+        return new Layout(owner);
     }
 
     internal void Validate(LayoutData root)

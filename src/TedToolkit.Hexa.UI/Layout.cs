@@ -142,32 +142,43 @@ public readonly ref partial struct Layout
         ValidateLabel(label);
         if (!float.IsFinite(minWidth) || minWidth < 0)
             throw new ArgumentOutOfRangeException(nameof(minWidth));
-        return new(Append(new RowItem
-        {
-            Kind = ItemKind.Button,
-            Action = new() { Button = new(label) },
-            Width = minWidth,
-        }, span, anchor));
+        var button = new ButtonBuilder(label);
+        if (_lease.Data is null) return default;
+        var data = PrepareAppend(span, anchor);
+        data.Items.Add(default);
+        ref var item = ref data.Span[^1];
+        item.Kind = ItemKind.Button;
+        item.Span = span;
+        item.Anchor = anchor;
+        item.Action.Button = button;
+        item.Width = minWidth;
+        return new(new ItemSlot(_lease, data.Items.Count - 1));
     }
 
     internal ItemSlot Append(RowItem item, int span, Anchor anchor)
     {
         if (_lease.Data is null) return default;
+        var data = PrepareAppend(span, anchor);
+        item.Span = span;
+        item.Anchor = anchor;
+        data.Items.Add(item);
+        return new ItemSlot(_lease, data.Items.Count - 1);
+    }
+
+    private LayoutData PrepareAppend(int span, Anchor anchor)
+    {
         var data = _lease.Get(RowState.Collecting);
         if (span < 1 || (span != 1 && data.Mode != LayoutMode.Grid))
             throw new ArgumentOutOfRangeException(nameof(span));
-        if (!Enum.IsDefined(anchor) || (anchor != default && data.Mode != LayoutMode.Stack))
+        if (anchor != default && (data.Mode != LayoutMode.Stack || !Enum.IsDefined(anchor)))
             throw new ArgumentOutOfRangeException(nameof(anchor));
-        item.Span = span;
-        item.Anchor = anchor;
         // A result request only revisits ancestors of newly appended controls.
         for (var node = data; node != null && !node.Pending; node = node.Parent)
         {
             node.EnsureOpen();
             node.Pending = true;
         }
-        data.Items.Add(item);
-        return new ItemSlot(_lease, data.Items.Count - 1);
+        return data;
     }
 
     /// <summary>Index of a directly activated button among this container's children.</summary>
@@ -264,7 +275,7 @@ public readonly ref partial struct Layout
             return data.Extent;
         if (data.Mode == LayoutMode.Row)
         {
-            var rowSize = RowLayout.Place(data, items, width, gap);
+            var rowSize = RowLayout.Place(data, items, width, gap, style);
             if (inset != Vector2.Zero)
             {
                 foreach (ref var item in items)
@@ -399,7 +410,10 @@ public readonly ref partial struct Layout
                 continue;
             var start = origin + item.Position;
             ImGui.SetCursorScreenPos(start);
-            using var clip = ImGuiRaii.ClipRect(start, start + item.Size, true);
+            // A full-width row button clips its own label. Keep parent clipping for
+            // constrained buttons and overlapping layers.
+            var nativeClip = data.Mode == LayoutMode.Row && item.Kind == ItemKind.Button && item.Size.X >= item.Width;
+            using var clip = ImGuiRaii.ClipRect(start, start + item.Size, true, enable: !nativeClip);
             var covered = index < front && Contains(in item, mouse);
             using var blocked = new CoveredScope(covered);
             using var domain = ImGuiRaii.ID("##HexaView", enable: item.Automatic);

@@ -41,6 +41,26 @@ rendering thread. First use and capacity growth can allocate. Call
 `LayoutStorage.Release()` when shutting down your host. Text edits can allocate
 a new string.
 
+## Naming and cost
+
+- Container names such as `Window`, `Child`, `Row` and `Grid` create builders.
+  Set options such as `Size`, `Columns` and `Gap`, then enter with
+  `using var grid = child.Grid().Columns(2).Draw();`.
+- Control names such as `Button` and `Slider` take the label first.
+  Finish with `Draw()` or `Draw(ref value)` to continue on the same level.
+  `Text` and `Separator` already add content. `Cell()` starts another cell.
+- Use one of `Clicked()`, `Changed(ref value)` or `Response()` when you
+  need a result now. Use `OnClick` or `OnChange` with a cached handler
+  when a row needs all sibling widths before submission. `Spacer()`
+  consumes free space. Closing the root submits it once.
+
+For a simple toolbar, direct `Button(...).Clicked()` uses one native
+button call. `Response()` also reads the item's state and bounds.
+`Row()` pays for measurement, stable identities and retained results.
+Use `VisibleRows` to clip long lists. See the
+[measured cost against direct ImGui](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/README.md#cost-compared-with-direct-imgui)
+for submission times, whole-frame times and allocation limits.
+
 [API and examples](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/fluent.md) ·
 [Grid, Wrap and Stack](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/composition.md) ·
 [Source](https://github.com/TedToolkit/TedToolkit.Hexa) · MIT

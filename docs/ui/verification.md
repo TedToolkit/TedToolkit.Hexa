@@ -95,6 +95,62 @@ The fluent chain check draws a sequence of immediate controls, verifies
 that only `Cell()` advances a native row or table, and checks the same
 allocation budget on every measured frame.
 
+## Direct ImGui comparison
+
+Run the [scene pairs](../../benchmarks/TedToolkit.Hexa.UI.Benchmark/CostScenes.cs)
+on a quiet machine. An optional zero-based logical processor after
+`--cost` pins only the benchmark process on Windows or Linux. Choose a
+processor available to your process. Omit the number to leave scheduling
+to the OS.
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --cost 12
+```
+
+The [runner](../../benchmarks/TedToolkit.Hexa.UI.Benchmark/CostRunner.cs)
+uses one offscreen ImGui context with native styling, fixed inputs and the same
+labels. It checks the draw-list count, index count and every vertex's position,
+UV and color before timing. The list uses native clipping on both sides.
+The native action bar recalculates text widths, padding and gaps every frame.
+Its four buttons fit. It has no narrow-window fallback or deferred callback
+queue. The comparison covers an idle frame with a visible window. Input,
+activation, callbacks and overflow are tested separately.
+
+A shared warmup of at least two seconds lets the runtime optimize all scenes.
+Four additional discarded pairs precede 20 measured pairs of 2,048 frames per
+scene. Each pair reverses the order of the preceding pair. Each batch reports
+mean nanoseconds for window submission and for the full CPU frame. The
+frame includes setup, the submission timer and generation of ImGui draw data.
+The runner fails on any measured managed allocation. It takes the median
+of the batch means per implementation and computes the relative difference
+as `Fluent / native - 1`. Timer resolution and scheduling limit precision.
+[CI checks](../../tests/TedToolkit.Hexa.UI.Checks/CostChecks.cs) run the same
+scenes and gate visual geometry and managed allocation independently of timings.
+
+### Local optimization results
+
+The [README](../../README.md#cost-compared-with-direct-imgui) reports five
+runs of the optimized build on logical processor 12. Five runs with the
+same benchmark and the UI assembly from `0b57062` were interleaved with them.
+Compare each build against its own direct baseline to account for drift.
+These are medians of the per-run UI deltas. Ranges show all five optimized runs.
+
+| Scene | Previous delta | Optimized delta | Optimized range |
+| --- | ---: | ---: | ---: |
+| Toolbar | +9.2% | +1.3% | −0.1% to +9.2% |
+| Preferences | +4.4% | −1.0% | −3.5% to +9.3% |
+| Documents | −6.4% | −0.3% | −5.3% to +0.3% |
+| Actions | +60.8% | +43.8% | +36.4% to +44.9% |
+
+The toolbar and action bar were the targets. Direct buttons skip unused
+item queries. Measured rows write button configuration directly into the
+reused list, reuse the current style and avoid a redundant pair of native
+clip calls for each button that fits at its measured width. Narrow buttons
+and overlapping layers retain explicit clipping. A full-size button can now
+show the native antialiasing along its rounded edge. Row handles retain
+the native response even when a callback is registered. List clipping is
+unchanged. Small timing differences do not establish a speedup.
+
 ## Button and layout benchmarks
 
 ```powershell

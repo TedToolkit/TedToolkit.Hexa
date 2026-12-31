@@ -65,23 +65,15 @@ public readonly ref struct RowButton
         if (_slot.Skipped) return default;
         ArgumentNullException.ThrowIfNull(action);
         Button.Running = action.IsRunning;
-        _slot.OnClick(action, static command => command.Execute());
-        return Draw();
+        return _slot.OnClick(action, static command => command.Execute());
     }
 
     /// <summary>Run once on activation after the root has submitted every control.</summary>
-    public Layout OnClick(Action action)
-    {
-        _slot.OnClick(action);
-        return Draw();
-    }
+    public Layout OnClick(Action action) => _slot.OnClick(action);
 
     /// <summary>Pass a reference to a static handler without capturing it in a closure.</summary>
-    public Layout OnClick<TState>(TState state, Action<TState> action) where TState : class
-    {
+    public Layout OnClick<TState>(TState state, Action<TState> action) where TState : class =>
         _slot.OnClick(state, action);
-        return Draw();
-    }
 
     /// <summary>Native state captured when the row drew this item.</summary>
     public ButtonResponse Response => _slot.Result.Action.Activation;

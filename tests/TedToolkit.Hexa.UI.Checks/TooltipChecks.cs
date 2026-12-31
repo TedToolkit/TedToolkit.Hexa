@@ -35,7 +35,45 @@ internal static class TooltipChecks
             Require(io.MetricsActiveWindows == baseline + 1, "visible tooltip");
             Require(i < 0 || GC.GetAllocatedBytesForCurrentThread() == before, "tooltip allocation");
         }
+        CheckImmediate(io, baseline);
         Console.WriteLine($"Idle, pointer, disabled and keyboard hints passed. {AllocationCheck.Samples} visible tooltips allocated 0 managed bytes.");
+    }
+
+    private static void CheckImmediate(ImGuiIOPtr io, int baseline)
+    {
+        var first = Draw(capture: true);
+        var center = (first.Min + first.Max) / 2;
+        io.AddMousePosEvent(center.X, center.Y);
+        Draw(hint: true);
+        Require(io.MetricsActiveWindows == baseline + 1, "immediate Draw tooltip");
+        Draw(hint: true, disabled: true);
+        Require(io.MetricsActiveWindows == baseline + 1, "disabled immediate tooltip");
+
+        io.AddMouseButtonEvent(1, true);
+        var response = Draw(capture: true);
+        Require(response.Hovered && response.RightClicked && !response.Clicked, "full right-click response");
+        io.AddMouseButtonEvent(1, false);
+        Draw();
+        io.AddMouseButtonEvent(0, true);
+        Require(!Draw().Clicked, "immediate press");
+        io.AddMouseButtonEvent(0, false);
+        Require(Draw().Clicked && !Draw().Clicked, "one immediate click");
+        io.AddMousePosEvent(io.DisplaySize.X, io.DisplaySize.Y);
+
+        static ButtonResponse Draw(bool capture = false, bool hint = false, bool disabled = false)
+        {
+            ImGui.NewFrame();
+            try
+            {
+                using var window = Ui.Window("Hints").FillViewport().Borderless().Draw();
+                var button = window.Button("Open").Disabled(disabled);
+                if (capture) return button.Response();
+                if (!hint) return default(ButtonResponse) with { Clicked = button.Clicked() };
+                button.Tooltip("Open settings").Draw();
+                return default;
+            }
+            finally { ImGui.EndFrame(); }
+        }
     }
 
     private static ButtonResponse Frame(bool hint, bool disabled = false)

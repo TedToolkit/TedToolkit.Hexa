@@ -8,6 +8,11 @@ using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI;
 
 Console.WriteLine($"ButtonBuilder size: {Unsafe.SizeOf<ButtonBuilder>()} bytes");
+if (args is ["--cost"] or ["--cost", _])
+{
+    CostRunner.Run(args);
+    return;
+}
 if (args is ["--profile"])
 {
     var benchmarks = new ButtonBenchmarks();
