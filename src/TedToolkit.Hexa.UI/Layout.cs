@@ -53,6 +53,7 @@ public readonly ref partial struct Layout
     internal Layout(LayoutMode mode, float? gap, float minWidth = 1, int columns = 0,
         scoped ReadOnlySpan<int> weights = default, LayoutData? root = null)
     {
+        if (Window.Hidden) return;
         if (!float.IsFinite(minWidth) || minWidth < 1)
             throw new ArgumentOutOfRangeException(nameof(minWidth));
         _lease = LayoutStorage.Rent(mode, LayoutGap.Validate(gap), root);
@@ -105,6 +106,7 @@ public readonly ref partial struct Layout
     private Layout Nest(LayoutMode mode, float? gap, int? key, int span, Anchor anchor, float minWidth = 1,
         int columns = 0, scoped ReadOnlySpan<int> weights = default)
     {
+        if (_lease.Data is null) return default;
         var parent = _lease.Get(RowState.Collecting);
         parent.EnsureOpen();
         var child = new Layout(mode, gap, minWidth, columns, weights, parent.Root);
@@ -116,6 +118,7 @@ public readonly ref partial struct Layout
     /// <summary>Paint this container with a reusable padded background.</summary>
     public void Surface(LayoutSurface surface)
     {
+        if (_lease.Data is null) return;
         ArgumentNullException.ThrowIfNull(surface);
         var data = _lease.Get(RowState.Collecting);
         if (data.Submitted > 0) throw new InvalidOperationException("Set the surface before reading any results.");
@@ -125,6 +128,7 @@ public readonly ref partial struct Layout
     /// <summary>Compose a view using its own identity or an optional stable mount key.</summary>
     public void Add(LayoutComponent component, int? key = null, int span = 1, Anchor anchor = default)
     {
+        if (_lease.Data is null) return;
         ArgumentNullException.ThrowIfNull(component);
         var parent = _lease.Get(RowState.Collecting);
         var id = key ?? component.Identity;
@@ -154,12 +158,13 @@ public readonly ref partial struct Layout
     }
 
     /// <summary>Queues a single-line, pointer-transparent label.</summary>
-    public void Text(string text, int span = 1, Anchor anchor = default, Vector4? color = null, float fontSize = 0)
+    public Layout Text(string text, int span = 1, Anchor anchor = default, Vector4? color = null, float fontSize = 0)
     {
         DeferredRow.ValidateLabel(text);
         if (!float.IsFinite(fontSize) || fontSize < 0)
             throw new ArgumentOutOfRangeException(nameof(fontSize));
         Append(new RowItem { Kind = ItemKind.Text, Label = text, TextColor = color, FontSize = fontSize }, span, anchor);
+        return this;
     }
 
     /// <summary>Updates a persistent checkbox value during root submission.</summary>
@@ -193,6 +198,7 @@ public readonly ref partial struct Layout
 
     internal ItemSlot Append(RowItem item, int span, Anchor anchor)
     {
+        if (_lease.Data is null) return default;
         var data = _lease.Get(RowState.Collecting);
         if (span < 1 || (span != 1 && data.Mode != LayoutMode.Grid))
             throw new ArgumentOutOfRangeException(nameof(span));
@@ -211,7 +217,7 @@ public readonly ref partial struct Layout
     }
 
     /// <summary>Index of a directly activated button among this container's children.</summary>
-    public int? ClickedIndex => _lease.Get(RowState.Complete).ClickedIndex;
+    public int? ClickedIndex => _lease.Data is null ? null : _lease.Get(RowState.Complete).ClickedIndex;
 
     internal static float AvailableWidth(float? width)
     {
@@ -223,6 +229,7 @@ public readonly ref partial struct Layout
     /// <summary>Discard any pending controls. Earlier native interactions remain effective.</summary>
     public void Cancel()
     {
+        if (_lease.Data is null) return;
         var root = _lease.Get(RowState.Collecting).Root;
         root.State = RowState.Cancelled;
         root.Callbacks?.Clear();
@@ -231,6 +238,7 @@ public readonly ref partial struct Layout
     /// <summary>Close a child declaration or submit the remaining controls once.</summary>
     public void Dispose()
     {
+        if (_lease.Data is null) return;
         var data = _lease.Current();
         if (data.Root.State != RowState.Collecting)
             return;
@@ -243,6 +251,7 @@ public readonly ref partial struct Layout
     /// <summary>Measure and submit once, then dispatch registered actions.</summary>
     public Vector2 Draw(float? width = null)
     {
+        if (_lease.Data is null) return default;
         var root = GetRoot();
         if (root.EditCount != 0)
             throw new InvalidOperationException("Pass every bound edit to the root Draw call.");

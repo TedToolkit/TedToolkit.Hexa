@@ -1,8 +1,3 @@
-using System.Numerics;
-
-using Hexa.NET.ImGui;
-
-using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI.Motion;
 using TedToolkit.Hexa.UI.Styles;
 
@@ -28,15 +23,8 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
 
     internal void Draw()
     {
-        ImGui.SetNextWindowPos(Vector2.Zero);
-        ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize);
-        using var window = ImGuiRaii.Window("Hexa", ImGuiWindowFlags.NoDecoration |
-            ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings);
-        if (!window)
-            return;
-
-        var ui = Ui.Current;
-        using (var header = ui.Row())
+        using var window = Window.Create("Hexa").FillViewport().Borderless().Open();
+        using (var header = window.Row())
         {
             header.Text("HEXA   /   UI Gallery");
             header.Spacer();
@@ -65,28 +53,21 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
             }
         }
 
-        ui.Separator().Spacing();
+        window.Separator().Spacing();
         using var transition = _transition.FadeIn();
         if (_showLayouts)
         {
             _layouts.Draw();
             return;
         }
-        var available = ui.Available;
-        var wide = available.X >= ui.FontSize * WideLayoutEm;
-        using (var pane = ImGuiRaii.Child("Library", new Vector2(wide ? available.X * ListWidthShare : 0,
-                   wide ? 0 : ImGui.GetTextLineHeightWithSpacing() * NarrowListLines), ImGuiChildFlags.Borders))
-        {
-            if (pane)
-                _conversations.Draw();
-        }
-        if (wide)
-            ImGui.SameLine();
-        using var details = ImGuiRaii.Child("Details", new Vector2(0, wide ? 0 : ImGui.GetTextLineHeightWithSpacing() * NarrowDetailsLines),
-            ImGuiChildFlags.Borders);
-        if (!details)
-            return;
+        var available = window.Available;
+        var wide = available.X >= window.FontSize * WideLayoutEm;
+        using (window.Child(new(wide ? available.X * ListWidthShare : 0,
+                   wide ? 0 : window.LineHeight * NarrowListLines), border: true))
+            _conversations.Draw();
 
+        if (wide) window.SameLine();
+        using var details = window.Child(new(0, wide ? 0 : window.LineHeight * NarrowDetailsLines), border: true);
         _composer.Draw(_conversations.SelectedTitle, _settings.Gap, _settings.ShowExample);
         _settings.Draw();
     }

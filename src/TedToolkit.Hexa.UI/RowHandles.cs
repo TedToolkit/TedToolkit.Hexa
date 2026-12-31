@@ -22,25 +22,47 @@ public readonly ref struct RowButton
     }
 
     /// <summary>Disables activation.</summary>
-    public RowButton Disabled(bool disabled = true) => Set(_slot.Configuration.Action.Button.Disabled(disabled));
+    public RowButton Disabled(bool disabled = true) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.Disabled(disabled));
 
     /// <summary>Sets literal help text.</summary>
-    public RowButton Tooltip(string text) => Set(_slot.Configuration.Action.Button.Tooltip(text));
+    public RowButton Tooltip(string text) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.Tooltip(text));
 
     /// <summary>Overrides only this button's idle background during submission.</summary>
-    public RowButton Background(Vector4 color) => Set(_slot.Configuration.Action.Button.Background(color));
+    public RowButton Background(Vector4 color) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.Background(color));
 
     /// <summary>Use a palette for this button only.</summary>
-    public RowButton Colors(ButtonColors colors) => Set(_slot.Configuration.Action.Button.Colors(colors));
+    public RowButton Colors(ButtonColors colors) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.Colors(colors));
 
     internal ButtonResponse ReadNow() => _slot.ReadNow().Action.Activation;
 
+    /// <summary>Show an alternate label during asynchronous execution.</summary>
+    public RowButton BusyText(string text) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.BusyText(text));
+
+    /// <summary>Finish this declaration and continue in its parent. The root submits it once.</summary>
+    public Layout Draw() => _slot.Parent;
+
+    /// <summary>Measure the current caption and submit a disabled button while busy.</summary>
+    public Layout OnClick(AsyncAction action)
+    {
+        if (_slot.Skipped) return default;
+        Set(_slot.Configuration.Action.Button.For(action));
+        _slot.OnClick(action, static command => command.Execute());
+        return Draw();
+    }
+
     /// <summary>Run once on activation after the root has submitted every control.</summary>
-    public void OnClick(Action action) => _slot.OnClick(action);
+    public Layout OnClick(Action action)
+    {
+        _slot.OnClick(action);
+        return Draw();
+    }
 
     /// <summary>Pass a reference to a static handler without capturing it in a closure.</summary>
-    public void OnClick<TState>(TState state, Action<TState> action) where TState : class =>
+    public Layout OnClick<TState>(TState state, Action<TState> action) where TState : class
+    {
         _slot.OnClick(state, action);
+        return Draw();
+    }
 
     /// <summary>Native state captured when the row drew this item.</summary>
     public ButtonResponse Response => _slot.Result.Action.Activation;

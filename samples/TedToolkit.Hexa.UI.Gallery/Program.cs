@@ -1,5 +1,5 @@
 using Hexa.NET.ImGui;
-using TedToolkit.Hexa.Raii;
+using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Gallery;
 using TedToolkit.Hexa.UI.Markdown;
 using TedToolkit.Hexa.UI.SDL3;
@@ -62,10 +62,10 @@ internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bo
             GalleryTheme.SetColors(_gallery.Light, _theme);
         if (_notes is not null)
         {
-            ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize / 2, ImGuiCond.Once);
+            var size = ImGui.GetIO().DisplaySize / 2;
             var open = true;
-            using var window = ImGuiRaii.Window("Markdown", ref open);
-            if (window)
+            using var window = Window.Create("Markdown").Size(size.X, size.Y).Open(ref open);
+            if (window.Visible)
                 _notes.Draw("# Hexa UI\n\n**Optional package** with a cached document.\n\n```csharp\nvar cards = new Ui().GridColumns(3);\n```");
             if (!open)
                 _notes = null;

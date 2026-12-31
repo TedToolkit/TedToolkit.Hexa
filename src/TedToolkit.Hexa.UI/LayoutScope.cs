@@ -12,12 +12,14 @@ public readonly ref partial struct Layout
         Nest(LayoutMode.Row, gap, key, span, anchor);
 
     /// <summary>Share row width. Use OnClick for a group of trailing actions in source order.</summary>
-    public void Spacer(int weight = 1)
+    public Layout Spacer(int weight = 1)
     {
+        if (_lease.Data is null) return this;
         if (weight <= 0) throw new ArgumentOutOfRangeException(nameof(weight));
         if (_lease.Get(RowState.Collecting).Mode != LayoutMode.Row)
             throw new InvalidOperationException("Spacers need a row.");
         Append(new RowItem { Kind = ItemKind.Spacer, Weight = weight }, 1, default);
+        return this;
     }
 
     /// <summary>Write back and report the native result on this line.</summary>

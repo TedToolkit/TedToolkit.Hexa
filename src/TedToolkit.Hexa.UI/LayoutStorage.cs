@@ -178,7 +178,14 @@ internal enum RowState : byte { Collecting, Closed, Drawing, Complete, Cancelled
 
 internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 {
-    internal void Register() => lease.Get(RowState.Collecting).Root.EditCount++;
+    private static readonly RowItem Empty = default;
+    internal Layout Parent => Skipped ? default : new(lease.Get(RowState.Collecting));
+    internal bool Skipped => lease.Data is null;
+
+    internal void Register()
+    {
+        if (!Skipped) lease.Get(RowState.Collecting).Root.EditCount++;
+    }
 
     internal void OnClick(Action action) =>
         Register(action, null, null, static c => ((Action)c.Handler)());
@@ -195,6 +202,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 
     private void Register(Delegate handler, object? state, Delegate? reader, Action<LayoutCallback> invoke)
     {
+        if (Skipped) return;
         ArgumentNullException.ThrowIfNull(handler);
         ref var item = ref Configuration;
         if (item.HasCallback)
@@ -232,6 +240,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 
     internal bool Changed<T>(ref T value, ReadValue<T> read)
     {
+        if (Skipped) return false;
         ref readonly var item = ref ReadNow();
         value = read(in item);
         return item.Changed;
@@ -239,6 +248,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 
     private ref readonly RowItem Read(bool request)
     {
+        if (Skipped) return ref Empty;
         var data = lease.Current();
         if (request && data.Root.State == RowState.Collecting && index >= data.Submitted)
             Layout.Flush(data);

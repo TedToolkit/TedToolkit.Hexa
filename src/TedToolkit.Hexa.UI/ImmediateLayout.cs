@@ -60,6 +60,7 @@ public ref struct ImmediateLayout
     internal ImmediateLayout(LayoutMode mode, int columns = 0, float? gap = null,
         float? cellWidth = null, ReadOnlySpan<StackLayer> layers = default)
     {
+        if (Window.Hidden) return;
         if (cellWidth.HasValue)
             Layout.AvailableWidth(cellWidth);
         _mode = mode;
@@ -113,6 +114,7 @@ public ref struct ImmediateLayout
     /// <summary>Advance and return the current immediate UI. A wrap cell needs a width known before submission.</summary>
     public Ui Cell(float? width = null, int? key = null)
     {
+        if (Window.Hidden) return Ui.Current;
         if (!Succeed)
             throw new InvalidOperationException("The immediate layout is not open.");
         if (_mode == LayoutMode.Stack && _index >= _layers.Length)
@@ -187,6 +189,7 @@ public ref struct ImmediateLayout
     private Ui EditorCell(string label)
     {
         ArgumentNullException.ThrowIfNull(label);
+        if (Window.Hidden) return Ui.Current;
         var ui = Cell();
         if (_mode != LayoutMode.Row)
         {

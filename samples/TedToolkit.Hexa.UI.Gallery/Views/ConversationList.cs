@@ -1,8 +1,3 @@
-using System.Numerics;
-
-using Hexa.NET.ImGui;
-
-using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
@@ -55,22 +50,16 @@ internal sealed class ConversationList
             ui.Muted(hint);
         else
             ui.Text(hint);
-        using var area = ImGuiRaii.Child("Results", Vector2.Zero);
-        if (!area)
-            return;
-        if (_scrollToTop)
-        {
-            ImGui.SetScrollY(0);
-            _scrollToTop = false;
-        }
+        using var area = ui.Child();
+        if (_scrollToTop && area.ScrollToTop()) _scrollToTop = false;
         if (_count == 0)
             ui.Text("No results");
-        var pitch = ImGui.GetTextLineHeightWithSpacing();
-        foreach (var index in ui.VisibleRows(_count, pitch))
+        var pitch = area.LineHeight;
+        foreach (var index in area.VisibleRows(_count, pitch))
         {
             var id = _matches[index];
             using var key = ui.Key(id);
-            if (ImGui.Selectable(_names[id], _selected == id))
+            if (area.Selectable(_names[id], _selected == id))
                 _selected = id;
         }
     }

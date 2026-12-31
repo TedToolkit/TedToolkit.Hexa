@@ -56,15 +56,25 @@ public static class SemanticColors
     private static float HeadingSize => ImGui.GetStyle().FontSizeBase * HeadingScale;
 
     /// <summary>Draw a larger title with the active font.</summary>
-    public static void Heading(this Ui ui, string text)
+    public static Ui Heading(this Ui ui, string text)
     {
+        if (!ui.Visible) return ui;
         using var font = ImGuiRaii.Font(default, HeadingSize);
-        ui.Text(text);
+        return ui.Text(text);
     }
 
+    /// <inheritdoc cref="Heading(Ui, string)"/>
+    public static Ui Heading(this in Window window, string text) => Ui.Current.Heading(text);
+
+    /// <inheritdoc cref="Muted(Ui, string)"/>
+    public static Ui Muted(this in Window window, string text) => Ui.Current.Muted(text);
+
     /// <summary>Measure and submit a larger title using the same font size.</summary>
-    public static void Heading(this Layout layout, string text, int span = 1) =>
+    public static Layout Heading(this Layout layout, string text, int span = 1)
+    {
         layout.Text(text, span: span, fontSize: HeadingSize);
+        return layout;
+    }
 
     /// <summary>Uses the host's active button color for the main action.</summary>
     public static ButtonBuilder Primary(this in ButtonBuilder button) => button.Colors(Filled(Color(ImGuiCol.ButtonActive)));
@@ -87,7 +97,7 @@ public static class SemanticColors
         button.Colors(Filled(color ?? Color(ImGuiCol.PlotLinesHovered)));
 
     /// <summary>Uses the host's secondary text color for a literal caption.</summary>
-    public static void Muted(this Ui ui, string text) => ui.Text(text, Color(ImGuiCol.TextDisabled));
+    public static Ui Muted(this Ui ui, string text) => ui.Text(text, Color(ImGuiCol.TextDisabled));
 
     /// <inheritdoc cref="Muted(Ui, string)"/>
     public static void Muted(this DeferredRow row, string text) => row.Text(text, Color(ImGuiCol.TextDisabled));

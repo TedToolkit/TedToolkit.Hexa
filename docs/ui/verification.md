@@ -60,6 +60,14 @@ zero managed allocations after warmup. Package verification checks the
 generator and its build-only dependencies and rejects compiler settings
 injected into consuming projects.
 
+[Window and action checks](../../tests/TedToolkit.Hexa.UI.Checks/WindowActionChecks.cs)
+measure 1,024 warmed frames each for nested hidden and visible scopes and
+for pending async buttons. They cover closed windows, native collapse and
+clipping, parent restoration, actual mouse clicks, busy caption measurement,
+cancellation cleanup, faults, retries, completion wakeups and host shutdown.
+First use of a generated cache and actually starting or completing a task
+can allocate. The pending path has no per-frame continuation or polling task.
+
 Nine additional [function workloads](functions.md) check immediate grid,
 row, wrap and stack, a loop alternating 2 and 257 checkboxes, nested
 deferred cells, a spacer row, typed editors and a flexible row input.

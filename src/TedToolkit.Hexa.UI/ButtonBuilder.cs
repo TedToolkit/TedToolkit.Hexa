@@ -17,6 +17,9 @@ public readonly record struct ButtonColors(uint Normal, uint Hovered, uint Activ
 public readonly record struct ButtonBuilder
 {
     private readonly string _label;
+    private string? PendingLabel { get; init; }
+    private bool Running { get; init; }
+    private string Caption => Running && PendingLabel is not null ? PendingLabel : _label;
     private bool IsDisabled { get; init; }
     private string? Hint { get; init; }
     private Vector4? Fill { get; init; }
@@ -29,7 +32,7 @@ public readonly record struct ButtonBuilder
     }
 
     /// <summary>Disables pointer and keyboard activation.</summary>
-    public ButtonBuilder Disabled(bool disabled = true) => this with { IsDisabled = disabled };
+    public ButtonBuilder Disabled(bool disabled = true) => this with { IsDisabled = disabled || Running };
 
     /// <summary>Sets literal help text for hover or keyboard focus.</summary>
     public ButtonBuilder Tooltip(string text) => this with { Hint = text };
@@ -39,6 +42,34 @@ public readonly record struct ButtonBuilder
 
     /// <summary>Apply an explicit palette during this button's submission.</summary>
     public ButtonBuilder Colors(ButtonColors colors) => this with { Palette = colors, Fill = null };
+
+    /// <summary>Show this caption while the associated asynchronous action runs.</summary>
+    public ButtonBuilder BusyText(string text)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(text);
+        return this with { PendingLabel = text };
+    }
+
+    internal ButtonBuilder For(AsyncAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        return action.IsRunning ? this with { Running = true, IsDisabled = true } : this;
+    }
+
+    /// <summary>Invoke a cached synchronous handler on native activation.</summary>
+    public Ui OnClick(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        if (Clicked()) action();
+        return Ui.Current;
+    }
+
+    /// <summary>Submit a disabled button while its action is running.</summary>
+    public Ui OnClick(AsyncAction action)
+    {
+        if (For(action).Clicked()) action.Execute();
+        return Ui.Current;
+    }
 
     /// <summary>Submits once and discards the result.</summary>
     public Ui Draw()
@@ -54,10 +85,11 @@ public readonly record struct ButtonBuilder
     public ButtonResponse Response() => Submit(0);
 
     internal float Measure(float padding) =>
-        MathF.Max(1, MathF.Ceiling(ImGui.CalcTextSize(_label, true).X + 2 * padding));
+        MathF.Max(1, MathF.Ceiling(ImGui.CalcTextSize(Caption, true).X + 2 * padding));
 
     internal ButtonResponse Submit(float width)
     {
+        if (Window.Hidden) return default;
         ButtonResponse result;
         using (ImGuiRaii.Disabled(enable: IsDisabled))
         {
@@ -68,7 +100,8 @@ public readonly record struct ButtonBuilder
             using var active = ImGuiRaii.StyleColor(ImGuiCol.ButtonActive, colors.Active, enable: Palette.HasValue);
             using var text = ImGuiRaii.StyleColor(ImGuiCol.Text, colors.Text, enable: Palette.HasValue);
             using var background = ImGuiRaii.StyleColor(ImGuiCol.Button, Fill.GetValueOrDefault(), enable: Fill.HasValue);
-            var clicked = ImGui.Button(_label, new Vector2(width, 0));
+            using var identity = ImGuiRaii.ID(_label, enable: Running && PendingLabel is not null);
+            var clicked = ImGui.Button(Caption, new Vector2(width, 0));
             result = new ButtonResponse(clicked, !IsDisabled && ImGui.IsItemClicked(ImGuiMouseButton.Right),
                 ImGui.IsItemHovered(), ImGui.IsItemFocused(), ImGui.IsItemActive(),
                 ImGui.GetItemRectMin(), ImGui.GetItemRectMax());

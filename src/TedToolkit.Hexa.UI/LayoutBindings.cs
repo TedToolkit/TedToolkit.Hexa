@@ -74,6 +74,7 @@ public readonly ref partial struct Layout
     /// <summary>Apply explicit stack edits before callbacks and component notifications.</summary>
     public Vector2 Draw<T>(scoped T edits, float? width = null) where T : ILayoutEdits, allows ref struct
     {
+        if (_lease.Data is null) return default;
         var root = GetRoot();
         root.ValidationPass++;
         if (edits.Validate(root) != root.EditCount)

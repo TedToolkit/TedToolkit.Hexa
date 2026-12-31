@@ -91,6 +91,13 @@ public readonly ref partial struct LayoutTextInput
     /// <summary>Submit once and update the string in place.</summary>
     public bool Changed(ref string value) => Queue(value).Changed(ref value, Read);
 
+    /// <summary>Write back immediately and continue in the same container.</summary>
+    public Layout Draw(scoped ref string value)
+    {
+        Changed(ref value);
+        return _layout;
+    }
+
     /// <summary>Report the new value once after root submission if the user edited it.</summary>
     public void OnChange(string value, Action<string> action) => Queue(value).OnChange(action, Read);
 
@@ -155,6 +162,13 @@ public readonly ref partial struct LayoutRange<T> where T : unmanaged, INumber<T
 
     /// <summary>Submit once and update the number in place.</summary>
     public bool Changed(ref T value) => Queue(value).Changed(ref value, Read);
+
+    /// <summary>Write back immediately and continue in the same container.</summary>
+    public Layout Draw(scoped ref T value)
+    {
+        Changed(ref value);
+        return _layout;
+    }
 
     /// <summary>Report the new value once after root submission if the user edited it.</summary>
     public void OnChange(T value, Action<T> action) => Queue(value).OnChange(action, Read);
@@ -239,6 +253,13 @@ public readonly ref partial struct LayoutCheck
 
     /// <summary>Submit once and update the caller's value before returning.</summary>
     public bool Changed(ref bool value) => Queue(value).Changed(ref value, Read);
+
+    /// <summary>Write back immediately and continue in the same container.</summary>
+    public Layout Draw(scoped ref bool value)
+    {
+        Changed(ref value);
+        return _layout;
+    }
 
     /// <summary>Report the new value once after root submission if the user edited it.</summary>
     public void OnChange(bool value, Action<bool> action) => Queue(value).OnChange(action, Read);

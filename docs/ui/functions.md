@@ -1,7 +1,6 @@
 # Layouts with ordinary functions
 
-Import `TedToolkit.Hexa.UI` and call these methods inside a visible ImGui
-window. Open a layout with `using`, configure controls in order and use
+Import `TedToolkit.Hexa.UI` and start with [a window or child](fluent.md#windows-cells-and-chaining). Open a layout with `using`, configure controls in order and use
 normal C# branches or callbacks for actions. No explicit binding is needed.
 
 ## An action on the same line
@@ -162,6 +161,66 @@ frame. Capturing a local can allocate a closure as well. Use a cached
 delegate on hot paths. New strings from formatting and actual text edits
 can still allocate.
 
+## Asynchronous buttons
+
+```csharp
+sealed partial class Settings
+{
+    private bool _open = true;
+    private bool _network;
+
+    [UiAction] private void Reset() => _network = false;
+
+    [UiAction]
+    private Task SaveAsync(CancellationToken token) =>
+        Task.Delay(TimeSpan.FromSeconds(2), token); // Simulate I/O.
+
+    public void Draw()
+    {
+        using var window = Ui.Window("Settings", ref _open);
+        window.CheckBox("Network").Draw(ref _network);
+        using (var row = window.Row())
+        {
+            row.Spacer();
+            if (SaveAction.IsRunning)
+                row.Button("Cancel").Disabled(!SaveAction.CanCancel).OnClick(SaveAction.CancelAction);
+            else
+                row.Button("Reset").OnClick(ResetAction);
+            row.Button("Save").BusyText("Saving...").OnClick(SaveAction);
+        }
+        if (SaveAction.Error is { } error)
+            window.Text(error.Message);
+        else if (SaveAction.IsCanceled)
+            window.Text("Canceled");
+    }
+}
+```
+
+For task methods the generator strips a trailing `Async` before adding
+`Action`. The property caches one `AsyncAction` per owner. Static methods
+share one cache. A window button starts on activation. A layout button
+starts after the root submits, so the caption and any neighbors can be
+measured together. All buttons using that command disable while it runs.
+An explicit `Disabled` condition still applies after it finishes.
+
+Start and cancel on the rendering thread. `Cancel()` requests cancellation.
+The button stays disabled until the handler exits. A handler that ignores
+cancellation and succeeds reports success. `OperationCanceledException`
+sets `IsCanceled`. Other handler failures, including throws before returning
+a task, are available through `Error` until retry. Await `Completion` to wait
+for publication. Synchronous delegates retain normal exception propagation.
+Use the generated command for async work. An async lambda assigned to
+`Action` becomes `async void` and cannot report completion.
+
+Take an input snapshot before awaiting. Never retain UI scopes or touch
+ImGui from a worker. Apply business results on the UI thread. The SDL3
+host installs a `UiActionHost` around its event loop. Other demand-driven
+hosts can use `using var actions = new UiActionHost(RequestFrame);` around
+the entire loop. The wake callback must be thread-safe and nonthrowing.
+Disposing the host disconnects the signal and cancels token-aware work.
+Closing one child or switching tabs leaves the operation running. Call
+`SaveAction.Cancel()` explicitly when a page owns a shorter lifetime.
+
 ### Generator requirements
 
 Use Roslyn 5.0 or newer (for example .NET SDK 10 or newer) to compile
@@ -169,8 +228,10 @@ annotated code, even when targeting .NET 7 or 8. Direct project consumers in
 this repository import `src/TedToolkit.Hexa.UI.Generator/UseGenerator.props`.
 NuGet consumers get the analyzer automatically. The generator uses
 TedToolkit.RoslynHelper to emit a nullable field and a lazy property.
-Each handler must be a synchronous, non-generic void method with zero
-or one by-value parameter. Use unique method names, keep the generated
+Use non-generic methods returning `void` with zero or one by-value
+parameter, or `Task` or `ValueTask` with an optional `CancellationToken`.
+Avoid `async void`, result-bearing tasks and ref parameters. Use unique
+action names (`Save` and `SaveAsync` both produce `SaveAction`), keep the generated
 names free and declare the containing classes partial. Diagnostic
 `THUI001` reports invalid declarations. See [scope lifetime](scopes.md)
 for ordering and [the gallery](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)

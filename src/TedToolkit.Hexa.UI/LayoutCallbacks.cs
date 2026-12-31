@@ -1,6 +1,6 @@
 namespace TedToolkit.Hexa.UI;
 
-/// <summary>Generate a cached delegate named MethodNameAction in the containing partial class.</summary>
+/// <summary>Cache a synchronous delegate or an AsyncAction per owner. SaveAsync generates SaveAction.</summary>
 [AttributeUsage(AttributeTargets.Method, Inherited = false)]
 public sealed class UiActionAttribute : Attribute;
 

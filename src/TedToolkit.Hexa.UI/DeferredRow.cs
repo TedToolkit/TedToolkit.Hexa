@@ -6,10 +6,13 @@ namespace TedToolkit.Hexa.UI;
 public readonly ref partial struct DeferredRow
 {
     private readonly LayoutLease _lease;
-    private Layout Content => new(_lease.Get(RowState.Collecting));
+    private Layout Content => _lease.Data is null ? default : new(_lease.Get(RowState.Collecting));
 
     /// <summary>Submit remaining controls once.</summary>
-    public void Dispose() => new Layout(_lease.Current()).Dispose();
+    public void Dispose()
+    {
+        if (_lease.Data is not null) new Layout(_lease.Current()).Dispose();
+    }
 
     /// <summary>Discard controls that have not yet been submitted.</summary>
     public void Cancel() => Content.Cancel();
@@ -39,13 +42,13 @@ public readonly ref partial struct DeferredRow
     public DeferredRow() : this(null) { }
 
     /// <summary>Uses the host spacing unless an explicit gap is supplied.</summary>
-    public DeferredRow(float? gap) => _lease = LayoutStorage.Rent(LayoutMode.Row, LayoutGap.Validate(gap));
+    public DeferredRow(float? gap) => _lease = Window.Hidden ? default : LayoutStorage.Rent(LayoutMode.Row, LayoutGap.Validate(gap));
 
     /// <summary>Records unformatted single-line text.</summary>
-    public void Text(string text, Vector4? color = null) => Content.Text(text, color: color);
+    public Layout Text(string text, Vector4? color = null) => Content.Text(text, color: color);
 
     /// <summary>Share remaining width. Use OnClick for a group of trailing actions in source order.</summary>
-    public void Spacer(int weight = 1) => Content.Spacer(weight);
+    public Layout Spacer(int weight = 1) => Content.Spacer(weight);
 
     /// <summary>Declare a button. Call Clicked() to test it in place.</summary>
     public RowButton Button(string label) => Content.Button(label);

@@ -18,7 +18,7 @@ public readonly ref struct VisibleRows
     }
 
     /// <summary>Starts native clipping. Use foreach so early exits end the clipper.</summary>
-    public Enumerator GetEnumerator() => new(_count, _height);
+    public Enumerator GetEnumerator() => Window.Hidden ? default : new(_count, _height);
 
     /// <summary>Owns a native clipper until the foreach loop exits. Do not copy.</summary>
     public ref struct Enumerator

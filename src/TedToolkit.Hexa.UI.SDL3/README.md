@@ -8,4 +8,8 @@ after posting application data to the UI thread. Call `Run` from the main
 thread. The host owns the SDL video session and ImGui context for a single
 window. Existing applications can keep their own host and use UI directly.
 
+The host installs a UI action session before `Ready()`. Async completion
+requests a frame even when idle. Shutdown disconnects the wake signal and
+requests cancellation from token-aware handlers without blocking for I/O.
+
 See the [Gallery host](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/samples/TedToolkit.Hexa.UI.Gallery/Program.cs).

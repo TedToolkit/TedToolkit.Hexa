@@ -79,6 +79,7 @@ try
     FunctionChecks.Run(io);
     ScopeChecks.Run(io);
     CallbackChecks.Run(io);
+    WindowActionChecks.Run(io);
 }
 finally
 {

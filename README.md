@@ -46,7 +46,8 @@ run `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --sty
 
 The standalone preference pages show the same [ordinary drawing method](samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
 with two palettes. Run the gallery with `--jade` or `--indigo`. Add `--narrow`
-to try a single-column window. Saving only updates the running sample.
+to try a single-column window. Save simulates a two-second operation. The
+button disables itself and offers cancellation. The sample writes no files.
 The host uses Microsoft YaHei if available and falls back to English otherwise.
 
 Use the Layouts button to explore the Composition, Functions and Controls tabs. The following options also
@@ -105,30 +106,34 @@ ImGui.TextUnformatted("Hello");
 ## Quick start with UI and Styles
 
 Install `TedToolkit.Hexa.UI` for native defaults. Install
-`TedToolkit.Hexa.UI.Styles` to get both packages. Inside a visible window,
-open a scope and test native results on the line where you need them.
+`TedToolkit.Hexa.UI.Styles` to get both packages. Open a window inside a
+frame. Its children automatically inherit visibility.
 
 ```csharp
 using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 
-using (var row = new Ui().Row())
+using var window = Ui.Window("Settings", ref open);
+using var content = window.Child();
+using (var row = content.Row())
 {
     if (row.CheckBox("Network", ref enabled))
         UpdateNetwork(enabled);
 
     row.Spacer();
-    row.Button("Cancel").Ghost().OnClick(CancelAction);
-    row.Button("Save").Primary().Disabled(!enabled).OnClick(SaveAction);
+    if (SaveAction.CanCancel)
+        row.Button("Cancel").Ghost().OnClick(SaveAction.CancelAction);
+    row.Button("Save").Primary().Disabled(!enabled).BusyText("Saving...").OnClick(SaveAction);
 }
 ```
 
 Use `Clicked()` for immediate input and `OnClick` for a group whose size
 depends on later controls. The latter runs when the root closes, in the
 same frame. Ordinary fields and `OnChange` cover editors without binding
-objects. In a partial class, `[UiAction] void Save()` generates the cached
-`SaveAction` delegate with Roslyn 5.0 or newer. Static handlers also work
-without a generator. See [callbacks and localized actions](docs/ui/functions.md#several-actions-at-the-right-edge).
+objects. In a partial class, `[UiAction] Task SaveAsync(CancellationToken token)`
+generates the cached `SaveAction` command with Roslyn 5.0 or newer.
+[Async handlers](docs/ui/functions.md#asynchronous-buttons) expose their
+running state and errors. Static synchronous handlers also work without a generator. See [callbacks and localized actions](docs/ui/functions.md#several-actions-at-the-right-edge).
 
 ## Quick start with RAII
 

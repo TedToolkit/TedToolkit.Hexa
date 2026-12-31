@@ -5,7 +5,7 @@
     <TargetFrameworks>net7.0;net8.0;net9.0</TargetFrameworks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Title>TedToolkit.Hexa.UI</Title>
-    <Description>Fluent controls, typed editors, locally measured rows and fixed-height list clipping for existing Hexa.NET.ImGui contexts.</Description>
+    <Description>Scoped windows, Fluent controls, typed editors, locally measured layouts and asynchronous actions for existing Hexa.NET.ImGui contexts.</Description>
     <PackageTags>hexa;imgui;immediate-mode;layout;controls;fluent</PackageTags>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GeneratorOutput>../TedToolkit.Hexa.UI.Generator/bin/$(Configuration)/netstandard2.0</GeneratorOutput>

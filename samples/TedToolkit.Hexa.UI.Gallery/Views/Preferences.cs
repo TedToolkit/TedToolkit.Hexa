@@ -14,29 +14,20 @@ internal sealed partial class Preferences
     private bool _network = true;
     private bool _display = true;
     private bool _sound;
-    private (bool Network, bool Display, bool Sound) _saved = (true, true, false);
-    private bool _confirmed;
+    private (bool Network, bool Display, bool Sound)? _attempt;
+    private static readonly TimeSpan SimulatedSaveTime = TimeSpan.FromSeconds(2);
 
     internal void Draw(bool jade, bool chinese, ImFontPtr bold = default)
     {
-        ImGui.SetNextWindowPos(Vector2.Zero);
-        ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize);
-        using var window = ImGuiRaii.Window("Preferences", ImGuiWindowFlags.NoDecoration |
-            ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoMove);
-        if (window)
-            DrawSettings(Ui.Current, jade, chinese, bold);
-    }
-
-    private void DrawSettings(Ui ui, bool jade, bool chinese, ImFontPtr bold)
-    {
+        using var window = Window.Create("Preferences").FillViewport().Borderless().Open();
         const float CardWidthEm = 13;
         using (ImGuiRaii.Font(bold, 0, enable: !bold.IsNull))
         {
-            ui.Text(jade ? "HEXA     /     JADE" : "HEXA     /     INDIGO", ImGui.GetStyle().Colors[(int)ImGuiCol.TextLink]);
-            ui.Heading(chinese ? "工作区偏好" : "Workspace preferences");
+            window.Text(jade ? "HEXA     /     JADE" : "HEXA     /     INDIGO", ImGui.GetStyle().Colors[(int)ImGuiCol.TextLink]);
+            window.Heading(chinese ? "工作区偏好" : "Workspace preferences");
         }
-        ui.Spacing();
-        using (var grid = ui.Grid(ui.FontSize * CardWidthEm))
+        window.Spacing();
+        using (var grid = window.Grid(window.FontSize * CardWidthEm))
         {
             Setting(grid, Badge.Network, chinese ? "网络" : "Network", chinese ? "显示连接延迟" : "Show latency", ref _network);
             Setting(grid, Badge.Display, chinese ? "显示" : "Display", chinese ? "显示分辨率" : "Show resolution", ref _display);
@@ -44,33 +35,41 @@ internal sealed partial class Preferences
         }
 
         var current = (_network, _display, _sound);
-        if (current != _saved)
-            _confirmed = false;
         var count = Convert.ToInt32(_network) + Convert.ToInt32(_display) + Convert.ToInt32(_sound);
-        ui.Spacing();
-        using (var row = ui.Row())
+        window.Spacing();
+        using (var row = window.Row())
         {
             row.Muted(chinese ? ChineseCount[count] : EnglishCount[count]);
             row.Spacer();
-            row.Button(chinese ? "恢复默认" : "Reset").Ghost().OnClick(ResetDefaultsAction);
-            row.Button(chinese ? "保存设置" : "Save").Primary().OnClick(SaveAction);
+            if (SaveAction.IsRunning)
+                row.Button(chinese ? "取消" : "Cancel").Ghost().Disabled(!SaveAction.CanCancel).OnClick(SaveAction.CancelAction);
+            else
+                row.Button(chinese ? "恢复默认" : "Reset").Ghost().OnClick(ResetDefaultsAction);
+            row.Button(chinese ? "保存设置" : "Save").Primary()
+                .BusyText(chinese ? "保存中…" : "Saving...").OnClick(SaveAction);
         }
-        if (_confirmed)
-            ui.Muted(chinese ? "已保存到当前会话" : "Saved for this session");
+        if (_attempt is null || SaveAction.IsRunning) return;
+        if (SaveAction.Error is { } error)
+            window.Muted(error.Message);
+        else if (SaveAction.IsCanceled)
+            window.Muted(chinese ? "已取消保存" : "Save canceled");
+        else if (_attempt == current)
+            window.Muted(chinese ? "已保存到当前会话" : "Saved for this session");
     }
 
     [UiAction]
     private void ResetDefaults()
     {
         _network = _display = true;
-        _sound = _confirmed = false;
+        _sound = false;
+        _attempt = null;
     }
 
     [UiAction]
-    private void Save()
+    private Task SaveAsync(CancellationToken token)
     {
-        _saved = (_network, _display, _sound);
-        _confirmed = true;
+        _attempt = (_network, _display, _sound);
+        return Task.Delay(SimulatedSaveTime, token);
     }
 
     private static readonly string[] ChineseCount = ["全部关闭", "已启用 1 项", "已启用 2 项", "已启用 3 项"];

@@ -1,8 +1,3 @@
-using System.Numerics;
-
-using Hexa.NET.ImGui;
-
-using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
@@ -43,13 +38,7 @@ internal sealed class Composer(bool styled)
                 _draft = "Could we review the layout together?";
         }
 
-        using (var preview = ImGuiRaii.Child("Last local message", new Vector2(0, ImGui.GetTextLineHeightWithSpacing() * PreviewLines)))
-        {
-            if (preview)
-            {
-                using var wrap = ImGuiRaii.TextWrapPos(0);
-                ui.Text(_last ?? "No messages yet");
-            }
-        }
+        using var preview = ui.Child(new(0, ui.LineHeight * PreviewLines));
+        preview.WrappedText(_last ?? "No messages yet");
     }
 }

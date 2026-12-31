@@ -77,6 +77,7 @@ public abstract class DesktopWindow
                 _wake = SDL.RegisterEvents(1);
                 Check(_wake != 0);
             }
+            using var actions = new UiActionHost(RequestFrame);
             Ready();
             global::Hexa.NET.SDL3.SDLEvent e = default;
             var settle = SettleFrames;

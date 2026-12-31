@@ -19,6 +19,7 @@ public sealed class DatePicker
     /// <summary>Draws an ISO date field and returns true only when the selected date changes.</summary>
     public bool Changed(string label, ref DateOnly value)
     {
+        if (Window.Hidden) return false;
         if (_caption is null || _last != value)
         {
             _last = value;

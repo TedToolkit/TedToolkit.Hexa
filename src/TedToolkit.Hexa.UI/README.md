@@ -8,16 +8,18 @@ The application owns its window, event loop, fonts, styling and state.
 ```csharp
 using TedToolkit.Hexa.UI;
 
-static bool DrawSettings(Ui ui, ref bool sync)
+static bool DrawSettings(ref bool open, ref bool sync)
 {
-    using var row = ui.Row();
+    using var window = Ui.Window("Settings", ref open);
+    using var child = window.Child();
+    using var row = child.Row();
     row.CheckBox("Sync", ref sync);
     row.Spacer();
     return row.Button("Save").Disabled(!sync).Clicked();
 }
 ```
 
-Call the method inside a visible ImGui window. Results are available on
+Call the method inside a frame. Hidden scopes skip controls and callbacks. Results are available on
 the calling line. The closing brace submits remaining controls once.
 To collect a responsive group, call `row.Button(caption).OnClick(SaveAction)`
 or `row.CheckBox(label).OnChange(enabled, SetEnabledAction)`. Handlers
@@ -26,6 +28,11 @@ The optional Roslyn 5.0+ generator creates a cached `SaveAction` for
 `[UiAction] void Save()` in a partial class, and `SetEnabledAction` for
 `[UiAction] void SetEnabled(bool value)`. Static methods and explicit
 state with a static lambda work without generated code.
+
+`[UiAction] Task SaveAsync(CancellationToken token)` generates a reusable
+`SaveAction`. Use `row.Button("Save").BusyText("Saving...").OnClick(SaveAction)`.
+Both Task and ValueTask are supported. Inspect `IsRunning`, `IsCanceled` and
+`Error`. A cancel button can reuse `SaveAction.CancelAction`.
 See [functions and cells](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/functions.md).
 Reusable `LayoutComponent` instances
 can be added with `grid.Add(view)`. Each gets a stable identity and its

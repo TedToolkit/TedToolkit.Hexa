@@ -2,9 +2,39 @@
 
 This implements the next step of [#22](https://github.com/TedToolkit/TedToolkit.Hexa/issues/22)
 on top of the [first-frame layout decision](deferred-row.md). The caller
-owns the ImGui context, window, theme and application state.
+owns the ImGui context, event loop, theme and application state.
 
 ## Windows, cells and chaining
+
+Enter containers with `using`. A window or child owns the matching native
+end call. The outer layout submits remaining items when its scope closes.
+
+```csharp
+using var window = Ui.Window("Workspace", ref open);
+using var child = window.Child(border: true);
+child.Separator("Settings").CheckBox("Network").Draw(ref network);
+using (var grid = child.GridColumns(2))
+{
+    grid.Cell().Heading("Sound").CheckBox("Alerts").Draw(ref alerts);
+    grid.Cell().Heading("Display").Slider("Scale").Range(75, 200).Draw(ref scale);
+}
+using var row = child.Row();
+row.Text("Ready").Spacer().Button("Save").Primary().OnClick(SaveAction);
+```
+
+`Heading` and `Primary` come from Styles. For initial sizing use
+`using var window = Window.Create("Workspace").Size(800, 560).Open(ref open);`.
+For a full viewport use `Window.Create("Workspace").FillViewport().Borderless().Open()`.
+Omit the open flag to hide the close button. An optional integer child key
+preserves identity when sibling order changes.
+
+A closed window skips Begin. A collapsed window or clipped child can enter
+the native scope without accepting items. UI suppresses native controls,
+component composition, callbacks and writes in the subtree. The enclosing
+scope is restored even on an early return. C# still evaluates arguments and
+ordinary statements. Use `window.Visible` for expensive application work or
+direct calls into third-party renderers. Keep the owner in a single local,
+on the rendering thread, inside one frame. Pass `window.Content` to a helper.
 
 `Ui.Current` is a stateless value. It opens no window and stores no
 native pointer. Each command uses the active ImGui window or child at
@@ -23,7 +53,10 @@ static void Settings(ref bool enabled, ref int volume)
 An immediate control's `Draw()` finishes that control and returns the
 current UI. A chain inside `grid.Cell()` stays in that cell until the
 next `Cell()`. It does not advance or dispose a parent. Use `using` to
-end rows and grids. Explicit layout `Draw` still submits a whole root.
+end rows and grids. A measured editor's `Draw(ref value)` writes back on
+the calling line. A measured button's `Draw()` finishes its declaration and
+returns its parent, preserving the ability to measure later siblings. For
+existing code using explicit edits, layout `Draw(edits)` submits a whole root.
 Use `Clicked()`, `Changed(ref value)` or `Response()` for results.
 
 Editors take scoped references to caller data. Button palette extensions
