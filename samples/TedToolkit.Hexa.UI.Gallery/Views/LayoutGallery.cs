@@ -1,6 +1,8 @@
 using System.Numerics;
 
 using Hexa.NET.ImGui;
+using TedToolkit.Hexa.UI.Motion;
+using TedToolkit.Hexa.UI.RichText;
 using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
@@ -8,6 +10,13 @@ namespace TedToolkit.Hexa.UI.Gallery;
 internal sealed class LayoutGallery(bool styled, bool controls)
 {
     private static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan PinDuration = TimeSpan.FromMilliseconds(180);
+    private AnimatedFloat _pinProgress;
+    private readonly RichTextBlock _help = new(
+        new TextRun("Workspace   ", Decoration: Decoration.Underline),
+        new TextRun("Choose a device, filter the tags or "),
+        new TextRun("restore defaults", Decoration: Decoration.Link),
+        new TextRun("."));
     private static readonly string[] Tags = ["Design", "Build", "Review", "Test", "Release", "Documentation", "Automation"];
     private readonly ProjectCard _network = new("Network", "Latency");
     private readonly ProjectCard _display = new("Display", "Resolution");
@@ -51,45 +60,49 @@ internal sealed class LayoutGallery(bool styled, bool controls)
                 }
             }
         }
-        Animating = _notice.Draw();
+        Animating = _notice.Draw() || _pinProgress.Running;
     }
 
     private void Composition()
     {
         const int CardWidthEm = 15;
         var ui = new Ui();
-        ImGui.SeparatorText("Grid   /   Responsive components");
+        ImGui.SeparatorText("Grid   /   Nested components");
         var cards = ui.Grid(minWidth: ImGui.GetFontSize() * CardWidthEm);
-        cards.Add(1, _network);
-        cards.Add(2, _display);
-        cards.Add(3, _sound);
+        var network = _network.Compose(cards, 1);
+        var display = _display.Compose(cards, 2);
+        var sound = _sound.Compose(cards, 3);
         cards.Draw();
+        _network.Enabled = network.Value;
+        _display.Enabled = display.Value;
+        _sound.Enabled = sound.Value;
 
         ImGui.SeparatorText("Wrap   /   Natural button widths");
-        var tags = ui.Wrap();
+        var tools = ui.Vertical();
+        var tags = tools.Wrap();
         for (var i = 0; i < Tags.Length; i++)
         {
             var tag = tags.Button(Tags[i]);
             if (styled && i == _selected)
                 tag.Primary();
         }
-        tags.Draw();
-        _selected = tags.ClickedIndex ?? _selected;
-        _caption[1] = new(Tags[_selected]);
-        ui.RichText(_caption);
-
-        ImGui.SeparatorText("Stack   /   Independent hit targets");
-        var stack = ui.Stack();
+        var stack = tools.Stack();
         const int ProjectWidthEm = 18;
         var open = stack.Button("Project details", minWidth: ImGui.GetFontSize() * ProjectWidthEm);
         var pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.TopRight);
         if (styled)
             pin.Primary();
-        stack.Draw();
+        tools.Draw();
+        _selected = tags.ClickedIndex ?? _selected;
+        _caption[1] = new(Tags[_selected]);
+        ui.RichText(_caption);
         if (pin.Clicked)
             _pinned = !_pinned;
         if (open.Clicked)
             _notice.Show("Opened project", NoticeDuration);
+        var amount = _pinProgress.MoveTo(_pinned ? 1 : 0, PinDuration);
+        if (amount > 0)
+            ImGui.ProgressBar(amount, new Vector2(-1, ImGui.GetTextLineHeight()), "Pinned");
 
         ImGui.SeparatorText("Grid   /   Weighted tracks and spans");
         var tracks = ui.GridColumns([1, 2, 1]);
@@ -111,6 +124,11 @@ internal sealed class LayoutGallery(bool styled, bool controls)
         if (save.Clicked)
             _notice.Show("Saved locally", NoticeDuration);
         if (discard.Clicked)
+            Reset();
+        var help = ui.Vertical();
+        help.Add(1, _help);
+        help.Draw();
+        if (_help.ClickedRun.HasValue)
             Reset();
     }
 
@@ -167,18 +185,15 @@ internal sealed class LayoutGallery(bool styled, bool controls)
         }
     }
 
-    private sealed class ProjectCard(string name, string detail) : Component
+    private sealed class ProjectCard(string name, string detail)
     {
         internal bool Enabled = true;
 
-        public override Vector2 Measure(float availableWidth) =>
-            new(availableWidth, ImGui.GetTextLineHeightWithSpacing() + ImGui.GetFrameHeight());
-
-        public override void Draw(Vector2 size)
+        internal LayoutCheckBox Compose(Layout parent, int key)
         {
-            var ui = new Ui();
-            ui.Text(name);
-            ui.CheckBox(detail).Draw(ref Enabled);
+            var card = parent.Column(key: key);
+            card.Text(name);
+            return card.CheckBox(detail, Enabled);
         }
 
         internal void DrawStatus()

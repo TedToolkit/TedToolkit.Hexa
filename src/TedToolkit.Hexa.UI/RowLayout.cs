@@ -8,6 +8,9 @@ internal enum ItemKind : byte
     Button,
     Spacer,
     Editor,
+    Container,
+    Component,
+    CheckBox,
 }
 
 internal struct RowItem
@@ -20,6 +23,15 @@ internal struct RowItem
     public TextResponse Edit;
     public int Weight;
     public float Width;
+    public LayoutData? Child;
+    public Component? View;
+    public int? Key;
+    public int Span;
+    public Anchor Anchor;
+    public Vector2 Position;
+    public Vector2 Size;
+    public bool Checked;
+    public bool Changed;
 }
 
 internal static class RowLayout

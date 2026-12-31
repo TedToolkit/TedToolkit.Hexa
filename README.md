@@ -53,7 +53,9 @@ dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --controls
 dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --markdown
 ```
 
-The optional [SDL3 host](src/TedToolkit.Hexa.UI.SDL3/README.md) and
+The optional [rich text and icons](src/TedToolkit.Hexa.UI.RichText/README.md),
+[motion and notifications](src/TedToolkit.Hexa.UI.Motion/README.md),
+[SDL3 host](src/TedToolkit.Hexa.UI.SDL3/README.md) and
 [Markdown adapter](src/TedToolkit.Hexa.UI.Markdown/README.md) have separate
 preview packages. Build the gallery in Release to create them locally.
 Both are outside the six-package publication list.

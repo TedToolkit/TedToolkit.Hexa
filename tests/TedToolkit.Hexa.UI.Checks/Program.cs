@@ -73,6 +73,7 @@ try
     CheckGallery(styled: true, layouts: true, controls: true);
     LayoutChecks.Run(io);
     WidgetChecks.Run(io);
+    CompositionChecks.Run(io);
 }
 finally
 {
@@ -263,15 +264,13 @@ static void CheckScopesAndLayout()
         }
         catch (InvalidOperationException) { }
 
-        var full = new DeferredRow();
-        for (var i = 0; i < DeferredRow.Capacity; i++)
-            full.Spacer();
-        try
-        {
-            full.Text("Overflow");
-            throw new Exception("overflow accepted");
-        }
-        catch (InvalidOperationException) { }
+        var large = new DeferredRow();
+        var firstAction = large.Button("Before growth");
+        for (var i = 0; i < 128; i++)
+            large.Spacer();
+        firstAction.Disabled();
+        large.Draw();
+        Require(!firstAction.Clicked && firstAction.Max.X > firstAction.Min.X, "row handle survives growth");
     }
     finally
     {

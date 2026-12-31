@@ -3,6 +3,7 @@ using System.Numerics;
 using Hexa.NET.ImGui;
 
 using TedToolkit.Hexa.Raii;
+using TedToolkit.Hexa.UI.Motion;
 using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
@@ -49,7 +50,7 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
         if (page.Clicked)
         {
             _showLayouts = !_showLayouts;
-            _transition.Start(PageDuration);
+            _transition.Start(PageDuration, Easing.EaseOut);
         }
         if (theme.Clicked)
             Light = !Light;

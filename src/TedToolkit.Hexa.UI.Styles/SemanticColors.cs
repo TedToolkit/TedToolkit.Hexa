@@ -35,5 +35,8 @@ public static class SemanticColors
     public static void Muted(this Ui ui, string text) => ui.Text(text, Color(ImGuiCol.TextDisabled));
 
     /// <inheritdoc cref="Muted(Ui, string)"/>
-    public static void Muted(this ref DeferredRow row, string text) => row.Text(text, Color(ImGuiCol.TextDisabled));
+    public static void Muted(this DeferredRow row, string text) => row.Text(text, Color(ImGuiCol.TextDisabled));
+
+    /// <inheritdoc cref="Muted(Ui, string)"/>
+    public static void Muted(this Layout layout, string text) => layout.Text(text, color: Color(ImGuiCol.TextDisabled));
 }

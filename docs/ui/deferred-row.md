@@ -40,12 +40,11 @@ siblings are declared. Never replay a view to discover its size.
 
 ## Ownership and sequence
 
-1. A local mutable `ref struct` owns an inline buffer of 16 value descriptors.
-   A descriptor borrows an existing immutable label and holds flags, a weight
-   or measured width and the resulting native item state. A stack-only handle
-   refers to that slot. Keep one local owner, pass by `ref` to helpers and
-   never copy, overwrite or reuse it while handles are live. A fresh local per
-   row avoids a heap list, a pool lease and a persistent ID map.
+1. A local readonly `ref struct` borrows a reusable list of value descriptors.
+   A descriptor holds the label, flags, weight or measured width and the
+   resulting native item state. A stack-only handle stores a slot index and
+   generation. Pass the row by value to helpers. Copies share the same submission.
+   See [frame storage](composition.md#frame-storage) for lifetime and growth.
 2. Declaration has no ImGui side effects. Before drawing, measure text and
    button labels with the current font, hidden ID suffix rules and frame
    padding. Freeze all widths before the first native item. The caller must
@@ -62,7 +61,7 @@ siblings are declared. Never replay a view to discover its size.
    disabled state. Capture their return value and item rectangle immediately.
    Use stable native IDs (`###` suffixes for translated labels and an outer
    `ImGuiRaii.ID` for repeated rows). No second hit map or shifted draw vertices.
-5. Only a completed draw exposes results. Fail on premature reads, overflow,
+5. Only a completed draw exposes results. Fail on premature reads, expired handles,
    repeated draws or late additions. A failed draw must never replay a prefix.
    Leaving before Draw discards the row. Dispose never draws or invokes user code.
 
@@ -82,7 +81,8 @@ placement for arbitrary immediate code. Keep it outside this experiment.
 Use raw ImGui before or after the row. A raw call between declarations would
 run before the entire row. Editors with borrowed `ref` data, wrapping text,
 nested layouts, arbitrary callbacks, host services and cross-frame prediction
-are outside this slice. A single-line editor stores the string value and
+are outside the row API. Use [nested layouts](composition.md) to compose
+grids, flows and layers. A single-line editor stores the string value and
 reports edits after submission. Never store a managed pointer in a queued descriptor.
 
 ## Run the offscreen checks

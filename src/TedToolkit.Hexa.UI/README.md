@@ -27,9 +27,11 @@ public sealed class SearchBox
 ```
 
 Keep the view between frames. Call Draw in a visible window and give repeated
-views distinct ImGui IDs. Keep each row in one local and read handles only
-after Draw. Rows accept up to 16 items including spacers. They stack on
-overflow. Editing can allocate a new string.
+views distinct ImGui IDs. Read handles after the root
+draws and within the same frame. Rows and nested layouts reuse lists on the
+rendering thread. First use and capacity growth can allocate. Call
+`LayoutStorage.Release()` when shutting down your host. Text edits can allocate
+a new string.
 
 [API and examples](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/fluent.md) ·
 [Grid, Wrap and Stack](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/composition.md) ·

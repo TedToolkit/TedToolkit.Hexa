@@ -5,9 +5,6 @@ using TedToolkit.Hexa.Raii;
 
 namespace TedToolkit.Hexa.UI;
 
-/// <summary>One literal run of text in a host-supplied color or font.</summary>
-public readonly record struct TextRun(string Text, Vector4? Color = null, ImFontPtr Font = default);
-
 public readonly ref partial struct Ui
 {
     /// <summary>Opens a native table. Guard the scope before drawing cells.</summary>
@@ -52,25 +49,6 @@ public readonly ref partial struct Ui
 
     /// <summary>Creates an RGBA editor with an optional inline picker.</summary>
     public ColorPickerBuilder ColorPicker(string label, bool inline = false) => new(label, inline);
-
-    /// <summary>Draws a glyph in a host-provided icon font or the current merged font.</summary>
-    public void Icon(string glyph, ImFontPtr font = default, Vector4? color = null)
-    {
-        using var scope = ImGuiRaii.Font(font, 0, enable: !font.IsNull);
-        Text(glyph, color);
-    }
-
-    /// <summary>Draws adjacent literal runs on one line. Cache the runs on the owning view.</summary>
-    public void RichText(ReadOnlySpan<TextRun> runs)
-    {
-        for (var i = 0; i < runs.Length; i++)
-        {
-            if (i > 0)
-                ImGui.SameLine(0, 0);
-            ref readonly var run = ref runs[i];
-            Icon(run.Text, run.Font, run.Color);
-        }
-    }
 }
 
 /// <summary>A native color editor or full picker.</summary>

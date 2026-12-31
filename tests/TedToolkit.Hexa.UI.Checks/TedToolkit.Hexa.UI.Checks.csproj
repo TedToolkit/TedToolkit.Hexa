@@ -8,6 +8,8 @@
   <ItemGroup>
     <Compile Include="../../samples/TedToolkit.Hexa.UI.Gallery/Views/*.cs" Link="Views/%(Filename)%(Extension)" />
     <ProjectReference Include="../../src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Motion/TedToolkit.Hexa.UI.Motion.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.RichText/TedToolkit.Hexa.UI.RichText.csproj" />
     <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj" />
   </ItemGroup>
 </Project>

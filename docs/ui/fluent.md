@@ -51,6 +51,14 @@ pickers, icons and inline text runs. ImGui owns input, navigation, font
 metrics and drawing. Use raw ImGui and RAII outside deferred rows for
 features without a Fluent wrapper.
 
+### Optional text and animation
+
+Add `TedToolkit.Hexa.UI.RichText` and import its namespace for `TextRun`,
+`Icon`, `IconButton`, `RichText` and `RichTextBlock`. Add
+`TedToolkit.Hexa.UI.Motion` and import its namespace for `Transition`,
+`AnimatedFloat`, `Easing` and `Toast`. These APIs moved out of the initial UI
+prototype. Both packages depend only on UI directly.
+
 ## Idle and wakeup ownership
 
 The host owns event waits and redraws. The gallery blocks on SDL events when
@@ -135,8 +143,8 @@ several flags. In a row, declaring a button reserves one slot immediately.
 Its borrowed fluent handle edits that same slot until the row draws. It never
 submits a second copy. A result read before Draw or a modifier after Draw
 throws. The only native submission boundary inside this sequence is
-`row.Draw()`. A row is a mutable stack local. Do not copy it or make it
-readonly. Pass it by ref to helpers. There is no draw-on-dispose behavior.
+`row.Draw()`. Row copies refer to the same frame storage. Pass a row
+by value to helpers. There is no draw-on-dispose behavior.
 
 This keeps CPUI's visual order, flexible space and inline results while
 preserving ImGui's current-frame activation. A decision that changes the next
@@ -197,8 +205,8 @@ identity across conditional siblings. Long lists use a struct enumerator
 over native clipping. Keep the pitch fixed and include vertical spacing.
 The allocation budget covers warmed, fixed data on the drawing thread.
 Measure edits and application work separately. A bounded stack buffer,
-inline row storage and direct generic calls avoid per-item closures, boxed
-values and growable scratch collections.
+[reusable lists](composition.md#frame-storage) and direct generic calls avoid
+per-item closures and boxing. Creating a list or increasing capacity can allocate.
 
 Run the [gallery](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Gallery.cs) to exercise
 the search row, a multiline local composer and settings. The sample builds

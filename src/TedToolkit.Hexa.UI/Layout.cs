@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -40,106 +39,120 @@ public enum Anchor
     BottomRight,
 }
 
-internal enum LayoutMode { Wrap, Grid, Stack }
+internal enum LayoutMode { Wrap, Grid, Stack, Column, Row }
 
-/// <summary>A local grid, wrapping flow or layer stack. Keep one mutable local until Draw completes.</summary>
-public ref struct Layout
+/// <summary>One frame's container. Only the root submits the tree.</summary>
+public readonly ref struct Layout
 {
-    /// <summary>Maximum number of children per local layout.</summary>
-    public const int Capacity = DeferredRow.Capacity;
-
-    [InlineArray(Capacity)]
-    private struct Items { private Entry _first; }
-
-    private struct Entry
-    {
-        public Component? View;
-        public int Key;
-        public string? Text;
-        public ButtonData Action;
-        public int Span;
-        public Anchor Anchor;
-        public Vector2 Position;
-        public Vector2 Size;
-    }
-
-    private Items _items;
-    private int _count;
-    private int? _clicked;
-    private RowState _state;
-    private readonly LayoutMode _mode;
-    private readonly float? _gap;
-    private readonly float _minWidth;
-    private readonly int _columns;
-    private readonly ReadOnlySpan<int> _weights;
+    private readonly LayoutLease _lease;
 
     internal Layout(LayoutMode mode, float? gap, float minWidth = 1, int columns = 0,
-        ReadOnlySpan<int> weights = default)
+        scoped ReadOnlySpan<int> weights = default, LayoutData? root = null)
     {
         if (!float.IsFinite(minWidth) || minWidth < 1)
             throw new ArgumentOutOfRangeException(nameof(minWidth));
-        _mode = mode;
-        _gap = LayoutGap.Validate(gap);
-        _minWidth = minWidth;
-        _columns = columns;
-        _weights = weights;
+        _lease = LayoutStorage.Rent(mode, LayoutGap.Validate(gap), root);
+        var data = _lease.Data;
+        data.Columns = columns;
+        data.MinWidth = minWidth;
+        long total = 0;
+        foreach (var weight in weights)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(weight);
+            total += weight;
+            data.PrefixWeights.Add(total);
+        }
     }
 
-    /// <summary>Queues a persistent view with a stable scoped ID.</summary>
+    /// <summary>Adds a responsive grid to this container.</summary>
+    public Layout Grid(float minWidth, float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
+        Nest(LayoutMode.Grid, gap, key, span, anchor, minWidth);
+
+    /// <summary>Adds a fixed grid to this container.</summary>
+    public Layout GridColumns(int columns, float? gap = null, int? key = null, int span = 1, Anchor anchor = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
+        return Nest(LayoutMode.Grid, gap, key, span, anchor, columns: columns);
+    }
+
+    /// <summary>Adds a grid of weighted columns.</summary>
+    public Layout GridColumns(scoped ReadOnlySpan<int> weights, float? gap = null, int? key = null, int span = 1, Anchor anchor = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(weights.Length);
+        return Nest(LayoutMode.Grid, gap, key, span, anchor, columns: weights.Length, weights: weights);
+    }
+
+    /// <summary>Adds a content-sized wrapping flow.</summary>
+    public Layout Wrap(float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
+        Nest(LayoutMode.Wrap, gap, key, span, anchor);
+
+    /// <summary>Adds a content-sized stack of layers.</summary>
+    public Layout Stack(int? key = null, int span = 1, Anchor anchor = default) =>
+        Nest(LayoutMode.Stack, null, key, span, anchor);
+
+    /// <summary>Adds a column whose height follows its children.</summary>
+    public Layout Column(float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
+        Nest(LayoutMode.Column, gap, key, span, anchor);
+
+    private Layout Nest(LayoutMode mode, float? gap, int? key, int span, Anchor anchor, float minWidth = 1,
+        int columns = 0, scoped ReadOnlySpan<int> weights = default)
+    {
+        var parent = _lease.Get(RowState.Collecting);
+        var child = new Layout(mode, gap, minWidth, columns, weights, parent.Root);
+        Append(new RowItem { Kind = ItemKind.Container, Key = key ?? parent.Items.Count, Child = child._lease.Data }, span, anchor);
+        return child;
+    }
+
+    /// <summary>Queues a custom view with explicit measurement and a stable scoped ID.</summary>
     public void Add(int key, Component view, int span = 1, Anchor anchor = default)
     {
         ArgumentNullException.ThrowIfNull(view);
-        ref var item = ref Append(span, anchor);
-        item.Key = key;
-        item.View = view;
+        Append(new RowItem { Kind = ItemKind.Component, Key = key, View = view }, span, anchor);
     }
 
     /// <summary>Queues a single-line, pointer-transparent label.</summary>
-    public void Text(string text, int span = 1, Anchor anchor = default)
+    public void Text(string text, int span = 1, Anchor anchor = default, Vector4? color = null)
     {
         DeferredRow.ValidateLabel(text);
-        Append(span, anchor).Text = text;
+        Append(new RowItem { Kind = ItemKind.Text, Label = text, TextColor = color }, span, anchor);
     }
 
-    /// <summary>Queues a native button. Read its result after Draw.</summary>
-    [UnscopedRef]
+    /// <summary>Queues a checkbox snapshot. Read Value or Changed after the root draws.</summary>
+    public LayoutCheckBox CheckBox(string label, bool value, int span = 1, Anchor anchor = default)
+    {
+        DeferredRow.ValidateLabel(label);
+        return new(Append(new RowItem { Kind = ItemKind.CheckBox, Label = label, Checked = value }, span, anchor));
+    }
+
+    /// <summary>Queues a native button. Read its result after the root draws.</summary>
     public RowButton Button(string label, int span = 1, Anchor anchor = default, float minWidth = 0)
     {
         DeferredRow.ValidateLabel(label);
         if (!float.IsFinite(minWidth) || minWidth < 0)
             throw new ArgumentOutOfRangeException(nameof(minWidth));
-        var button = new ButtonBuilder(label);
-        ref var item = ref Append(span, anchor);
-        item.Size.X = minWidth;
-        item.Action.Button = button;
-        return new RowButton(new(in _state, ref item.Action));
+        return new(Append(new RowItem
+        {
+            Kind = ItemKind.Button,
+            Action = new() { Button = new(label) },
+            Width = minWidth,
+        }, span, anchor));
     }
 
-    [UnscopedRef]
-    private ref Entry Append(int span, Anchor anchor)
+    private ItemSlot Append(RowItem item, int span, Anchor anchor)
     {
-        EnsureCollecting();
-        if (_count == Capacity)
-            throw new InvalidOperationException("Layout capacity exceeded. Split the layout.");
-        if (span < 1 || (span != 1 && _mode != LayoutMode.Grid))
+        var data = _lease.Get(RowState.Collecting);
+        if (span < 1 || (span != 1 && data.Mode != LayoutMode.Grid))
             throw new ArgumentOutOfRangeException(nameof(span));
-        if (!Enum.IsDefined(anchor) || (anchor != default && _mode != LayoutMode.Stack))
+        if (!Enum.IsDefined(anchor) || (anchor != default && data.Mode != LayoutMode.Stack))
             throw new ArgumentOutOfRangeException(nameof(anchor));
-        ref var item = ref _items[_count++];
         item.Span = span;
         item.Anchor = anchor;
-        return ref item;
+        data.Items.Add(item);
+        return new ItemSlot(_lease, data.Items.Count - 1);
     }
 
-    private readonly void EnsureCollecting()
-    {
-        if (_state != RowState.Collecting)
-            throw new InvalidOperationException("Layout already submitted.");
-    }
-
-    /// <summary>Index of the activated button among all declarations, or null. Read after Draw.</summary>
-    public readonly int? ClickedIndex => _state == RowState.Complete ? _clicked :
-        throw new InvalidOperationException("Draw the layout before reading results.");
+    /// <summary>Index of a directly activated button among this container's children.</summary>
+    public int? ClickedIndex => _lease.Get(RowState.Complete).ClickedIndex;
 
     internal static float AvailableWidth(float? width)
     {
@@ -148,46 +161,47 @@ public ref struct Layout
         return MathF.Max(1, MathF.Floor(width ?? ImGui.GetContentRegionAvail().X));
     }
 
-    /// <summary>Measures all children, then submits each once. Returns the reserved size.</summary>
+    /// <summary>Recursively measures the tree and submits each control once.</summary>
     public Vector2 Draw(float? width = null)
     {
-        EnsureCollecting();
+        var data = _lease.Get(RowState.Collecting);
+        if (data != data.Root)
+            throw new InvalidOperationException("Only the root layout can draw.");
         var available = AvailableWidth(width);
-        _state = RowState.Drawing;
-        Span<Entry> items = _items[.._count];
-        var size = Vector2.Zero;
-        if (!items.IsEmpty)
-        {
-            size = Arrange(items, available);
-            _clicked = Submit(items, size, _mode == LayoutMode.Stack);
-        }
-        _state = RowState.Complete;
+        data.State = RowState.Drawing;
+        var size = Arrange(data, available);
+        Submit(data, size);
+        data.State = RowState.Complete;
         return size;
     }
 
-    private readonly Vector2 Arrange(scoped Span<Entry> items, float width)
+    private static Vector2 Arrange(LayoutData data, float width)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        var items = data.Span;
+        if (items.IsEmpty)
+            return Vector2.Zero;
         var style = ImGui.GetStyle();
-        var gap = _gap.HasValue ? new Vector2(_gap.Value) : style.ItemSpacing;
-        var columns = _columns;
-        if (_mode == LayoutMode.Grid)
+        var gap = data.Gap.HasValue ? new Vector2(data.Gap.Value) : style.ItemSpacing;
+        var columns = data.Columns;
+        if (data.Mode == LayoutMode.Grid)
         {
             if (columns == 0)
-                columns = Math.Max(1, (int)((width + gap.X) / (_minWidth + gap.X)));
+                columns = Math.Max(1, (int)((width + gap.X) / (data.MinWidth + gap.X)));
             // Reserve at least one pixel per cell even in a nearly collapsed pane.
             columns = Math.Min(columns, (int)width);
             if (columns > 1)
                 gap.X = Math.Min(gap.X, MathF.Floor((width - columns) / (columns - 1)));
         }
         var remaining = width - gap.X * (columns - 1) - columns;
-        var weightSum = _weights.IsEmpty ? columns : Sum(_weights[..columns]);
+        var weightSum = data.PrefixWeights.Count == 0 ? columns : data.PrefixWeights[columns - 1];
         var column = 0;
         var cursor = Vector2.Zero;
         var extent = Vector2.Zero;
         foreach (ref var item in items)
         {
             var limit = width;
-            if (_mode == LayoutMode.Grid)
+            if (data.Mode == LayoutMode.Grid)
             {
                 var span = Math.Min(columns, item.Span);
                 if (span > columns - column)
@@ -195,28 +209,38 @@ public ref struct Layout
                     column = 0;
                     cursor.Y = extent.Y + gap.Y;
                 }
-                cursor.X = Boundary(column, remaining, gap.X, weightSum);
+                cursor.X = Boundary(data, column, remaining, gap.X, weightSum);
                 column += span;
-                limit = Boundary(column, remaining, gap.X, weightSum) - gap.X - cursor.X;
+                limit = Boundary(data, column, remaining, gap.X, weightSum) - gap.X - cursor.X;
             }
 
-            var preferred = item.View is { } view ? view.Measure(limit) :
-                item.Text is { } text ? ImGui.CalcTextSize(text) :
-                new Vector2(Math.Max(item.Size.X, item.Action.Button.Measure(style.FramePadding.X)), ImGui.GetFrameHeight());
+            var preferred = item.Kind switch
+            {
+                ItemKind.Container => Arrange(item.Child!, limit),
+                ItemKind.Component => item.View!.Measure(limit),
+                ItemKind.Text => ImGui.CalcTextSize(item.Label!),
+                ItemKind.CheckBox => new Vector2(ImGui.GetFrameHeight() + style.ItemInnerSpacing.X +
+                    ImGui.CalcTextSize(item.Label!, true).X, ImGui.GetFrameHeight()),
+                _ => new Vector2(Math.Max(item.Width, item.Action.Button.Measure(style.FramePadding.X)), ImGui.GetFrameHeight()),
+            };
             if (!float.IsFinite(preferred.X) || !float.IsFinite(preferred.Y) || preferred.X < 0 || preferred.Y < 0)
                 throw new InvalidOperationException("Invalid component size.");
-            item.Size = new Vector2(_mode == LayoutMode.Grid ? limit : Math.Clamp(MathF.Ceiling(preferred.X), 1, limit),
+            if (item.Kind == ItemKind.Container && preferred == Vector2.Zero)
+                continue;
+            item.Size = new Vector2(data.Mode == LayoutMode.Grid ? limit : Math.Clamp(MathF.Ceiling(preferred.X), 1, limit),
                 MathF.Max(1, MathF.Ceiling(preferred.Y)));
-            if (_mode == LayoutMode.Wrap && cursor.X > 0 && cursor.X + item.Size.X > width)
+            if (data.Mode == LayoutMode.Wrap && cursor.X > 0 && cursor.X + item.Size.X > width)
                 cursor = new Vector2(0, extent.Y + gap.Y);
             item.Position = cursor;
             extent = Vector2.Max(extent, cursor + item.Size);
-            if (_mode == LayoutMode.Wrap)
+            if (data.Mode == LayoutMode.Wrap)
                 cursor.X += item.Size.X + gap.X;
+            if (data.Mode == LayoutMode.Column)
+                cursor.Y = extent.Y + gap.Y;
         }
-        if (_mode == LayoutMode.Grid)
+        if (data.Mode == LayoutMode.Grid)
             extent.X = width;
-        if (_mode == LayoutMode.Stack)
+        if (data.Mode == LayoutMode.Stack)
         {
             foreach (ref var item in items)
             {
@@ -239,71 +263,77 @@ public ref struct Layout
         return extent;
     }
 
-    private readonly float Boundary(int column, float width, float gap, long total)
+    private static float Boundary(LayoutData data, int column, float width, float gap, long total)
     {
-        var before = _weights.IsEmpty ? column : Sum(_weights[..column]);
+        var before = column == 0 || data.PrefixWeights.Count == 0 ? column : data.PrefixWeights[column - 1];
         return (float)Math.Round((double)width * before / total) + (gap + 1) * column;
     }
 
-    private static long Sum(ReadOnlySpan<int> weights)
+    private static void Submit(LayoutData data, Vector2 size)
     {
-        long total = 0;
-        foreach (var weight in weights)
-        {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(weight);
-            total += weight;
-        }
-        return total;
-    }
-
-    private static int? Submit(Span<Entry> items, Vector2 size, bool stack)
-    {
-        int? clicked = null;
+        if (size == Vector2.Zero)
+            return;
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        var items = data.Span;
         var origin = ImGui.GetCursorScreenPos();
+        var mouse = ImGui.GetMousePos() - origin;
+        var front = data.Mode == LayoutMode.Stack ? Hit(items, mouse) : -1;
         using var group = ImGuiRaii.Group();
         for (var index = 0; index < items.Length; index++)
         {
             ref var item = ref items[index];
+            if (item.Size == Vector2.Zero)
+                continue;
             var start = origin + item.Position;
             ImGui.SetCursorScreenPos(start);
             using var clip = ImGuiRaii.ClipRect(start, start + item.Size, true);
-            var covered = stack && Covered(items[(index + 1)..], ImGui.GetMousePos() - origin);
-            // A disabled item alone can still claim the hover ID before a later layer submits.
+            var covered = index < front && Contains(in item, mouse);
+            // A disabled item can still claim hover before a later layer submits.
             using var overlap = ImGuiRaii.ItemFlag((ImGuiItemFlags)ImGuiItemFlagsPrivate.AllowOverlap, true, enable: covered);
             using var alpha = ImGuiRaii.StyleVar(ImGuiStyleVar.DisabledAlpha, 1f, enable: covered);
             using var blocked = ImGuiRaii.Disabled(enable: covered);
-            if (item.View is { } view)
+            using var id = ImGuiRaii.ID(item.Key.GetValueOrDefault(), enable: item.Key.HasValue);
+            if (item.Child is { } child)
+                Submit(child, item.Size);
+            else if (item.View is { } view)
             {
-                using var id = ImGuiRaii.ID(item.Key);
                 using var content = ImGuiRaii.Group();
                 using var width = ImGuiRaii.ItemWidth(item.Size.X);
                 view.Draw(item.Size);
             }
-            else if (item.Text is { } text)
+            else if (item.Kind == ItemKind.Text)
             {
                 using var unwrapped = ImGuiRaii.TextWrapPos(-1);
-                ImGui.TextUnformatted(text);
+                new Ui().Text(item.Label!, item.TextColor);
             }
+            else if (item.Kind == ItemKind.CheckBox)
+                item.Changed = ImGui.Checkbox(item.Label!, ref item.Checked);
             else
             {
                 item.Action.Activation = item.Action.Button.Submit(item.Size.X);
                 if (item.Action.Activation.Clicked)
-                    clicked = index;
+                    data.ClickedIndex = index;
             }
         }
         ImGui.SetCursorScreenPos(origin);
         ImGui.Dummy(size);
-        return clicked;
     }
 
-    private static bool Covered(ReadOnlySpan<Entry> above, Vector2 mouse)
+    private static int Hit(ReadOnlySpan<RowItem> items, Vector2 mouse)
     {
-        foreach (ref readonly var item in above)
+        for (var index = items.Length - 1; index >= 0; index--)
         {
-            var p = mouse - item.Position;
-            if (item.Text is null && p.X >= 0 && p.Y >= 0 && p.X < item.Size.X && p.Y < item.Size.Y)
-                return true;
+            ref readonly var item = ref items[index];
+            if (item.Kind != ItemKind.Text && Contains(in item, mouse) &&
+                (item.Child is null || Hit(item.Child.Span, mouse - item.Position) >= 0))
+                return index;
         }
-        return false;
+        return -1;
+    }
+
+    private static bool Contains(in RowItem item, Vector2 mouse)
+    {
+        var p = mouse - item.Position;
+        return p.X >= 0 && p.Y >= 0 && p.X < item.Size.X && p.Y < item.Size.Y;
     }
 }

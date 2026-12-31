@@ -155,6 +155,7 @@ public abstract class DesktopWindow
                 ImGuiImplSDL3.SDLRenderer3Shutdown();
             if (platformReady)
                 ImGuiImplSDL3.Shutdown();
+            LayoutStorage.Release();
             ImGui.DestroyContext(context);
             if (!renderer.IsNull)
                 SDL.DestroyRenderer(renderer);

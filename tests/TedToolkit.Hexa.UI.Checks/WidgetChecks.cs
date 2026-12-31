@@ -3,6 +3,7 @@ using System.Numerics;
 using Hexa.NET.ImGui;
 using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI;
+using TedToolkit.Hexa.UI.Motion;
 
 internal static class WidgetChecks
 {

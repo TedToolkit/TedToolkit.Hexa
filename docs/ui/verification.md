@@ -13,7 +13,7 @@ dotnet build samples/TedToolkit.Hexa.UI.Gallery -c Release
 
 ## Allocation budget
 
-Each workload warms up for 128 frames, then measures 1,024 samples with
+Each fixed workload warms up for 128 frames, then measures 1,024 samples with
 `GC.GetAllocatedBytesForCurrentThread()`. Any positive managed byte count
 fails the process. The tests cover the following paths.
 
@@ -25,8 +25,15 @@ fails the process. The tests cover the following paths.
 - Nested grids, weighted spans, wrapping and overlapping buttons. The test
   resizes by one pixel and clicks through a pointer-transparent text label.
 
+A separate variable-size workload records first-use allocation, requires
+zero bytes on the next frame, then reserves capacity and checks the first
+reserved submission. It alternates 1 and 257 labels for 1,024 frames with
+a zero-byte budget on each frame. It also exercises an editor handle across
+list growth. A stale handle, an early result or a second draw must fail.
+
 Additional interaction checks open the calendar at both DateOnly limits,
 open and close popups and modals, and verify toast expiry and page fade state.
+The suite also checks animation retargeting, CJK line breaks and native links.
 The allocation budget covers stable frames. Changing dates and parsing or
 rendering third-party Markdown are outside that budget.
 
@@ -52,6 +59,8 @@ dependency list and matching internal release versions.
 | --- | --- |
 | TedToolkit.Hexa.UI | TedToolkit.Hexa.Raii.ImGui and Hexa.NET.ImGui |
 | TedToolkit.Hexa.UI.Styles | TedToolkit.Hexa.UI |
+| TedToolkit.Hexa.UI.RichText (preview) | UI |
+| TedToolkit.Hexa.UI.Motion (preview) | UI |
 | TedToolkit.Hexa.UI.SDL3 (preview) | UI, Hexa.NET.SDL3 and Hexa.NET.ImGui.Backends.SDL3 |
 | TedToolkit.Hexa.UI.Markdown (preview) | UI, ktsu.ImGui.Markdown and ktsu.ImGui.SyntaxHighlighting |
 
@@ -61,7 +70,7 @@ dependency on UI. The published RAII libraries remain independent of both.
 ## Delivery
 
 The [workflow](../../.github/workflows/build.yml) passes the same six package
-paths to the shared build and publication actions. The two preview packages
+paths to the shared build and publication actions. The four preview packages
 are built and inspected in Windows CI only for validation. The Windows `ui-checks`
 job gates release PR automation on development and publication on main.
 Branch protection is managed separately in GitHub. A failed workflow and

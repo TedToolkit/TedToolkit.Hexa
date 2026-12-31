@@ -95,7 +95,7 @@ internal static class LayoutChecks
             var stack = ui.Stack();
             var back = stack.Button("Background");
             var top = stack.Button("Top", anchor: Anchor.TopRight).Ghost();
-            stack.Text("*", anchor: Anchor.TopRight);
+            stack.Wrap(anchor: Anchor.TopRight).Text("*"); // An entire text-only layer is transparent.
             var extent = stack.Draw();
             Require(stack.ClickedIndex == (top.Clicked ? 1 : null), "loop result matches handle");
             Require(top.Max == back.Max && extent == back.Max - back.Min, "stack extent and anchor");

@@ -22,8 +22,8 @@ public readonly ref partial struct Ui
         return new(LayoutMode.Grid, gap, columns: columns);
     }
 
-    /// <summary>Borrows positive column weights until Draw.</summary>
-    public Layout GridColumns(ReadOnlySpan<int> weights, float? gap = null)
+    /// <summary>Records positive column weights for this grid.</summary>
+    public Layout GridColumns(scoped ReadOnlySpan<int> weights, float? gap = null)
     {
         ArgumentOutOfRangeException.ThrowIfZero(weights.Length);
         return new(LayoutMode.Grid, gap, columns: weights.Length, weights: weights);
@@ -34,6 +34,9 @@ public readonly ref partial struct Ui
 
     /// <summary>Layers children within their maximum measured extent.</summary>
     public Layout Stack() => new(LayoutMode.Stack, null);
+
+    /// <summary>Starts a vertical group of automatically measured children.</summary>
+    public Layout Vertical(float? gap = null) => new(LayoutMode.Column, gap);
 
     /// <summary>Starts a locally measured row.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
