@@ -21,7 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="../.agents/skills/balance-imgui-scopes/**/*"
+    <None Include="../../.agents/skills/balance-imgui-scopes/**/*"
           Pack="true" PackagePath="skills/balance-imgui-scopes/" />
   </ItemGroup>
 </Project>

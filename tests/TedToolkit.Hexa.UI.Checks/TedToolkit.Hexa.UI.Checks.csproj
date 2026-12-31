@@ -6,6 +6,6 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
   </ItemGroup>
 </Project>

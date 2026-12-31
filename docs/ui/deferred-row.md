@@ -93,8 +93,8 @@ net9.0 for this experiment. The check executable follows the net11.0 console
 sample. Neither choice commits the public package to a support matrix.
 
 ```powershell
-dotnet run --project tools/TedToolkit.Hexa.Raii.Generator -c Release
-dotnet run --project TedToolkit.Hexa.UI.Checks -c Release
+dotnet run --project build/TedToolkit.Hexa.Raii.Generator -c Release
+dotnet run --project tests/TedToolkit.Hexa.UI.Checks -c Release
 ```
 
 ## Evidence required

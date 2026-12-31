@@ -8,22 +8,32 @@ Open `TedToolkit.Hexa.slnx` for the existing RAII packages and the
 [Fluent UI project](docs/ui/fluent.md). See the [row architecture](docs/ui/deferred-row.md)
 for the first-frame layout decision. The UI projects are separate from the published RAII packages.
 
+## Repository layout
+
+| Directory | Contents |
+| --- | --- |
+| [src](src/) | RAII libraries and Fluent UI |
+| [tests](tests/) | Offscreen interaction, layout and allocation checks |
+| [benchmarks](benchmarks/) | BenchmarkDotNet workloads |
+| [samples](samples/) | RAII console and SDL3 gallery |
+| [build](build/) | RAII generator that writes ignored sources into `src/` |
+
 ## Try the gallery
 
 From the repository root with the .NET 11 SDK, generate the ignored RAII
 sources, run the offscreen checks and start the standalone SDL3 sample.
 
 ```powershell
-dotnet run --project tools/TedToolkit.Hexa.Raii.Generator -c Release
-dotnet run --project TedToolkit.Hexa.UI.Checks -c Release
-dotnet run --project TedToolkit.Hexa.UI.Gallery -c Release
+dotnet run --project build/TedToolkit.Hexa.Raii.Generator -c Release
+dotnet run --project tests/TedToolkit.Hexa.UI.Checks -c Release
+dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release
 ```
 
 The gallery includes a local composer, a searchable list of 10,000 rows,
 spacing controls and a theme switch. It sends no messages. The core UI
 library works in an existing ImGui context without SDL3. The gallery defaults
 to native ImGui styling. To try its optional font, spacing and color preset,
-run `dotnet run --project TedToolkit.Hexa.UI.Gallery -c Release -- --styled`.
+run `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --styled`.
 
 ## Packages
 

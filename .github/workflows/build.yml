@@ -15,7 +15,13 @@ jobs:
     if: github.ref != 'refs/heads/main'
     uses: TedToolkit/TedToolkit/.github/workflows/build.yml@31ddb44ee8bd964be7c337a560590be0ac2b9253
     with:
-      solution: TedToolkit.Hexa.slnx
+      solution: &solution TedToolkit.Hexa.slnx
+      generator-project: &generator build/TedToolkit.Hexa.Raii.Generator/TedToolkit.Hexa.Raii.Generator.csproj
+      pack-projects: &packages |
+        src/TedToolkit.Hexa.Raii.ImGui/TedToolkit.Hexa.Raii.ImGui.csproj
+        src/TedToolkit.Hexa.Raii.ImNodes/TedToolkit.Hexa.Raii.ImNodes.csproj
+        src/TedToolkit.Hexa.Raii.ImPlot/TedToolkit.Hexa.Raii.ImPlot.csproj
+        src/TedToolkit.Hexa.Raii.ImPlot3D/TedToolkit.Hexa.Raii.ImPlot3D.csproj
 
   ui-checks:
     if: github.ref != 'refs/heads/main'
@@ -28,9 +34,9 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       - name: Generate RAII scopes
-        run: dotnet run --project tools/TedToolkit.Hexa.Raii.Generator -c Release
+        run: dotnet run --project build/TedToolkit.Hexa.Raii.Generator -c Release
       - name: Check native layout, interaction and allocations
-        run: dotnet run --project TedToolkit.Hexa.UI.Checks -c Release
+        run: dotnet run --project tests/TedToolkit.Hexa.UI.Checks -c Release
 
   publish:
     if: github.ref == 'refs/heads/main'
@@ -41,7 +47,9 @@ jobs:
     steps:
       - uses: TedToolkit/TedToolkit/.github/actions/publish-nuget@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
         env:
-          BUILD_SOLUTION: TedToolkit.Hexa.slnx
+          BUILD_SOLUTION: *solution
+          BUILD_GENERATOR_PROJECT: *generator
+          BUILD_PACK_PROJECTS: *packages
         with:
           nuget-user: ArchiTed
           vars: ${{ toJSON(vars) }}

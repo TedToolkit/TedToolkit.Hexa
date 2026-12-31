@@ -1,20 +1,31 @@
 <Solution>
   <Folder Name="/SolutionItems/">
-    <File Path=".github\workflows\build.yml" />
+    <File Path=".github/workflows/build.yml" />
     <File Path=".gitignore" />
+    <File Path="README.md" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Packages.props" />
   </Folder>
-  <Project Path="TedToolkit.Hexa.UI.Checks/TedToolkit.Hexa.UI.Checks.csproj" />
-  <Project Path="TedToolkit.Hexa.UI.Gallery/TedToolkit.Hexa.UI.Gallery.csproj" />
-  <Project Path="TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
-  <Project Path="tools/TedToolkit.Hexa.Raii.Generator/TedToolkit.Hexa.Raii.Generator.csproj">
-    <Build Project="false" />
-  </Project>
-  <Project Path="TedToolkit.Hexa.Raii.Benchmark/TedToolkit.Hexa.Raii.Benchmark.csproj" />
-  <Project Path="TedToolkit.Hexa.Raii.Console/TedToolkit.Hexa.Raii.Console.csproj" />
-  <Project Path="TedToolkit.Hexa.Raii.ImGui/TedToolkit.Hexa.Raii.ImGui.csproj" />
-  <Project Path="TedToolkit.Hexa.Raii.ImNodes/TedToolkit.Hexa.Raii.ImNodes.csproj" />
-  <Project Path="TedToolkit.Hexa.Raii.ImPlot/TedToolkit.Hexa.Raii.ImPlot.csproj" />
-  <Project Path="TedToolkit.Hexa.Raii.ImPlot3D/TedToolkit.Hexa.Raii.ImPlot3D.csproj" />
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/TedToolkit.Hexa.Raii.Benchmark/TedToolkit.Hexa.Raii.Benchmark.csproj" />
+  </Folder>
+  <Folder Name="/build/">
+    <Project Path="build/TedToolkit.Hexa.Raii.Generator/TedToolkit.Hexa.Raii.Generator.csproj">
+      <Build Project="false" />
+    </Project>
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/TedToolkit.Hexa.Raii.Console/TedToolkit.Hexa.Raii.Console.csproj" />
+    <Project Path="samples/TedToolkit.Hexa.UI.Gallery/TedToolkit.Hexa.UI.Gallery.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/TedToolkit.Hexa.Raii.ImGui/TedToolkit.Hexa.Raii.ImGui.csproj" />
+    <Project Path="src/TedToolkit.Hexa.Raii.ImNodes/TedToolkit.Hexa.Raii.ImNodes.csproj" />
+    <Project Path="src/TedToolkit.Hexa.Raii.ImPlot/TedToolkit.Hexa.Raii.ImPlot.csproj" />
+    <Project Path="src/TedToolkit.Hexa.Raii.ImPlot3D/TedToolkit.Hexa.Raii.ImPlot3D.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TedToolkit.Hexa.UI.Checks/TedToolkit.Hexa.UI.Checks.csproj" />
+  </Folder>
 </Solution>

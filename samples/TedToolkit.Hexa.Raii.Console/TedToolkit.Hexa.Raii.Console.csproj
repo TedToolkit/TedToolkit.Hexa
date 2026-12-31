@@ -9,10 +9,10 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\TedToolkit.Hexa.Raii.ImGui\TedToolkit.Hexa.Raii.ImGui.csproj" />
-      <ProjectReference Include="..\TedToolkit.Hexa.Raii.ImNodes\TedToolkit.Hexa.Raii.ImNodes.csproj" />
-      <ProjectReference Include="..\TedToolkit.Hexa.Raii.ImPlot3D\TedToolkit.Hexa.Raii.ImPlot3D.csproj" />
-      <ProjectReference Include="..\TedToolkit.Hexa.Raii.ImPlot\TedToolkit.Hexa.Raii.ImPlot.csproj" />
+      <ProjectReference Include="..\..\src\TedToolkit.Hexa.Raii.ImGui\TedToolkit.Hexa.Raii.ImGui.csproj" />
+      <ProjectReference Include="..\..\src\TedToolkit.Hexa.Raii.ImNodes\TedToolkit.Hexa.Raii.ImNodes.csproj" />
+      <ProjectReference Include="..\..\src\TedToolkit.Hexa.Raii.ImPlot3D\TedToolkit.Hexa.Raii.ImPlot3D.csproj" />
+      <ProjectReference Include="..\..\src\TedToolkit.Hexa.Raii.ImPlot\TedToolkit.Hexa.Raii.ImPlot.csproj" />
     </ItemGroup>
 
     <ItemGroup>

@@ -15,7 +15,7 @@ the declaration ends before the queued button is submitted.
 
 The draft's `Primary`, `Danger`, `Ghost` and `Muted` shortcuts were removed.
 Use `ui.Text(message)` for plain text. The gallery's optional
-[appearance preset](../../TedToolkit.Hexa.UI.Gallery/GalleryTheme.json) is
+[appearance preset](../../samples/TedToolkit.Hexa.UI.Gallery/GalleryTheme.json) is
 read once at startup with `--styled`. It is never loaded by the library.
 
 ## Choose the boundary by data dependency
@@ -109,7 +109,7 @@ Measure edits and application work separately. A bounded stack buffer,
 inline row storage and direct generic calls avoid per-item closures, boxed
 values and growable scratch collections.
 
-Run the [gallery](../../TedToolkit.Hexa.UI.Gallery/Gallery.cs) to exercise
+Run the [gallery](../../samples/TedToolkit.Hexa.UI.Gallery/Gallery.cs) to exercise
 the search row, a multiline local composer and settings. The sample builds
 its labels and filter index once. Actual text changes return new strings.
 The native clipper owns native memory for each enumeration. Never copy its

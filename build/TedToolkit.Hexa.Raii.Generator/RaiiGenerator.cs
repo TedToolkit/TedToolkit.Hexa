@@ -69,7 +69,7 @@ internal abstract class RaiiGenerator
             .AddNameSpace(NameSpace("TedToolkit.Hexa.Raii").AddMember(raii))
             .ToCode();
 
-        var file = repository / ProjectDirectory / className.AsFileName("g.cs");
+        var file = repository / "src" / ProjectDirectory / className.AsFileName("g.cs");
         await file.WriteAllTextAsync(codes, cancellationToken).ConfigureAwait(false);
     }
 }
