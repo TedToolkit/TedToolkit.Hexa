@@ -72,6 +72,48 @@ returns an immutable value. Keep mutable native layout scopes in one
 local and avoid copying them into helpers. Returning a reference to a
 temporary builder would outlive the expression that created it.
 
+## Button results on demand
+
+A measured button records its click bit and layout rectangle by default.
+This is enough for `Draw()`, `OnClick(...)` and `Clicked()`. Tooltips still
+perform their own hover and keyboard checks. To branch on more information,
+ask for the full result when declaring the button.
+
+```csharp
+using var row = window.Row().Draw();
+var result = row.Button("Inspect").Response();
+if (result.RightClicked) ShowMenu(result.Max);
+if (result.Clicked) Inspect();
+```
+
+When siblings need to be measured together, mark just the button you
+want to inspect. `CaptureResponse()` keeps the layout open.
+
+```csharp
+RowButton save;
+using (var row = window.Row().Align(Alignment.End).Draw())
+{
+    row.Button("Cancel").OnClick(CancelAction);
+    save = row.Button("Save").CaptureResponse();
+    save.OnClick(SaveAction);
+}
+if (save.Response.Hovered) ShowSaveHint();
+```
+
+**Migrating existing calls.** An unrequested full response cannot be reconstructed after
+another item has replaced ImGui's last item. Calling `Response()` after
+`Clicked()`, a sibling's early submission, or root disposal throws
+`InvalidOperationException` unless the button requested capture before that
+submission. The `Response` property only reads an existing snapshot.
+Prefer one `Response()` call and branch on its `Clicked` field when both
+are needed. Repeated reads of a captured result never resubmit a button.
+
+The passive `Clicked`, `Min` and `Max` properties remain available after
+submission without opting in. `Min` and `Max` describe the assigned layout
+rectangle. For exact native bounds, use the returned `ButtonResponse`.
+Snapshots live in a reusable render-thread list indexed by the handle.
+Its capacity grows on demand. Handles expire at the frame boundary.
+
 ## Compose views
 
 Start with a normal method such as `DrawSettings(Ui ui)`. The local `Ui`

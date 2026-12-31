@@ -57,7 +57,7 @@ internal static class CompositionChecks
             var tags = grid.Wrap().Key(1).Draw();
             var first = tags.Button("First");
             var stack = tags.Stack().Key(2).Draw();
-            var back = stack.Button("Background");
+            var back = stack.Button("Background").CaptureResponse();
             var badge = stack.Wrap().Key(3).Anchor(Anchor.TopRight).Draw();
             var top = badge.Button("X");
             var settings = grid.Column().Key(4).Draw();
@@ -93,7 +93,7 @@ internal static class CompositionChecks
         var root = Ui.Current.Stack().Draw();
         var child = root.Wrap().Draw();
         var nested = child.Grid().Weights(stackalloc int[] { 1, 2 }).Draw();
-        var button = nested.Button("Old");
+        var button = nested.Button("Old").CaptureResponse();
         var right = nested.Button("Right");
         try { child.Submit(); throw new Exception("child drew separately"); }
         catch (InvalidOperationException) { }
@@ -106,9 +106,11 @@ internal static class CompositionChecks
         ImGui.EndFrame();
         ImGui.NewFrame();
         var replacement = Ui.Current.Stack().Draw();
-        replacement.Wrap().Draw().Button("New");
+        replacement.Wrap().Draw().Button("New").CaptureResponse();
         replacement.Submit();
         try { _ = button.Clicked; throw new Exception("expired response"); }
+        catch (InvalidOperationException) { }
+        try { _ = button.Response; throw new Exception("reused response index across frames"); }
         catch (InvalidOperationException) { }
         ImGui.EndFrame();
     }

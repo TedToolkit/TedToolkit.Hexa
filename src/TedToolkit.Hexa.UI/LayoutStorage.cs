@@ -17,6 +17,7 @@ public static class LayoutStorage
         if (itemsPerContainer < 0) throw new ArgumentOutOfRangeException(nameof(itemsPerContainer));
         var frame = _current ??= new();
         frame.Scopes.EnsureCapacity(containers);
+        frame.Responses.EnsureCapacity(itemsPerContainer);
         for (var i = 0; i < containers; i++)
         {
             var data = frame.At(i);
@@ -50,9 +51,13 @@ public static class LayoutStorage
 
     // Counters are local to the current window and ID stack. Nested groups
     // cannot renumber a later sibling of their parent.
-    internal static int NextScope()
+    internal static int NextScope() => NextScope(CurrentFrame());
+
+    // Present has just validated the root lease and cannot change frames here.
+    internal static int NextLayoutScope() => NextScope(_current!);
+
+    private static int NextScope(Frame frame)
     {
-        var frame = CurrentFrame();
         var parent = ImGui.GetID("##HexaCells");
         return CollectionsMarshal.GetValueRefOrAddDefault(frame.Scopes, parent, out _)++;
     }
@@ -70,9 +75,13 @@ public static class LayoutStorage
     internal static bool InFrame => _current is { } frame &&
         frame.Context == ImGui.GetCurrentContext() && !frame.Context.IsNull && frame.Number == ImGui.GetFrameCount();
 
+    // Only explicitly requested responses occupy slots. Indices survive list growth.
+    internal static List<ButtonResponse> Responses => _current!.Responses;
+
     private sealed class Frame
     {
         private readonly List<LayoutData> _containers = [];
+        internal readonly List<ButtonResponse> Responses = [];
         internal readonly Dictionary<uint, int> Scopes = [];
         internal ImGuiContextPtr Context;
         internal int Number;
@@ -91,6 +100,7 @@ public static class LayoutStorage
                 _containers[i].Reset();
             Used = 0;
             Scopes.Clear();
+            Responses.Clear();
         }
     }
 }
@@ -249,12 +259,32 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         return item.Changed;
     }
 
-    private ref readonly RowItem Read(bool request)
+    internal Vector2 Bounds(bool maximum)
+    {
+        if (Skipped) return default;
+        ref readonly var item = ref Result;
+        var min = lease.Data.Origin + item.Position;
+        return maximum ? min + item.Size : min;
+    }
+
+    internal ButtonResponse Response(bool submit)
+    {
+        if (Skipped) return default;
+        ref readonly var action = ref Read(submit, capture: submit).Action;
+        if (!action.Capture)
+            throw new InvalidOperationException("The button was already drawn. Use CaptureResponse() before submission to read it later.");
+        return LayoutStorage.Responses[action.ResponseIndex];
+    }
+
+    private ref readonly RowItem Read(bool request, bool capture = false)
     {
         if (Skipped) return ref Empty;
         var data = lease.Current();
         if (request && data.Root.State == RowState.Collecting && index >= data.Submitted)
+        {
+            if (capture) data.Span[index].Action.Capture = true;
             Layout.Flush(data);
+        }
         if (data.Root.State is not (RowState.Collecting or RowState.Complete) || index >= data.Submitted)
             throw new InvalidOperationException("The control has no result.");
         return ref data.Span[index];

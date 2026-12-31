@@ -30,7 +30,7 @@ See [cached actions and dynamic captions](functions.md#several-actions-at-the-ri
 
 1. A local readonly `ref struct` borrows a reusable list of value descriptors.
    A descriptor holds the label, flags, weight or measured width and the
-   resulting native item state. A stack-only handle stores a slot index and
+   resulting click or edit state. A stack-only handle stores a slot index and
    generation. Pass the row by value to helpers. Copies share the same submission.
    See [frame storage](composition.md#frame-storage) for lifetime and growth.
 2. Declaration has no ImGui side effects. Before drawing, measure text and
@@ -46,7 +46,8 @@ See [cached actions and dynamic captions](functions.md#several-actions-at-the-ri
    native window clipping. An empty or spacer-only row submits nothing.
 4. Submit each real item once in declaration order. The renderer owns balanced
    RAII scopes. Native buttons handle press, release, keyboard navigation and
-   disabled state. Capture their return value and item rectangle immediately.
+   disabled state. Keep their return value and the layout rectangle.
+   Only query additional native state for [requested snapshots](fluent.md#button-results-on-demand).
    Use stable native IDs (`###` suffixes for translated labels and an outer
    `ImGuiRaii.ID` for repeated rows). No second hit map or shifted draw vertices.
 5. Keep prior results stable. Request a result with `Clicked()` or

@@ -127,10 +127,54 @@ as `Fluent / native - 1`. Timer resolution and scheduling limit precision.
 [CI checks](../../tests/TedToolkit.Hexa.UI.Checks/CostChecks.cs) run the same
 scenes and gate visual geometry and managed allocation independently of timings.
 
-### Local optimization results
+### Measured button response cost
 
-The [README](../../README.md#cost-compared-with-direct-imgui) reports five
-runs of the optimized build on logical processor 12. Five runs with the
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --responses 12
+```
+
+This mode compares four enabled actions at the right edge with zero, one
+or four full snapshots. The direct baseline asks only for clicks, even when
+the Fluent side requests extra data. The scenarios isolate the cost of opting
+in relative to that common baseline. The idle pointer stays outside the row.
+Each requested snapshot queries hover, focus, active state and both bounds.
+The right-click query runs only when hovered. Tooltips may query hover and
+keyboard navigation separately.
+
+A run uses 160 alternating pairs of 256 frames after warmup. The total
+of 40,960 frames per implementation matches `--cost`. Shorter batches
+reduce the impact of occasional long scheduling pauses on the median.
+Five runs per build were interleaved on each processor. The previous build
+used the assembly from `bbea3f5` with the four-button action scene.
+Each delta compares UI submission or CPU frame time against the direct
+baseline within that run. The ranges show all five UI deltas.
+
+| Processor | Snapshot policy | Median UI delta | UI range | Median CPU frame delta |
+| --- | --- | ---: | ---: | ---: |
+| 12 | Previous, always captured | +39.8% | +38.3% to +45.1% | +21.8% |
+| 12 | Default, clicks only | +34.6% | +31.9% to +39.9% | +18.4% |
+| 12 | One snapshot | +37.0% | +33.1% to +43.2% | +20.4% |
+| 12 | Four snapshots | +42.3% | +40.6% to +49.5% | +22.6% |
+| 26 | Previous, always captured | +68.7% | +66.7% to +71.9% | +38.6% |
+| 26 | Default, clicks only | +58.9% | +58.2% to +61.0% | +32.3% |
+| 26 | One snapshot | +63.4% | +62.5% to +63.9% | +35.1% |
+| 26 | Four snapshots | +71.4% | +67.4% to +72.4% | +39.3% |
+
+The older `--cost` executable was also run with each UI assembly on
+processor 12. Across five runs per build the median UI delta changed
+from +44.9% to +36.7%. The ranges overlapped substantially (+19.7% to
++77.6% and +24.7% to +48.1%). Raw elapsed times varied with load.
+Timings are diagnostic. Capturing every item can cost more than the earlier
+build because requested snapshots now use a separate reusable list.
+The default path avoids those lookups and keeps a click bit and layout
+bounds. Both paths still measure current captions and maintain native IDs.
+CI checks matching geometry and zero managed allocations for all three
+response policies. See [migration examples](fluent.md#button-results-on-demand).
+
+### Earlier optimization results at `bbea3f5`
+
+The previous direct-control comparison used five
+runs of `bbea3f5` on logical processor 12. Five runs with the
 same benchmark and the UI assembly from `0b57062` were interleaved with them.
 Compare each build against its own direct baseline to account for drift.
 These are medians of the per-run UI deltas. Ranges show all five optimized runs.
@@ -147,8 +191,8 @@ item queries. Measured rows write button configuration directly into the
 reused list, reuse the current style and avoid a redundant pair of native
 clip calls for each button that fits at its measured width. Narrow buttons
 and overlapping layers retain explicit clipping. A full-size button can now
-show the native antialiasing along its rounded edge. Row handles retain
-the native response even when a callback is registered. List clipping is
+show the native antialiasing along its rounded edge. At that point all row buttons
+retained a full response. List clipping is
 unchanged. Small timing differences do not establish a speedup.
 
 ## Button and layout benchmarks

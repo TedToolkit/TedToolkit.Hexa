@@ -56,6 +56,7 @@ internal static class RowLayout
         var hasContent = false;
         var height = 0f;
         var buttonsOnly = true;
+        var free = MathF.Floor(width - data.Cursor.X) - gap.X * (items.Length - 1);
         foreach (ref var item in items)
         {
             buttonsOnly &= item.Kind == ItemKind.Button;
@@ -78,6 +79,7 @@ internal static class RowLayout
                 item.Weight = 1;
             item.Width = MathF.Ceiling(item.Size.X);
             height = Math.Max(height, item.Size.Y);
+            free -= item.Width;
         }
 
         if (buttonsOnly && data.ActionLeft is float left)
@@ -86,7 +88,8 @@ internal static class RowLayout
         data.ActionLeft = null;
         if (!hasContent) return data.Extent;
         var cursor = data.Cursor;
-        var horizontal = Arrange(items, width - cursor.X, gap.X, out var unused);
+        var unused = free;
+        var horizontal = buttonsOnly ? free >= 0 : Arrange(items, width - cursor.X, gap.X, out unused);
         if (!horizontal && cursor.X > 0)
         {
             cursor = new(0, data.Extent.Y + gap.Y);

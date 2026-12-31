@@ -17,11 +17,11 @@ previous frame or replay a view to discover its size.
 3. The first request captures available width, screen origin and ID scope.
    Measure pending siblings and submit them in declaration order. Remember
    the submitted count in each container. On the next request only the
-   current branch may grow. Earlier controls retain their rectangles and
-   their native responses. A row that runs out of space starts a new line.
+   current branch may grow. Earlier buttons retain their rectangles and
+   click bits. Only requested responses are captured. A row that runs out of space starts a new line.
 4. Write the changed value back before returning from the terminal call.
    The reference never enters a reusable list. Repeated button reads use
-   the same captured response. The application decides when to act on it.
+   the same click bit or requested snapshot. The application decides when to act on it.
 5. Child disposal closes its declarations. Root disposal finishes pending
    work once, dispatches callbacks and notifies
    components in child-first order. Results expire on the next frame.
@@ -76,6 +76,11 @@ The runtime checks reject stale handles, configuration after submission,
 repeated explicit draws and reading the older passive result properties
 before item submission. The method `button.Clicked()` requests a result.
 The compatibility property `button.Clicked` only reads an already submitted item.
+
+The first call to `Response()` on a pending button requests full capture
+and submits the pending group. To defer that read, call `CaptureResponse()`
+before any sibling requests submission. A late request without a snapshot
+throws. [Examples and migration](fluent.md#button-results-on-demand).
 
 ## Cost
 

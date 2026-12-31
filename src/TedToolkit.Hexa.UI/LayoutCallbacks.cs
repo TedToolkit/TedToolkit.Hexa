@@ -20,7 +20,7 @@ internal readonly record struct LayoutCallback(
             foreach (var callback in pending)
             {
                 ref readonly var item = ref callback.Owner.Span[callback.Index];
-                if (item.Action.Activation.Clicked || item.Changed)
+                if (item.Action.Clicked || item.Changed)
                     callback.Invoke(callback);
             }
         }

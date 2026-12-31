@@ -5,7 +5,9 @@ namespace TedToolkit.Hexa.UI;
 internal struct ButtonData
 {
     public ButtonBuilder Button;
-    public ButtonResponse Activation;
+    public bool Clicked;
+    public bool Capture;
+    public int ResponseIndex;
 }
 
 /// <summary>Configure a button and request its result in place or after scope exit.</summary>
@@ -46,7 +48,15 @@ public readonly ref struct RowButton
         return this;
     }
 
-    internal ButtonResponse ReadNow() => _slot.ReadNow().Action.Activation;
+    /// <summary>Keep the native response for a later read without submitting the row now.</summary>
+    public RowButton CaptureResponse()
+    {
+        if (!_slot.Skipped) _slot.Configuration.Action.Capture = true;
+        return this;
+    }
+
+    internal bool ClickedNow() => _slot.ReadNow().Action.Clicked;
+    internal ButtonResponse ReadNow() => _slot.Response(submit: true);
 
     /// <summary>Show an alternate label during asynchronous execution.</summary>
     public RowButton BusyText(string text)
@@ -75,17 +85,17 @@ public readonly ref struct RowButton
     public Layout OnClick<TState>(TState state, Action<TState> action) where TState : class =>
         _slot.OnClick(state, action);
 
-    /// <summary>Native state captured when the row drew this item.</summary>
-    public ButtonResponse Response => _slot.Result.Action.Activation;
+    /// <summary>Read the result requested by CaptureResponse or an earlier Response() call.</summary>
+    public ButtonResponse Response => _slot.Response(submit: false);
 
     /// <summary>Whether the native button was activated in this draw.</summary>
-    public bool Clicked => Response.Clicked;
+    public bool Clicked => _slot.Result.Action.Clicked;
 
-    /// <summary>Top-left screen coordinate reported by ImGui.</summary>
-    public Vector2 Min => Response.Min;
+    /// <summary>Top-left of the assigned layout rectangle.</summary>
+    public Vector2 Min => _slot.Bounds(false);
 
-    /// <summary>Bottom-right screen coordinate reported by ImGui.</summary>
-    public Vector2 Max => Response.Max;
+    /// <summary>Bottom-right of the assigned layout rectangle.</summary>
+    public Vector2 Max => _slot.Bounds(true);
 }
 
 /// <summary>The result of a deferred single-line edit, available as soon as the editor is submitted.</summary>
@@ -125,7 +135,7 @@ public readonly ref struct LayoutCheckBox
 public static class LayoutInteraction
 {
     /// <summary>Submit pending siblings and return the captured click.</summary>
-    public static bool Clicked(this RowButton button) => button.ReadNow().Clicked;
+    public static bool Clicked(this RowButton button) => button.ClickedNow();
 
     /// <summary>Submit pending siblings and return the native response.</summary>
     public static ButtonResponse Response(this RowButton button) => button.ReadNow();

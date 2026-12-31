@@ -60,7 +60,7 @@ public readonly ref partial struct Layout
         {
             root.Width = AvailableWidth(width);
             root.Origin = ImGui.GetCursorScreenPos();
-            root.Scope = LayoutStorage.NextScope();
+            root.Scope = LayoutStorage.NextLayoutScope();
         }
         else if (width.HasValue && AvailableWidth(width) != root.Width)
             throw new InvalidOperationException("Cannot resize a layout after requesting a result.");

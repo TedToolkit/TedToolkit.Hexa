@@ -8,7 +8,7 @@ namespace TedToolkit.Hexa.UI.Benchmark;
 // The checks compile these same workloads without taking a BenchmarkDotNet dependency.
 internal sealed class CostScenes
 {
-    internal enum Scene { Toolbar, Preferences, Documents, Actions }
+    internal enum Scene { Toolbar, Preferences, Documents, Actions, OneResponse, AllResponses }
 
     private const string Title = "Workspace";
     private const int Maximum = 100;
@@ -70,6 +70,8 @@ internal sealed class CostScenes
                     }
                     break;
                 case Scene.Actions:
+                case Scene.OneResponse:
+                case Scene.AllResponses:
                     var style = ImGui.GetStyle();
                     var padding = 2 * style.FramePadding.X;
                     var width = style.ItemSpacing.X * (_actions.Length - 1);
@@ -114,6 +116,18 @@ internal sealed class CostScenes
                 using (var row = window.Row().Align(Alignment.End).Draw())
                     foreach (var label in _actions)
                         row.Button(label).OnClick(_activate);
+                break;
+            case Scene.OneResponse:
+            case Scene.AllResponses:
+                using (var row = window.Row().Align(Alignment.End).Draw())
+                {
+                    for (var i = 0; i < _actions.Length; i++)
+                    {
+                        var button = row.Button(_actions[i]);
+                        if (i == 0 || scene == Scene.AllResponses) button.CaptureResponse();
+                        button.OnClick(_activate);
+                    }
+                }
                 break;
         }
     }

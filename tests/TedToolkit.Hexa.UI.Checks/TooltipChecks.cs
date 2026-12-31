@@ -84,7 +84,7 @@ internal static class TooltipChecks
             ImGui.SetNextWindowFocus();
             using var window = Ui.Window("Hints").FillViewport().Borderless().Draw();
             var row = window.Row().Draw();
-            var button = row.Button("Save").Disabled(disabled);
+            var button = row.Button("Save").Disabled(disabled).CaptureResponse();
             if (hint) button.Tooltip("Save preferences");
             row.Dispose();
             return button.Response;

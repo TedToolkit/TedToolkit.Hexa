@@ -57,7 +57,7 @@ internal static class ScopeChecks
                     if (changed) checks++;
                     row.Text(enabled ? "Online" : "Offline");
                     row.Spacer();
-                    var button = row.Button("Save").Disabled(!enabled);
+                    var button = row.Button("Save").Disabled(!enabled).CaptureResponse();
                     if (button.Clicked())
                         saves++;
                     var response = button.Response();
@@ -84,7 +84,7 @@ internal static class ScopeChecks
                     using (var wrap = grid.Wrap().Draw())
                     {
                         var first = wrap.Button("First").Response();
-                        var next = wrap.Button("Next");
+                        var next = wrap.Button("Next").CaptureResponse();
                         if (next.Clicked()) tagClicks++;
                         var secondTag = next.Response();
                         Require(secondTag.Min.X > first.Max.X, "sibling after early result");
@@ -220,7 +220,7 @@ internal static class ScopeChecks
                 {
                     row.Spacer();
                     var cancel = row.Button("Cancel");
-                    var save = row.Button("Save");
+                    var save = row.Button("Save").CaptureResponse();
                     Require(cancel.Response().Max.X + gap == save.Response().Min.X && save.Max.X == right,
                         "a declared pair preserves source order within the scope");
                 }
@@ -288,11 +288,34 @@ internal static class ScopeChecks
             using (var row = ui.Row().Draw())
             {
                 var first = row.Button("Read");
-                _ = first.Clicked();
+                var clicked = first.Clicked();
+                Require(first.Clicked == clicked && first.Max.X > first.Min.X, "click-only result keeps layout bounds");
+                try { _ = first.Response(); throw new Exception("late full response"); }
+                catch (InvalidOperationException) { }
                 try { first.Disabled(); throw new Exception("mutation after read"); }
                 catch (InvalidOperationException) { }
                 row.Button("Tail");
             }
+            RowButton retained, ordinary;
+            using (var row = ui.Row().Draw())
+            {
+                retained = row.Button("First").CaptureResponse();
+                retained.OnClick(static () => { });
+                ordinary = row.Button("Second");
+                ordinary.OnClick(static () => { });
+            }
+            var snapshot = retained.Response;
+            Require(snapshot.Min == retained.Min && snapshot.Max == retained.Max &&
+                snapshot.Clicked == retained.Clicked, "snapshot and layout agree");
+            try { _ = ordinary.Response; throw new Exception("unrequested callback response"); }
+            catch (InvalidOperationException) { }
+            using (var row = ui.Row().Draw())
+            {
+                const int extraSnapshots = 64;
+                for (var i = 0; i < extraSnapshots; i++)
+                    row.Button("More").CaptureResponse();
+            }
+            Require(retained.Response() == snapshot, "response survives sibling submission and buffer growth");
             using (var root = ui.Column().Draw())
             {
                 RowButton earlier;

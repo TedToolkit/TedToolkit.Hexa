@@ -94,7 +94,7 @@ internal static class LayoutChecks
             Require(x.Min.Y == y.Min.Y && z.Min.X == x.Min.X && z.Min.Y == x.Max.Y + Gap, "exact wrap boundary");
 
             var stack = ui.Stack().Draw();
-            var back = stack.Button("Background");
+            var back = stack.Button("Background").CaptureResponse();
             var top = stack.Button("Top", anchor: Anchor.TopRight).Ghost();
             stack.Wrap().Anchor(Anchor.TopRight).Draw().Text("*"); // An entire text-only layer is transparent.
             var extent = stack.Submit();

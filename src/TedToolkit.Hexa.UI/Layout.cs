@@ -398,6 +398,7 @@ public readonly ref partial struct Layout
         }
         RuntimeHelpers.EnsureSufficientExecutionStack();
         var items = data.Span;
+        data.Origin = origin;
         data.Surface?.Paint(origin, size);
         var mouse = data.Mode == LayoutMode.Stack ? ImGui.GetMousePos() - origin : default;
         var front = data.Mode == LayoutMode.Stack ? Hit(items, mouse) : -1;
@@ -412,8 +413,13 @@ public readonly ref partial struct Layout
             ImGui.SetCursorScreenPos(start);
             // A full-width row button clips its own label. Keep parent clipping for
             // constrained buttons and overlapping layers.
-            var nativeClip = data.Mode == LayoutMode.Row && item.Kind == ItemKind.Button && item.Size.X >= item.Width;
-            using var clip = ImGuiRaii.ClipRect(start, start + item.Size, true, enable: !nativeClip);
+            if (data.Mode == LayoutMode.Row && item.Kind == ItemKind.Button && item.Size.X >= item.Width)
+            {
+                using var buttonId = ImGuiRaii.ID(index);
+                SubmitButton(data, index, ref item.Action, item.Size.X);
+                continue;
+            }
+            using var clip = ImGuiRaii.ClipRect(start, start + item.Size, true);
             var covered = index < front && Contains(in item, mouse);
             using var blocked = new CoveredScope(covered);
             using var domain = ImGuiRaii.ID("##HexaView", enable: item.Automatic);
@@ -450,14 +456,28 @@ public readonly ref partial struct Layout
             }
             else
             {
-                item.Action.Activation = item.Action.Button.Submit(item.Size.X);
-                if (item.Action.Activation.Clicked)
-                    data.ClickedIndex = index;
+                SubmitButton(data, index, ref item.Action, item.Size.X);
             }
         }
         data.Submitted = items.Length;
         ImGui.SetCursorScreenPos(origin);
         ImGui.Dummy(size);
+    }
+
+    private static void SubmitButton(LayoutData data, int index, ref ButtonData action, float width)
+    {
+        if (action.Capture)
+        {
+            var response = action.Button.Submit(width);
+            var responses = LayoutStorage.Responses;
+            action.ResponseIndex = responses.Count;
+            responses.Add(response);
+            action.Clicked = response.Clicked;
+        }
+        else
+            action.Clicked = action.Button.Activate(width);
+        if (action.Clicked)
+            data.ClickedIndex = index;
     }
 
     private static int Hit(ReadOnlySpan<RowItem> items, Vector2 mouse)

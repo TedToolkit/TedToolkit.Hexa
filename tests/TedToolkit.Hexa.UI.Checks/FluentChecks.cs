@@ -171,7 +171,7 @@ internal static class FluentChecks
             var ui = Ui.Current;
             var row = ui.Row().Draw();
             var editor = row.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
-            var go = row.Button("Go").Primary().Tooltip("Search");
+            var go = row.Button("Go").Primary().Tooltip("Search").CaptureResponse();
             row.Submit();
             Require(go.Max.X == right && go.Min.Y == start.Y, "input fits on first frame");
             var text = editor.Response;

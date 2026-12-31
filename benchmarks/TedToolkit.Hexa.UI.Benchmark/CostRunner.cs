@@ -5,8 +5,10 @@ using TedToolkit.Hexa.UI.Benchmark;
 
 internal static class CostRunner
 {
-    private const int Frames = 2048;
-    private const int Pairs = 20;
+    private const int NormalBatch = 2048;
+    private const int ResponseBatch = 256;
+    private const int FramesPerScene = 20 * NormalBatch;
+    private const int WarmupPairs = 4;
     private readonly record struct Sample(double Submit, double Frame);
 
     internal static void Run(string[] args)
@@ -25,7 +27,15 @@ internal static class CostRunner
         try
         {
             var scenes = new CostScenes();
-            var workloads = Enum.GetValues<CostScenes.Scene>();
+            var responses = args[0] == "--responses";
+            CostScenes.Scene[] workloads = responses
+                ? [CostScenes.Scene.Actions, CostScenes.Scene.OneResponse, CostScenes.Scene.AllResponses]
+                : [CostScenes.Scene.Toolbar, CostScenes.Scene.Preferences, CostScenes.Scene.Documents, CostScenes.Scene.Actions];
+            // Shorter pairs sample the small response cost more often at the same frame budget.
+            var frames = responses ? ResponseBatch : NormalBatch;
+            var pairs = FramesPerScene / frames;
+            if (responses)
+                Console.WriteLine("Shared click-only native baseline. Fluent captures 0, 1 or 4 full responses.");
             foreach (var scene in workloads) scenes.Verify(scene);
             // Warm all code paths before the first timed pair. A short, scene-local
             // warmup can leave the later scenes running instrumented Tier 0 code.
@@ -34,20 +44,20 @@ internal static class CostRunner
             {
                 foreach (var scene in workloads)
                 {
-                    Batch(scenes, scene, false, warmup: true);
-                    Batch(scenes, scene, true, warmup: true);
+                    Batch(scenes, scene, false, NormalBatch, warmup: true);
+                    Batch(scenes, scene, true, NormalBatch, warmup: true);
                 }
             } while (warmup.Elapsed < TimeSpan.FromSeconds(2));
-            Console.WriteLine($"Median ns over {Pairs} alternating pairs of {Frames} frames. All measured batches require zero managed bytes.");
+            Console.WriteLine($"Median ns over {pairs} alternating pairs of {frames} frames. All measured batches require zero managed bytes.");
             Console.WriteLine("Scene          Native UI   Fluent UI   UI delta   Native frame   Fluent frame   Frame delta");
             foreach (var scene in workloads)
             {
-                var raw = new Sample[Pairs];
-                var fluent = new Sample[Pairs];
-                for (var i = -4; i < Pairs; i++)
+                var raw = new Sample[pairs];
+                var fluent = new Sample[pairs];
+                for (var i = -WarmupPairs; i < pairs; i++)
                 {
-                    var first = Batch(scenes, scene, (i & 1) != 0);
-                    var second = Batch(scenes, scene, (i & 1) == 0);
+                    var first = Batch(scenes, scene, (i & 1) != 0, frames);
+                    var second = Batch(scenes, scene, (i & 1) == 0, frames);
                     if (i < 0) continue;
                     (raw[i], fluent[i]) = (i & 1) == 0 ? (first, second) : (second, first);
                 }
@@ -64,15 +74,15 @@ internal static class CostRunner
     private static double Median(IEnumerable<double> values)
     {
         var sorted = values.Order().ToArray();
-        return (sorted[Pairs / 2 - 1] + sorted[Pairs / 2]) / 2;
+        return (sorted[sorted.Length / 2 - 1] + sorted[sorted.Length / 2]) / 2;
     }
 
-    private static Sample Batch(CostScenes scenes, CostScenes.Scene scene, bool fluent, bool warmup = false)
+    private static Sample Batch(CostScenes scenes, CostScenes.Scene scene, bool fluent, int frames, bool warmup = false)
     {
         var before = GC.GetAllocatedBytesForCurrentThread();
         long submit = 0;
         var start = Stopwatch.GetTimestamp();
-        for (var i = 0; i < Frames; i++)
+        for (var i = 0; i < frames; i++)
         {
             CostScenes.Begin();
             var entered = Stopwatch.GetTimestamp();
@@ -84,7 +94,7 @@ internal static class CostRunner
         var elapsed = Stopwatch.GetTimestamp() - start;
         var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         if (!warmup && bytes != 0) throw new InvalidOperationException($"{scene}, fluent={fluent} allocated {bytes} bytes.");
-        var scale = 1e9 / Stopwatch.Frequency / Frames;
+        var scale = 1e9 / Stopwatch.Frequency / frames;
         return new(submit * scale, elapsed * scale);
     }
 }

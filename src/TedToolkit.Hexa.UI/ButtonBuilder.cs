@@ -119,7 +119,13 @@ public struct ButtonBuilder
     internal readonly float Measure(float padding) =>
         MathF.Max(1, MathF.Ceiling(ImGui.CalcTextSize(Caption(Running), true).X + 2 * padding));
 
-    // Measured items retain the full response for handles read after submission.
+    internal readonly bool Activate(float width)
+    {
+        if (WindowScope.Hidden) return false;
+        return Plain ? ImGui.Button(_label, new Vector2(width, 0))
+            : DrawConfigured(width, Running, capture: false).Clicked;
+    }
+
     internal readonly ButtonResponse Submit(float width)
     {
         if (WindowScope.Hidden) return default;

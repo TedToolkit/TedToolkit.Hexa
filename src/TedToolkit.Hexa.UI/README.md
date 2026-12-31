@@ -56,7 +56,9 @@ a new string.
 
 For a simple toolbar, direct `Button(...).Clicked()` uses one native
 button call. `Response()` also reads the item's state and bounds.
-`Row()` pays for measurement, stable identities and retained results.
+`Row()` retains clicks and layout bounds by default. Call `Response()` for
+immediate details or `CaptureResponse()` before submission to read the
+`Response` property later. A late request without a snapshot throws.
 Use `VisibleRows` to clip long lists. See the
 [measured cost against direct ImGui](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/README.md#cost-compared-with-direct-imgui)
 for submission times, whole-frame times and allocation limits.
