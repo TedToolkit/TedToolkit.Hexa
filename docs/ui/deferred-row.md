@@ -79,11 +79,11 @@ a bounded follow-up frame on a mismatch. Such a path cannot promise exact cold
 placement for arbitrary immediate code. Keep it outside this experiment.
 
 Use raw ImGui before or after the row. A raw call between declarations would
-run before the entire row. Editors with borrowed `ref` data, wrapping text,
-nested layouts, arbitrary callbacks, host services and cross-frame prediction
-are outside the row API. Use [nested layouts](composition.md) to compose
-grids, flows and layers. A single-line editor stores the string value and
-reports edits after submission. Never store a managed pointer in a queued descriptor.
+run before the entire row. A row can include a measured
+`row.Cell()` and a flexible input bound with `row.Bind(editor, ref text)`.
+The returned binding lives on the caller's stack until Draw. The reusable
+descriptor stores only a snapshot and the native result. See the
+[function guide](functions.md) for immediate rows and nested controls.
 
 ## Run the offscreen checks
 

@@ -8,7 +8,7 @@ owns the ImGui context, window, theme and application state. Create a local
 ## Compose views
 
 Start with a normal method such as `DrawSettings(Ui ui)`. The local `Ui`
-value uses the current ImGui context. See [method and component examples](composition.md)
+value uses the current ImGui context. See [function-based cells](functions.md) and [component examples](composition.md)
 for automatic state updates, keyless mounts and editors. Use persistent
 objects when the view owns state or can move between sibling positions.
 Keep row handles and scopes inside the current draw.

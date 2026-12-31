@@ -48,7 +48,7 @@ public readonly ref partial struct Layout
 {
     private readonly LayoutLease _lease;
 
-    private Layout(LayoutData data) => _lease = new(data, data.Generation);
+    internal Layout(LayoutData data) => _lease = new(data, data.Generation);
 
     internal Layout(LayoutMode mode, float? gap, float minWidth = 1, int columns = 0,
         scoped ReadOnlySpan<int> weights = default, LayoutData? root = null)
@@ -93,6 +93,10 @@ public readonly ref partial struct Layout
     /// <summary>Adds a content-sized stack of layers.</summary>
     public Layout Stack(int? key = null, int span = 1, Anchor anchor = default) =>
         Nest(LayoutMode.Stack, null, key, span, anchor);
+
+    /// <summary>Returns a measured cell to pass to a layout function.</summary>
+    public Layout Cell(int span = 1, Anchor anchor = default, int? key = null) =>
+        Column(key: key, span: span, anchor: anchor);
 
     /// <summary>Adds a column whose height follows its children.</summary>
     public Layout Column(float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
@@ -207,22 +211,27 @@ public readonly ref partial struct Layout
     }
 
     /// <summary>Recursively measures the tree and submits each control once.</summary>
-    public Vector2 Draw(float? width = null)
+    public Vector2 Draw(float? width = null) => Draw(default(Edits.None), width);
+
+    /// <summary>Submit the root, apply all bound edits and notify components in that order.</summary>
+    public Vector2 Draw<T>(scoped T edits, float? width = null) where T : ILayoutEdits, allows ref struct
     {
         var data = _lease.Get(RowState.Collecting);
         if (data != data.Root)
             throw new InvalidOperationException("Only the root layout can draw.");
+        Edits.Validate(data, edits);
         var available = AvailableWidth(width);
         data.State = RowState.Drawing;
         var size = Arrange(data, available);
         Submit(data, size);
         data.State = RowState.Complete;
+        edits.Apply();
         if (data.HasComponents)
             Notify(data);
         return size;
     }
 
-    private static void Notify(LayoutData data)
+    internal static void Notify(LayoutData data)
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
         foreach (ref readonly var item in data.Span)
@@ -231,7 +240,7 @@ public readonly ref partial struct Layout
         data.Owner?.OnDrawn(new Layout(data));
     }
 
-    private static Vector2 Arrange(LayoutData data, float width)
+    internal static Vector2 Arrange(LayoutData data, float width)
     {
         RuntimeHelpers.EnsureSufficientExecutionStack();
         var items = data.Span;
@@ -279,7 +288,7 @@ public readonly ref partial struct Layout
             {
                 ItemKind.Container => Arrange(item.Child!, limit),
                 ItemKind.Component => item.View!.Measure(limit),
-                ItemKind.Editor => EditorSize(item.Label!, limit),
+                ItemKind.Editor or ItemKind.Slider => EditorSize(item.Label!, limit),
                 ItemKind.Text => MeasureText(in item),
                 ItemKind.CheckBox => new Vector2(ImGui.GetFrameHeight() + style.ItemInnerSpacing.X +
                     ImGui.CalcTextSize(item.Label!, true).X, ImGui.GetFrameHeight()),
@@ -305,22 +314,7 @@ public readonly ref partial struct Layout
         if (data.Mode == LayoutMode.Stack)
         {
             foreach (ref var item in items)
-            {
-                var space = extent - item.Size;
-                var center = new Vector2(MathF.Floor(space.X / 2), MathF.Floor(space.Y / 2));
-                item.Position = item.Anchor switch
-                {
-                    Anchor.Top => new(center.X, 0),
-                    Anchor.TopRight => new(space.X, 0),
-                    Anchor.Left => new(0, center.Y),
-                    Anchor.Center => center,
-                    Anchor.Right => new(space.X, center.Y),
-                    Anchor.BottomLeft => new(0, space.Y),
-                    Anchor.Bottom => new(center.X, space.Y),
-                    Anchor.BottomRight => space,
-                    _ => Vector2.Zero,
-                };
-            }
+                item.Position = Position(extent, item.Size, item.Anchor);
         }
         if (inset != Vector2.Zero)
         {
@@ -329,6 +323,24 @@ public readonly ref partial struct Layout
             extent += 2 * inset;
         }
         return extent;
+    }
+
+    internal static Vector2 Position(Vector2 extent, Vector2 size, Anchor anchor)
+    {
+        var space = extent - size;
+        var center = new Vector2(MathF.Floor(space.X / 2), MathF.Floor(space.Y / 2));
+        return anchor switch
+        {
+            Anchor.Top => new(center.X, 0),
+            Anchor.TopRight => new(space.X, 0),
+            Anchor.Left => new(0, center.Y),
+            Anchor.Center => center,
+            Anchor.Right => new(space.X, center.Y),
+            Anchor.BottomLeft => new(0, space.Y),
+            Anchor.Bottom => new(center.X, space.Y),
+            Anchor.BottomRight => space,
+            _ => Vector2.Zero,
+        };
     }
 
     private static Vector2 MeasureText(in RowItem item)
@@ -343,7 +355,7 @@ public readonly ref partial struct Layout
         return (float)Math.Round((double)width * before / total) + (gap + 1) * column;
     }
 
-    private static void Submit(LayoutData data, Vector2 size)
+    internal static void Submit(LayoutData data, Vector2 size)
     {
         if (size == Vector2.Zero)
             return;
@@ -363,10 +375,7 @@ public readonly ref partial struct Layout
             ImGui.SetCursorScreenPos(start);
             using var clip = ImGuiRaii.ClipRect(start, start + item.Size, true);
             var covered = index < front && Contains(in item, mouse);
-            // A disabled item can still claim hover before a later layer submits.
-            using var overlap = ImGuiRaii.ItemFlag((ImGuiItemFlags)ImGuiItemFlagsPrivate.AllowOverlap, true, enable: covered);
-            using var alpha = ImGuiRaii.StyleVar(ImGuiStyleVar.DisabledAlpha, 1f, enable: covered);
-            using var blocked = ImGuiRaii.Disabled(enable: covered);
+            using var blocked = new CoveredScope(covered);
             using var domain = ImGuiRaii.ID("##HexaView", enable: item.Automatic);
             using var id = ImGuiRaii.ID(item.Key.GetValueOrDefault(), enable: item.Key.HasValue);
             if (item.Child is { } child)
@@ -383,10 +392,11 @@ public readonly ref partial struct Layout
                 using var unwrapped = ImGuiRaii.TextWrapPos(-1);
                 new Ui().Text(item.Label!, item.TextColor);
             }
-            else if (item.Kind == ItemKind.Editor)
-                SubmitEditor(in item);
+            else if (item.Kind is ItemKind.Editor or ItemKind.Slider)
+                SubmitEditor(ref item);
             else if (item.Kind == ItemKind.CheckBox)
             {
+                using var disabled = ImGuiRaii.Disabled(enable: item.Disabled);
                 var state = item.Binding as UiState<bool>;
                 item.Checked = state?.Value ?? item.Checked;
                 item.Changed = ImGui.Checkbox(item.Label!, ref item.Checked);

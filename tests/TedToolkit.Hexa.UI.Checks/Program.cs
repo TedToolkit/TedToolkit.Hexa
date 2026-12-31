@@ -71,19 +71,21 @@ try
     CheckGallery(styled: true);
     CheckGallery(styled: true, layouts: true);
     CheckGallery(styled: true, layouts: true, controls: true);
+    CheckGallery(styled: true, layouts: true, functions: true);
     LayoutChecks.Run(io);
     WidgetChecks.Run(io);
     CompositionChecks.Run(io);
     ComponentChecks.Run(io);
+    FunctionChecks.Run(io);
 }
 finally
 {
     ImGui.DestroyContext(context);
 }
 
-static void CheckGallery(bool styled, bool layouts = false, bool controls = false)
+static void CheckGallery(bool styled, bool layouts = false, bool controls = false, bool functions = false)
 {
-    var gallery = new Gallery(styled, layouts, controls);
+    var gallery = new Gallery(styled, layouts, controls, functions);
     for (var frame = -AllocationCheck.Warmup; frame < AllocationCheck.Samples; frame++)
     {
         ImGui.NewFrame();
@@ -93,14 +95,14 @@ static void CheckGallery(bool styled, bool layouts = false, bool controls = fals
             gallery.Draw();
             var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             if (frame >= 0 && bytes != 0)
-                throw new InvalidOperationException($"Gallery styled={styled}, layouts={layouts}, controls={controls}, frame {frame} allocated {bytes} bytes.");
+                throw new InvalidOperationException($"Gallery styled={styled}, layouts={layouts}, controls={controls}, functions={functions}, frame {frame} allocated {bytes} bytes.");
         }
         finally
         {
             ImGui.EndFrame();
         }
     }
-    Console.WriteLine($"Gallery styled={styled}, layouts={layouts}, controls={controls} allocated 0 managed bytes in {AllocationCheck.Samples} warmed frames.");
+    Console.WriteLine($"Gallery styled={styled}, layouts={layouts}, controls={controls}, functions={functions} allocated 0 managed bytes in {AllocationCheck.Samples} warmed frames.");
 }
 
 static Sample Frame(int width = 600, bool extra = false, bool disabled = false,

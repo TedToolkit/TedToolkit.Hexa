@@ -11,9 +11,9 @@ namespace TedToolkit.Hexa.UI.Gallery;
 // Ordinary methods can compose a page. Only the data needs to survive a frame.
 internal sealed class Preferences
 {
-    private readonly UiState<bool> _network = new(true);
-    private readonly UiState<bool> _display = new(true);
-    private readonly UiState<bool> _sound = new(false);
+    private bool _network = true;
+    private bool _display = true;
+    private bool _sound;
     private (bool Network, bool Display, bool Sound) _saved = (true, true, false);
     private bool _confirmed;
 
@@ -37,15 +37,15 @@ internal sealed class Preferences
         }
         ImGui.Spacing();
         var grid = ui.Grid(ImGui.GetFontSize() * CardWidthEm);
-        Setting(grid, Badge.Network, chinese ? "网络" : "Network", chinese ? "显示连接延迟" : "Show latency", _network);
-        Setting(grid, Badge.Display, chinese ? "显示" : "Display", chinese ? "显示分辨率" : "Show resolution", _display);
-        Setting(grid, Badge.Sound, chinese ? "声音" : "Sound", chinese ? "播放提示音" : "Play alerts", _sound);
-        grid.Draw();
+        var network = Setting(grid, Badge.Network, chinese ? "网络" : "Network", chinese ? "显示连接延迟" : "Show latency", ref _network);
+        var display = Setting(grid, Badge.Display, chinese ? "显示" : "Display", chinese ? "显示分辨率" : "Show resolution", ref _display);
+        var sound = Setting(grid, Badge.Sound, chinese ? "声音" : "Sound", chinese ? "播放提示音" : "Play alerts", ref _sound);
+        grid.Draw(network, display, sound);
 
-        var current = (_network.Value, _display.Value, _sound.Value);
+        var current = (_network, _display, _sound);
         if (current != _saved)
             _confirmed = false;
-        var count = Convert.ToInt32(_network.Value) + Convert.ToInt32(_display.Value) + Convert.ToInt32(_sound.Value);
+        var count = Convert.ToInt32(_network) + Convert.ToInt32(_display) + Convert.ToInt32(_sound);
         ImGui.Spacing();
         var row = ui.Row();
         row.Muted(chinese ? ChineseCount[count] : EnglishCount[count]);
@@ -55,8 +55,8 @@ internal sealed class Preferences
         row.Draw();
         if (reset.Clicked)
         {
-            _network.Value = _display.Value = true;
-            _sound.Value = _confirmed = false;
+            _network = _display = true;
+            _sound = _confirmed = false;
         }
         if (save.Clicked)
         {
@@ -70,12 +70,12 @@ internal sealed class Preferences
     private static readonly string[] ChineseCount = ["全部关闭", "已启用 1 项", "已启用 2 项", "已启用 3 项"];
     private static readonly string[] EnglishCount = ["All off", "1 enabled", "2 enabled", "3 enabled"];
 
-    private static void Setting(Layout grid, Badge badge, string title, string label, UiState<bool> enabled)
+    private static LayoutEdit<bool> Setting(Layout grid, Badge badge, string title, string label, ref bool enabled)
     {
         var card = grid.Card(gap: ImGui.GetTextLineHeight() + ImGui.GetStyle().FramePadding.Y);
         card.Add(badge);
         card.Text(title);
-        card.CheckBox(label, enabled);
+        return card.CheckBox(label).Bind(ref enabled);
     }
 
     // Only the custom vector artwork needs a measured native leaf.

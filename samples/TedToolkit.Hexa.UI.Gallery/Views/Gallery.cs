@@ -8,10 +8,10 @@ using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
 
-internal sealed class Gallery(bool styled, bool layouts = false, bool controls = false)
+internal sealed class Gallery(bool styled, bool layouts = false, bool controls = false, bool functions = false)
 {
     private static readonly TimeSpan PageDuration = TimeSpan.FromMilliseconds(160);
-    private readonly LayoutGallery _layouts = new(styled, controls);
+    private readonly LayoutGallery _layouts = new(styled, controls, functions);
     private Transition _transition;
     private bool _showLayouts = layouts;
 

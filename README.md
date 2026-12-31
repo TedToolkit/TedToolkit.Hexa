@@ -11,7 +11,7 @@ native appearance. [Styles](src/TedToolkit.Hexa.UI.Styles/README.md) adds color
 extensions. [Themes](docs/ui/themes.md) adds Jade and Indigo presets and card
 surfaces. All three work with your existing ImGui host.
 
-Start with the [view composition example](docs/ui/fluent.md#compose-views),
+Start with [functions and ref parameters](docs/ui/functions.md),
 [Grid, Wrap and Stack](docs/ui/composition.md) or the
 [first-frame layout decision](docs/ui/deferred-row.md).
 See [package checks and performance limits](docs/ui/verification.md) before releasing.
@@ -49,10 +49,11 @@ with two palettes. Run the gallery with `--jade` or `--indigo`. Add `--narrow`
 to try a single-column window. Saving only updates the running sample.
 The host uses Microsoft YaHei if available and falls back to English otherwise.
 
-Use the Layouts button to explore both tabs. The following options also
+Use the Layouts button to explore the Composition, Functions and Controls tabs. The following options also
 start the gallery on a specific example.
 
 ```powershell
+dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --functions --styled
 dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --layouts --styled
 dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --layouts --narrow
 dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --controls

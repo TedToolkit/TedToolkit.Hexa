@@ -8,6 +8,7 @@ internal enum ItemKind : byte
     Button,
     Spacer,
     Editor,
+    Slider,
     Container,
     Component,
     CheckBox,
@@ -34,6 +35,9 @@ internal struct RowItem
     public Anchor Anchor;
     public Vector2 Position;
     public Vector2 Size;
+    public double Numeric;
+    public int ValidationPass;
+    public bool Disabled;
     public bool Checked;
     public bool Changed;
 }
@@ -47,6 +51,8 @@ internal static class RowLayout
         long total = 0;
         foreach (ref readonly var item in items)
         {
+            if (item.Kind == ItemKind.Container && item.Size == Vector2.Zero)
+                free += gap;
             total += item.Weight;
             free -= item.Width;
         }

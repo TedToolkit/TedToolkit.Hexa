@@ -21,7 +21,7 @@ fails the process. The tests cover the following paths.
 - Editors, semantic colors, settings and fixed-height list clipping.
 - The Gallery's composed views with native colors and again with semantic
   colors. Tests compile the same views without the SDL host or theme loader.
-- The composition and controls tabs with semantic colors.
+- The composition, functions and controls tabs with semantic colors.
 - Nested grids, weighted spans, wrapping and overlapping buttons. The test
   resizes by one pixel and clicks through a pointer-transparent text label.
 
@@ -38,6 +38,12 @@ and Indigo. Interaction checks release a press over a replacement and then
 follow a moving instance. The tests also check post-order notifications,
 single activation, duplicate mounts, JSON settings, style restoration and
 repeat application of DPI scaling.
+
+Nine additional [function workloads](functions.md) check immediate grid,
+row, wrap and stack, a loop alternating 2 and 257 checkboxes, nested
+deferred cells, a spacer row, typed editors and a flexible row input.
+Each uses the same warmed zero-byte gate. The suite checks native scope
+cleanup on exceptions and rejects incomplete binding sets before drawing.
 
 Additional interaction checks open the calendar at both DateOnly limits,
 open and close popups and modals, and verify toast expiry and page fade state.

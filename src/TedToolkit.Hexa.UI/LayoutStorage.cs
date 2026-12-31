@@ -30,7 +30,7 @@ public static class LayoutStorage
         _current = null;
     }
 
-    internal static LayoutLease Rent(LayoutMode mode, float? gap, LayoutData? root = null)
+    private static Frame CurrentFrame()
     {
         var frame = _current ??= new();
         var context = ImGui.GetCurrentContext();
@@ -43,6 +43,21 @@ public static class LayoutStorage
             frame.Context = context;
             frame.Number = number;
         }
+        return frame;
+    }
+
+    // Counters are local to the current window and ID stack. Nested groups
+    // cannot renumber a later sibling of their parent.
+    internal static int NextScope()
+    {
+        var frame = CurrentFrame();
+        var parent = ImGui.GetID("##HexaCells");
+        return CollectionsMarshal.GetValueRefOrAddDefault(frame.Scopes, parent, out _)++;
+    }
+
+    internal static LayoutLease Rent(LayoutMode mode, float? gap, LayoutData? root = null)
+    {
+        var frame = CurrentFrame();
         var data = frame.At(frame.Used++);
         data.Mode = mode;
         data.Gap = gap;
@@ -56,6 +71,7 @@ public static class LayoutStorage
     private sealed class Frame
     {
         private readonly List<LayoutData> _containers = [];
+        internal readonly Dictionary<uint, int> Scopes = [];
         internal ImGuiContextPtr Context;
         internal int Number;
         internal int Used;
@@ -72,6 +88,7 @@ public static class LayoutStorage
             for (var i = 0; i < Used; i++)
                 _containers[i].Reset();
             Used = 0;
+            Scopes.Clear();
         }
     }
 }
@@ -85,6 +102,8 @@ internal sealed class LayoutData
     internal LayoutSurface? Surface;
     internal HashSet<(bool Automatic, int Id)>? Mounts;
     internal bool HasComponents;
+    internal int EditCount;
+    internal int ValidationPass;
     internal long Generation;
     internal RowState State;
     internal LayoutMode Mode;
@@ -104,6 +123,7 @@ internal sealed class LayoutData
         Surface = null;
         Mounts?.Clear();
         HasComponents = false;
+        EditCount = ValidationPass = 0;
         Root = null!;
         State = RowState.Collecting;
         ClickedIndex = null;
@@ -127,6 +147,19 @@ internal enum RowState : byte { Collecting, Drawing, Complete }
 
 internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 {
+    internal void Register() => lease.Get(RowState.Collecting).Root.EditCount++;
+
+    internal void Validate(LayoutData root)
+    {
+        var data = lease.Get(RowState.Collecting);
+        if (data.Root != root)
+            throw new InvalidOperationException("The edit belongs to another root.");
+        ref var item = ref data.Span[index];
+        if (item.ValidationPass == root.ValidationPass)
+            throw new InvalidOperationException("Each edit must appear exactly once.");
+        item.ValidationPass = root.ValidationPass;
+    }
+
     internal ref RowItem Configuration => ref lease.Get(RowState.Collecting).Span[index];
     internal ref readonly RowItem Result => ref lease.Get(RowState.Complete).Span[index];
 }

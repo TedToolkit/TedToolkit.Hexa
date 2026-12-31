@@ -57,8 +57,8 @@ using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 using TedToolkit.Hexa.UI.Themes;
 
-private readonly UiState<bool> _network = new(true);
-private readonly UiState<bool> _sound = new(false);
+private bool _network = true;
+private bool _sound;
 
 private void DrawSettings(Ui ui)
 {
@@ -66,11 +66,11 @@ private void DrawSettings(Ui ui)
     var grid = ui.GridColumns(2);
     var network = grid.Card();
     network.Text("Network");
-    network.CheckBox("Show latency", _network);
+    var latency = network.CheckBox("Show latency").Bind(ref _network);
     var sound = grid.Card();
     sound.Text("Sound");
-    sound.CheckBox("Play alerts", _sound);
-    grid.Draw();
+    var audio = sound.CheckBox("Play alerts").Bind(ref _sound);
+    grid.Draw(latency, audio);
 }
 ```
 

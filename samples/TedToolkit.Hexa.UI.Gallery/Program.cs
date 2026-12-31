@@ -12,7 +12,8 @@ const int WindowHeight = 640;
 var narrow = args.Contains("--narrow");
 var styled = args.Contains("--styled");
 var controls = args.Contains("--controls");
-var layouts = controls || args.Contains("--layouts");
+var functions = args.Contains("--functions");
+var layouts = controls || functions || args.Contains("--layouts");
 var markdown = args.Contains("--markdown");
 var snapshot = Array.IndexOf(args, "--snapshot");
 if (snapshot == args.Length - 1 && snapshot >= 0)
@@ -30,11 +31,11 @@ if (jade || indigo)
     return;
 }
 
-new GalleryWindow(styled, layouts, controls, markdown).Run("Hexa UI Gallery",
+new GalleryWindow(styled, layouts, controls, markdown, functions).Run("Hexa UI Gallery",
     narrow ? NarrowWidth : WindowWidth, narrow ? NarrowHeight : WindowHeight,
     snapshot < 0 ? null : args[snapshot + 1]);
 
-internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bool markdown) : DesktopWindow
+internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bool markdown, bool functions) : DesktopWindow
 {
     private GalleryTheme? _theme;
     private Gallery _gallery = null!;
@@ -48,7 +49,7 @@ internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bo
 
     protected override void Ready()
     {
-        _gallery = new Gallery(styled, layouts, controls);
+        _gallery = new Gallery(styled, layouts, controls, functions);
         if (markdown)
             _notes = new MarkdownView();
     }

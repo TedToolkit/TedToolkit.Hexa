@@ -8,7 +8,7 @@ using TedToolkit.Hexa.UI.Themes;
 
 namespace TedToolkit.Hexa.UI.Gallery;
 
-internal sealed class LayoutGallery(bool styled, bool controls)
+internal sealed partial class LayoutGallery(bool styled, bool controls, bool functions)
 {
     private static readonly TimeSpan NoticeDuration = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan PinDuration = TimeSpan.FromMilliseconds(180);
@@ -37,6 +37,7 @@ internal sealed class LayoutGallery(bool styled, bool controls)
         _pinned = false;
         _selected = 0;
         _devices.Reset();
+        ResetFunctions();
     }
 
     internal void Draw()
@@ -50,6 +51,12 @@ internal sealed class LayoutGallery(bool styled, bool controls)
                 {
                     if (tab)
                         Composition();
+                }
+                using (var tab = ui.Tab("Functions", select: functions))
+                {
+                    functions = false;
+                    if (tab)
+                        DrawFunctions(ui);
                 }
                 using (var tab = ui.Tab("Controls", select: controls))
                 {

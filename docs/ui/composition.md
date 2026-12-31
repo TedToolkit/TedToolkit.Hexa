@@ -6,34 +6,14 @@ A page needs no base class. Pass the small `Ui` value to ordinary methods or
 create it in the current window. For a native immediate edit, an existing
 field and `ui.CheckBox("Enable sync").Draw(ref _enabled)` are sufficient.
 
-For a local grid, keep the values on the existing window or model. Each
-`UiState<T>` is created once. The grid and columns below are stack-only
-handles. The layout writes back while it submits the native checkboxes.
-
-```csharp
-private readonly UiState<bool> _network = new(true);
-private readonly UiState<bool> _display = new(true);
-
-private void DrawSettings(Ui ui)
-{
-    var grid = ui.GridColumns(2);
-    Setting(grid, "Network", _network);
-    Setting(grid, "Display", _display);
-    grid.Draw();
-}
-
-private static void Setting(Layout grid, string title, UiState<bool> enabled)
-{
-    var column = grid.Column();
-    column.Text(title);
-    column.CheckBox("Enabled", enabled);
-}
-```
-
-Each column scopes the identical checkbox label. For optional styling replace
-`grid.Column()` with `grid.Card()` from [Themes](themes.md). Compare the
-[method-based preferences](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
-with the [reorderable component approach](#component-ownership).
+Use `ui.BeginGrid(2)` and `DrawNetwork(grid.Cell(), ref enabled)` for
+immediate drawing. To measure all siblings first, use `ui.GridColumns(2)`,
+queue a snapshot with `grid.Cell().CheckBox("Enabled").Bind(ref enabled)`
+and pass the returned binding to Draw. See the [function guide](functions.md)
+for row, wrap, stack, multiple bindings and optional keys. The
+[preferences sample](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
+uses ordinary bool fields. Choose [persistent components](#component-ownership)
+for independent state that follows an instance through reordering.
 
 ## Layout contract
 
@@ -158,8 +138,8 @@ private void DrawAudio(Ui ui)
 
 The editor calls queue one item with a caption above the field. The root
 submits it at the assigned width. Slider endpoints select int, float or
-double. Real edits to a string can allocate. A queued value is read at
-submission time. Use the checkbox snapshot overload when the caller needs
+double. Real edits to a string can allocate. A queued UiState value is read at submission time. Bind(ref value) instead
+captures a snapshot at declaration. Use the checkbox snapshot overload when the caller needs
 a result handle without writable state.
 
 ## Grid

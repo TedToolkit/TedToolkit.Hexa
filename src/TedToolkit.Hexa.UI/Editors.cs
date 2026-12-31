@@ -58,7 +58,7 @@ public readonly record struct RangedSlider<T> where T : unmanaged, INumber<T>
     private bool IsDisabled { get; init; }
 
     internal SliderSpec Spec => new(double.CreateChecked(_min), double.CreateChecked(_max),
-        double.CreateChecked(Increment), IsDisabled);
+        double.CreateChecked(Increment), IsDisabled, _type);
 
     internal RangedSlider(string label, T min, T max)
     {

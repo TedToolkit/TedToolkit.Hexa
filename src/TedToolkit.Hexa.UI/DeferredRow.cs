@@ -7,7 +7,7 @@ using TedToolkit.Hexa.Raii;
 namespace TedToolkit.Hexa.UI;
 
 /// <summary>Collects a single line of items before submitting them to the current ImGui window.</summary>
-public readonly ref struct DeferredRow
+public readonly ref partial struct DeferredRow
 {
     private const int MinimumEditorFrameWidths = 3;
     private readonly LayoutLease _lease;
@@ -50,13 +50,21 @@ public readonly ref struct DeferredRow
     }
 
     /// <summary>Measures and submits the row once, stacking items if the row is too narrow.</summary>
-    public void Draw(float? width = null)
+    public void Draw(float? width = null) => Draw(default(Edits.None), width);
+
+    /// <summary>Submit the row, apply edits and notify nested components.</summary>
+    public void Draw<T>(scoped T edits, float? width = null) where T : ILayoutEdits, allows ref struct
     {
         var data = _lease.Get(RowState.Collecting);
+        Edits.Validate(data, edits);
+        var available = Layout.AvailableWidth(width);
         data.State = RowState.Drawing;
         if (data.Items.Count > 0)
-            Submit(data.Span, data.Gap, Layout.AvailableWidth(width));
+            Submit(data.Span, data.Gap, available);
         data.State = RowState.Complete;
+        edits.Apply();
+        if (data.HasComponents)
+            Layout.Notify(data);
     }
 
     private static void Submit(Span<RowItem> items, float? gap, float width)
@@ -69,9 +77,16 @@ public readonly ref struct DeferredRow
             if (item.Kind == ItemKind.Spacer)
                 continue;
 
+            if (item.Kind == ItemKind.Container)
+            {
+                item.Size = Layout.Arrange(item.Child!, width);
+                if (item.Size == Vector2.Zero) continue;
+            }
             hasContent = true;
             item.Width = item.Kind switch
             {
+                ItemKind.Container => item.Size.X,
+                ItemKind.CheckBox => ImGui.GetFrameHeight() + style.ItemInnerSpacing.X + ImGui.CalcTextSize(item.Label!, true).X,
                 ItemKind.Button => item.Action.Button.Measure(style.FramePadding.X),
                 ItemKind.Editor => MathF.Ceiling(ImGui.GetFrameHeight() * MinimumEditorFrameWidths),
                 _ => ImGui.CalcTextSize(item.Label!).X,
@@ -88,7 +103,7 @@ public readonly ref struct DeferredRow
         var first = true;
         foreach (ref var item in items)
         {
-            if (!horizontal && item.Kind == ItemKind.Spacer)
+            if ((!horizontal && item.Kind == ItemKind.Spacer) || (item.Kind == ItemKind.Container && item.Size == Vector2.Zero))
                 continue;
 
             if (horizontal && !first)
@@ -96,6 +111,14 @@ public readonly ref struct DeferredRow
             first = false;
             switch (item.Kind)
             {
+                case ItemKind.Container:
+                    using (ImGuiRaii.ID(item.Key!.Value))
+                        Layout.Submit(item.Child!, item.Size);
+                    break;
+                case ItemKind.CheckBox:
+                    using (ImGuiRaii.Disabled(enable: item.Disabled))
+                        item.Changed = ImGui.Checkbox(item.Label!, ref item.Checked);
+                    break;
                 case ItemKind.Spacer:
                     ImGui.Dummy(new Vector2(item.Width, 0));
                     break;
@@ -108,6 +131,7 @@ public readonly ref struct DeferredRow
                     break;
                 case ItemKind.Editor:
                     item.Edit = item.Editor.Submit(item.Label!, horizontal ? item.Width : MathF.Max(1, width));
+                    item.Changed = item.Edit.Changed;
                     break;
             }
         }
