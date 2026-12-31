@@ -19,8 +19,8 @@ using (var row = Ui.Current.Row())
 {
     row.Text("Project");
     row.Spacer();
-    row.Button("Open").OnClick(OpenAction);
-    row.Button("Save").Disabled(!canSave).OnClick(SaveAction);
+    row.Button("Open").OnClick(OpenAction).Draw();
+    row.Button("Save").Disabled(!canSave).OnClick(SaveAction).Draw();
 }
 ```
 

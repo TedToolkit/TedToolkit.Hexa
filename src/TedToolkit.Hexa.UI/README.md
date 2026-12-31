@@ -15,12 +15,12 @@ static void DrawSettings(ref bool open, ref bool sync, Action save, Action showH
     using var row = child.Row();
     row.CheckBox("Sync", ref sync);
     row.Spacer();
-    row.Button("Save").Disabled(!sync).OnClick(save, onRightClick: showHelp);
+    row.Button("Save").Disabled(!sync).OnClick(save).OnRightClick(showHelp).Draw();
 }
 ```
 
 Call the method inside a frame. Hidden scopes skip controls and callbacks. The closing brace submits remaining controls once.
-To collect a responsive group, call `row.Button(caption).OnClick(SaveAction)`
+To collect a responsive group, call `row.Button(caption).OnClick(SaveAction).Draw()`
 or `row.CheckBox(label).OnChange(enabled, SetEnabledAction)`. Handlers
 run in registration order after the root submits. Use ordinary fields.
 The optional Roslyn 5.0+ generator creates a cached `SaveAction` for
@@ -29,7 +29,7 @@ The optional Roslyn 5.0+ generator creates a cached `SaveAction` for
 state with a static lambda work without generated code.
 
 `[UiAction] Task SaveAsync(CancellationToken token)` generates a reusable
-`SaveAction`. Use `row.Button("Save").BusyText("Saving...").OnClick(SaveAction)`.
+`SaveAction`. Use `row.Button("Save").BusyText("Saving...").OnClick(SaveAction).Draw()`.
 Both Task and ValueTask are supported. Inspect `IsRunning`, `IsCanceled` and
 `Error`. A cancel button can reuse `SaveAction.CancelAction`.
 See [functions and cells](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/functions.md).
@@ -48,8 +48,11 @@ a new string.
 - Open layouts directly with `using var grid = child.Grid(2).Gap(8);`.
 - A layout handle shares state across copies. Create a new scope for
   each independent group. Finish leaf controls with `Draw()` or `Draw(ref value)`.
-- Register `OnClick`, `OnRightClick` and `OnChange` with cached handlers.
-  A direct control acts immediately. A layout dispatches when its root closes.
+- Chain `OnClick` and `OnRightClick` in either order, then call `Draw()`.
+  Direct buttons dispatch at `Draw()`. Layouts dispatch when the root closes.
+  Roslyn 5.0+ diagnoses discarded event chains with HEXUI001 and offers a
+  fix to append `.Draw()`. Keep returned builder values if you split the chain.
+  Editor `OnChange` is already terminal.
 - Use `Clicked()` or `Changed(ref value)` only when the next declaration needs
   the answer. This fixes the pending positions. Use callbacks to preserve
   source order for several buttons after a `Spacer()`.

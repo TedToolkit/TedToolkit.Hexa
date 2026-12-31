@@ -31,7 +31,8 @@ previous frame or replay a view to discover its size.
 
 ## Right-aligned actions
 
-Declare controls and call `OnClick`, `OnRightClick` or `OnChange` to register a handler.
+Configure button events with `OnClick` and `OnRightClick` in either order.
+Finish each button with `Draw()`. Editors register a handler with `OnChange`.
 A single reusable list on the root stores the owning container, slot
 index and delegates. No reference to a caller's local is retained.
 The first registration may allocate. Each control accepts one handler per event.

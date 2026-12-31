@@ -97,9 +97,9 @@ internal static class TextMeasurementChecks
                 using var window = Ui.Window("Measurements").FillViewport().Borderless().Draw();
                 var row = window.Row();
                 var first = row.Button("Open");
-                first.OnClick(static () => _activations++);
+                first.OnClick(static () => _activations++).Draw();
                 if (mixed) row.Spacer();
-                row.Button("Open").OnClick(static () => throw new Exception("wrong button activated"));
+                row.Button("Open").OnClick(static () => throw new Exception("wrong button activated")).Draw();
                 row.Dispose();
                 return (first.Min + first.Max) / 2;
             }
@@ -127,10 +127,10 @@ internal static class TextMeasurementChecks
             var row = window.Row(Alignment.End).Gap(gap);
             if (mixed) row.Text("A##b").Spacer();
             var cancel = row.Button("Cancel");
-            cancel.OnClick(static () => throw new Exception("unexpected activation"));
+            cancel.OnClick(static () => throw new Exception("unexpected activation")).Draw();
             if (extra) row.Button("Apply").Draw();
             var save = row.Button(label);
-            save.OnClick(static () => throw new Exception("unexpected activation"));
+            save.OnClick(static () => throw new Exception("unexpected activation")).Draw();
             var size = row.Submit(width);
             Require(save.Max.X - save.Min.X == expected, "measured visible label width");
             Require(ImGui.GetItemRectMax() == origin + size, "native group and measured bounds");
@@ -150,7 +150,7 @@ internal static class TextMeasurementChecks
             var response = partial.Button(label);
             response.Clicked();
             Require(response.Max.X == origin.X + window.Available.X, "spacer after early submission");
-            partial.Button("More").OnClick(static () => throw new Exception("unexpected callback"));
+            partial.Button("More").OnClick(static () => throw new Exception("unexpected callback")).Draw();
             return expected;
         }
         finally { ImGui.EndFrame(); }

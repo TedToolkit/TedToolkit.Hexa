@@ -83,8 +83,8 @@ next sibling. Add children through the parent, e.g. `grid.Row()`. Calling
 
 ```csharp
 using var row = window.Row(Alignment.End).Gap(8);
-row.Button("Cancel").OnClick(CancelAction)
-   .Button("Save").OnClick(SaveAction);
+row.Button("Cancel").OnClick(CancelAction).Draw()
+   .Button("Save").OnClick(SaveAction).Draw();
 ```
 
 Use `Alignment.Center` to center the group. A flexible spacer or inline
@@ -106,9 +106,9 @@ static void Actions(Ui ui, string cancelText, string saveText, bool showSave,
     using var row = ui.Row();
     row.Text("Settings");
     row.Spacer();
-    row.Button(cancelText).OnClick(cancel);
+    row.Button(cancelText).OnClick(cancel).Draw();
     if (showSave)
-        row.Button(saveText).OnClick(save);
+        row.Button(saveText).OnClick(save).Draw();
 }
 ```
 
@@ -152,9 +152,9 @@ sealed partial class Preferences
         using var row = form.Row();
         row.Text(chinese ? "设置" : "Settings");
         row.Spacer();
-        row.Button(chinese ? "取消" : "Cancel").OnClick(CancelAction);
+        row.Button(chinese ? "取消" : "Cancel").OnClick(CancelAction).Draw();
         if (canSave)
-            row.Button(chinese ? "保存" : "Save").OnClick(SaveAction);
+            row.Button(chinese ? "保存" : "Save").OnClick(SaveAction).Draw();
     }
 }
 ```
@@ -163,7 +163,7 @@ A static method group or a static lambda with an explicit reference
 also works without any generator. For example, inside the same class:
 
 ```csharp
-row.Button("Save").OnClick(this, static page => page.Save());
+row.Button("Save").OnClick(this, static page => page.Save()).Draw();
 row.CheckBox("Network").OnChange(_enabled, this,
     static (page, value) => page._enabled = value);
 ```
@@ -195,10 +195,10 @@ sealed partial class Settings
         {
             row.Spacer();
             if (SaveAction.IsRunning)
-                row.Button("Cancel").Disabled(!SaveAction.CanCancel).OnClick(SaveAction.CancelAction);
+                row.Button("Cancel").Disabled(!SaveAction.CanCancel).OnClick(SaveAction.CancelAction).Draw();
             else
-                row.Button("Reset").OnClick(ResetAction);
-            row.Button("Save").BusyText("Saving...").OnClick(SaveAction);
+                row.Button("Reset").OnClick(ResetAction).Draw();
+            row.Button("Save").BusyText("Saving...").OnClick(SaveAction).Draw();
         }
         if (SaveAction.Error is { } error)
             window.Text(error.Message);

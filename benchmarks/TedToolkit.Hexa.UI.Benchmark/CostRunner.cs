@@ -30,14 +30,14 @@ internal static class CostRunner
             CostScenes.Scene[] workloads = args[0] switch
             {
                 "--windows" => [CostScenes.Scene.Window, CostScenes.Scene.Child, CostScenes.Scene.ReusedChild],
-                "--events" => [CostScenes.Scene.Actions, CostScenes.Scene.OneRight, CostScenes.Scene.AllRight],
+                "--events" => [CostScenes.Scene.DirectEvents, CostScenes.Scene.Actions, CostScenes.Scene.OneRight, CostScenes.Scene.AllRight],
                 "--layout" => [CostScenes.Scene.Actions, CostScenes.Scene.KnownWidth, CostScenes.Scene.Translated, CostScenes.Scene.Conditional],
                 _ => [CostScenes.Scene.Toolbar, CostScenes.Scene.Preferences, CostScenes.Scene.Documents, CostScenes.Scene.Actions],
             };
             var frames = args[0] == "--cost" ? NormalBatch : EventBatch;
             var pairs = FramesPerScene / frames;
             if (args[0] == "--events")
-                Console.WriteLine("Shared click-only baseline. Fluent handles right clicks on 0, 1 or 4 buttons.");
+                Console.WriteLine("Native and Fluent query right clicks on the same buttons.");
             foreach (var scene in workloads) scenes.Verify(scene);
             // Warm all code paths before the first timed pair. A short, scene-local
             // warmup can leave the later scenes running instrumented Tier 0 code.

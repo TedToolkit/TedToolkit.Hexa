@@ -145,10 +145,10 @@ public readonly ref partial struct Layout
     /// <summary>Queues a native button. Read its result after the root draws.</summary>
     public RowButton Button(string label, int span = 1, Anchor anchor = default, float minWidth = 0)
     {
+        ArgumentException.ThrowIfNullOrEmpty(label);
         ValidateLabel(label);
         if (!float.IsFinite(minWidth) || minWidth < 0)
             throw new ArgumentOutOfRangeException(nameof(minWidth));
-        var button = new ButtonBuilder(label);
         if (_lease.Data is null) return default;
         var data = PrepareAppend(span, anchor);
         data.HasLabels = true;
@@ -157,7 +157,8 @@ public readonly ref partial struct Layout
         item.Kind = ItemKind.Button;
         item.Span = span;
         item.Anchor = anchor;
-        item.Action.Button = button;
+        // The new slot is already zeroed. Initialize the caption in place.
+        item.Action.Button.Label = label;
         item.Width = minWidth;
         return new(new ItemSlot(_lease, data.Items.Count - 1));
     }
@@ -472,11 +473,9 @@ public readonly ref partial struct Layout
 
     private static void SubmitButton(LayoutData data, int index, ref ButtonData action, float width)
     {
-        action.Clicked = action.ListenRight
-            ? action.Button.ActivateBoth(width, action.Button.Running, out action.RightClicked)
-            : action.Button.Activate(width);
-        if (action.Clicked)
-            data.ClickedIndex = index;
+        action.Clicked = action.Button.Activate(width, action.Button.Running,
+            action.Finished && action.ListenRight, out action.RightClicked);
+        if (action.Clicked) data.ClickedIndex = index;
     }
 
     private static int Hit(ReadOnlySpan<RowItem> items, Vector2 mouse)

@@ -73,7 +73,7 @@ internal static class TooltipChecks
                 using var window = Ui.Window("Hints").FillViewport().Borderless().Draw();
                 var button = window.Button("Open").Disabled(disabled);
                 _clicked = _right = false;
-                if (capture) button.OnClick(static () => _clicked = true, static () => _right = true);
+                if (capture) button.OnClick(static () => _clicked = true).OnRightClick(static () => _right = true).Draw();
                 else if (hint) button.Tooltip("Open settings").Draw();
                 else _clicked = button.Clicked();
                 return new(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), _clicked, _right);

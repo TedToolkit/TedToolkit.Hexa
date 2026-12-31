@@ -42,11 +42,11 @@ internal sealed partial class Preferences
             row.Muted(chinese ? ChineseCount[count] : EnglishCount[count]);
             row.Spacer();
             if (SaveAction.IsRunning)
-                row.Button(chinese ? "取消" : "Cancel").Ghost().Disabled(!SaveAction.CanCancel).OnClick(SaveAction.CancelAction);
+                row.Button(chinese ? "取消" : "Cancel").Ghost().Disabled(!SaveAction.CanCancel).OnClick(SaveAction.CancelAction).Draw();
             else
-                row.Button(chinese ? "恢复默认" : "Reset").Ghost().OnClick(ResetDefaultsAction);
+                row.Button(chinese ? "恢复默认" : "Reset").Ghost().OnClick(ResetDefaultsAction).Draw();
             row.Button(chinese ? "保存设置" : "Save").Primary()
-                .BusyText(chinese ? "保存中…" : "Saving...").OnClick(SaveAction);
+                .BusyText(chinese ? "保存中…" : "Saving...").OnClick(SaveAction).Draw();
         }
         if (_attempt is null || SaveAction.IsRunning) return;
         if (SaveAction.Error is { } error)

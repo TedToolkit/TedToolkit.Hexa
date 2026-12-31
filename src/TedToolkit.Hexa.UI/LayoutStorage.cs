@@ -198,7 +198,13 @@ internal enum RowState : byte { Collecting, Closed, Drawing, Complete, Cancelled
 internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 {
     private static readonly RowItem Empty = default;
-    internal Layout Parent => Skipped ? default : new(lease.Get(RowState.Collecting));
+    internal Layout FinishButton()
+    {
+        if (Skipped) return default;
+        Configuration.Action.Finished = true;
+        return new Layout(lease.Data);
+    }
+
     internal bool Skipped => lease.Data is null;
 
     internal void Register()
@@ -206,10 +212,10 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         if (!Skipped) lease.Get(RowState.Collecting).Root.EditCount++;
     }
 
-    internal Layout OnClick(Action action) =>
+    internal void OnClick(Action action) =>
         Register(action, null, null, static (in LayoutCallback c) => ((Action)c.Handler)());
 
-    internal Layout OnClick<TState>(TState state, Action<TState> action, bool right = false) where TState : class =>
+    internal void OnClick<TState>(TState state, Action<TState> action, bool right = false) where TState : class =>
         Register(action, state, null, static (in LayoutCallback c) => ((Action<TState>)c.Handler)((TState)c.State!), right);
 
     internal void OnRightClick(Action action) =>
@@ -225,9 +231,9 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         where TState : class =>
         Register(action, state, read, static (in LayoutCallback c) => ((Action<TState, T>)c.Handler)((TState)c.State!, c.Value<T>()));
 
-    private Layout Register(Delegate handler, object? state, Delegate? reader, InvokeCallback invoke, bool right = false)
+    private void Register(Delegate handler, object? state, Delegate? reader, InvokeCallback invoke, bool right = false)
     {
-        if (Skipped) return default;
+        if (Skipped) return;
         ArgumentNullException.ThrowIfNull(handler);
         ref var item = ref Configuration;
         ref var registered = ref (right ? ref item.Action.ListenRight : ref item.HasCallback);
@@ -236,7 +242,6 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         registered = true;
         var owner = lease.Data;
         (owner.Root.Callbacks ??= []).Add(new(owner, index, handler, state, reader, invoke, right));
-        return new Layout(owner);
     }
 
     internal void Validate(LayoutData root)
@@ -255,9 +260,10 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         get
         {
             var data = lease.Get(RowState.Collecting);
-            if (index < data.Submitted)
+            ref var item = ref data.Span[index];
+            if (index < data.Submitted || item.Action.Finished)
                 throw new InvalidOperationException("This control has already been submitted.");
-            return ref data.Span[index];
+            return ref item;
         }
     }
 
@@ -287,6 +293,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         var data = lease.Current();
         if (request && data.Root.State == RowState.Collecting && index >= data.Submitted)
         {
+            if (data.Span[index].Kind == ItemKind.Button) data.Span[index].Action.Finished = true;
             Layout.Flush(data);
         }
         if (data.Root.State is not (RowState.Collecting or RowState.Complete) || index >= data.Submitted)

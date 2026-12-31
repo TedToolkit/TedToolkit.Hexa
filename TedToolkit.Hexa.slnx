@@ -25,6 +25,7 @@
     <Project Path="src/TedToolkit.Hexa.Raii.ImPlot/TedToolkit.Hexa.Raii.ImPlot.csproj" />
     <Project Path="src/TedToolkit.Hexa.Raii.ImPlot3D/TedToolkit.Hexa.Raii.ImPlot3D.csproj" />
     <Project Path="src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.CodeFixes/TedToolkit.Hexa.UI.CodeFixes.csproj" />
     <Project Path="src/TedToolkit.Hexa.UI.Generator/TedToolkit.Hexa.UI.Generator.csproj" />
     <Project Path="src/TedToolkit.Hexa.UI.Markdown/TedToolkit.Hexa.UI.Markdown.csproj" />
     <Project Path="src/TedToolkit.Hexa.UI.Motion/TedToolkit.Hexa.UI.Motion.csproj" />
@@ -34,6 +35,7 @@
     <Project Path="src/TedToolkit.Hexa.UI.Themes/TedToolkit.Hexa.UI.Themes.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/TedToolkit.Hexa.UI.AnalyzerChecks/TedToolkit.Hexa.UI.AnalyzerChecks.csproj" />
     <Project Path="tests/TedToolkit.Hexa.UI.Checks/TedToolkit.Hexa.UI.Checks.csproj" />
   </Folder>
 </Solution>

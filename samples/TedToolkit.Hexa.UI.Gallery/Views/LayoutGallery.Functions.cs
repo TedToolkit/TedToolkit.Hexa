@@ -65,9 +65,9 @@ internal sealed partial class LayoutGallery
         actions.Text(_network ? "Connected" : "Offline");
         actions.Spacer();
         if (_nickname.Length > 0)
-            actions.Button("Clear name").OnClick(this, static page => page.Rename(""));
+            actions.Button("Clear name").OnClick(this, static page => page.Rename("")).Draw();
         actions.Button("Reset settings").Tooltip("Right-click to see what resets")
-            .OnClick(ResetFunctionsAction, onRightClick: ExplainResetAction);
+            .OnClick(ResetFunctionsAction).OnRightClick(ExplainResetAction).Draw();
     }
 
     private static void Toggle(Layout cell, string title, ref bool value)

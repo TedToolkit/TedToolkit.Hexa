@@ -45,6 +45,7 @@ internal static class ButtonEventChecks
             }
 
             CheckAsyncRight(io);
+            CheckBusySecondary(io);
             var point = Draw(Wide, true, false).Second;
             io.AddMousePosEvent(point.X, point.Y);
             Draw(Wide, true, false);
@@ -90,11 +91,12 @@ internal static class ButtonEventChecks
                 using var window = Ui.Window("Events").Borderless().Draw();
                 if (direct)
                 {
-                    window.Button("Menu").OnRightClick(menu);
+                    window.Button("Menu").OnRightClick(menu).Draw();
                     return (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
                 }
                 using var row = window.Row();
-                var button = row.Button("Menu").OnRightClick(menu);
+                var button = row.Button("Menu");
+                button.OnRightClick(menu).Draw();
                 row.Dispose();
                 return (button.Min + button.Max) / 2;
             }
@@ -115,6 +117,57 @@ internal static class ButtonEventChecks
         }
     }
 
+    private static void CheckBusySecondary(ImGuiIOPtr io)
+    {
+        var completion = new TaskCompletionSource();
+        var command = new AsyncAction((Func<Task>)(() => completion.Task));
+        var activations = 0;
+        Action activate = () => activations++;
+        var retained = Ui.Current.Button("Direct").OnRightClick(command).BusyText("Running").OnClick(activate);
+
+        (Vector2 Direct, Vector2 Row) Frame()
+        {
+            ImGui.NewFrame();
+            try
+            {
+                ImGui.SetNextWindowSize(new(Wide, 320));
+                using var window = Ui.Window("Events").Borderless().Draw();
+                retained.Draw();
+                var direct = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
+                var width = ImGui.GetItemRectMax().X - ImGui.GetItemRectMin().X;
+                using var row = window.Row();
+                var button = row.Button("Row");
+                button.OnClick(activate).BusyText("Running").OnRightClick(command).Draw();
+                row.Dispose();
+                if (command.IsRunning)
+                    Require(width == button.Max.X - button.Min.X, "secondary action changes both captions");
+                return (direct, (button.Min + button.Max) / 2);
+            }
+            finally { ImGui.EndFrame(); }
+        }
+
+        void Click(Vector2 point)
+        {
+            io.AddMousePosEvent(point.X, point.Y);
+            Frame();
+            io.AddMouseButtonEvent(0, true);
+            Frame();
+            io.AddMouseButtonEvent(0, false);
+            Frame();
+        }
+
+        Frame();
+        Require(command.Execute(), "start secondary action after configuration");
+        Click(Frame().Direct);
+        Click(Frame().Row);
+        Require(activations == 0, "busy secondary action disables both primary handlers");
+        completion.SetResult();
+        command.Completion.GetAwaiter().GetResult();
+        Click(Frame().Direct);
+        Click(Frame().Row);
+        Require(activations == 2, "retained and measured buttons recover after completion");
+    }
+
     private static (Vector2 First, Vector2 Second, Vector2 Gap) Draw(int width, bool identical, bool disabled)
     {
         ImGui.NewFrame();
@@ -127,8 +180,8 @@ internal static class ButtonEventChecks
             row.Text("Settings").Spacer();
             var first = copy.Button("Cancel").Disabled(disabled);
             var second = row.Button(identical ? "Cancel" : "Save");
-            first.OnRightClick(static () => _first++).OnClick(static () => _primary++);
-            second.OnClick(static () => _primary++, onRightClick: static () => _second++);
+            first.OnRightClick(static () => _first++).OnClick(static () => _primary++).Draw();
+            second.OnClick(static () => _primary++).OnRightClick(static () => _second++).Draw();
             var before = _first + _second + _primary;
             copy.Dispose();
             row.Dispose();

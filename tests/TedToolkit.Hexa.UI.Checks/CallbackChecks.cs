@@ -61,8 +61,8 @@ internal sealed partial class CallbackChecks
                 {
                     if (!narrow) row.Text("Settings");
                     row.Spacer();
-                    row.Button("Cancel").Ghost().OnClick(CancelAction);
-                    row.Button(SaveLabel).Disabled(Disabled()).Primary().OnClick(SaveAction);
+                    row.Button("Cancel").Ghost().OnClick(CancelAction).Draw();
+                    row.Button(SaveLabel).Disabled(Disabled()).Primary().OnClick(SaveAction).Draw();
                 }
                 Require(evaluations == previous + 1, "modifier evaluated exactly once");
                 Require(ImGui.GetItemRectMax().X == right, "last button reaches right edge");
@@ -156,11 +156,11 @@ internal sealed partial class CallbackChecks
                     row.Text(chinese ? "设置" : "Settings");
                     row.Spacer();
                     first = row.Button(chinese ? "取消" : "Cancel");
-                    first.OnClick(this, static owner => owner.Cancel());
+                    first.OnClick(this, static owner => owner.Cancel()).Draw();
                     if (show)
                         row.CheckBox(chinese ? "自动保存" : "Auto-save").OnChange(_enabled, ToggleAction);
                     last = row.Button(Caption(chinese));
-                    last.OnClick(SaveAction);
+                    last.OnClick(SaveAction).Draw();
                 }
                 Require(calls == previous + 1, "read dynamic caption once");
                 Require(first.Min.Y == origin.Y && first.Min.Y == last.Min.Y &&
@@ -251,13 +251,16 @@ internal sealed partial class CallbackChecks
             var ui = Ui.Current;
             using var row = ui.Row();
             var first = row.Button("First");
-            first.OnClick(UnexpectedAction);
-            try { first.OnClick(UnexpectedAction); throw new Exception("duplicate handler"); }
+            var configured = first.OnClick(UnexpectedAction);
+            try { configured.OnClick(UnexpectedAction).Draw(); throw new Exception("duplicate handler"); }
+            catch (InvalidOperationException) { }
+            configured.Draw();
+            try { first.Draw(); throw new Exception("duplicate submission"); }
             catch (InvalidOperationException) { }
             _ = first.Clicked();
-            try { first.OnClick(UnexpectedAction); throw new Exception("late registration"); }
+            try { first.OnClick(UnexpectedAction).Draw(); throw new Exception("late registration"); }
             catch (InvalidOperationException) { }
-            row.Button("Cancelled").OnClick(UnexpectedAction);
+            row.Button("Cancelled").OnClick(UnexpectedAction).Draw();
             row.Cancel();
         }
         finally { ImGui.EndFrame(); }
@@ -280,7 +283,7 @@ internal sealed partial class CallbackChecks
                 using (var row = root.Row())
                 {
                     var button = row.Button("Save");
-                    button.OnClick(fail ? FailAction : SaveAction);
+                    button.OnClick(fail ? FailAction : SaveAction).Draw();
                     clicked = button.Clicked();
                     point = (button.Min + button.Max) / 2;
                 }

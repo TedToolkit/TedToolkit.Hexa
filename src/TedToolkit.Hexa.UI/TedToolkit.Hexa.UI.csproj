@@ -11,6 +11,10 @@
     <GeneratorOutput>../TedToolkit.Hexa.UI.Generator/bin/$(Configuration)/netstandard2.0</GeneratorOutput>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../TedToolkit.Hexa.UI.CodeFixes/TedToolkit.Hexa.UI.CodeFixes.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="../TedToolkit.Hexa.UI.CodeFixes/bin/$(Configuration)/netstandard2.0/TedToolkit.Hexa.UI.CodeFixes.dll"
+          Pack="true" PackagePath="analyzers/dotnet/roslyn5.0/cs" />
     <ProjectReference Include="../TedToolkit.Hexa.UI.Generator/TedToolkit.Hexa.UI.Generator.csproj"
                       ReferenceOutputAssembly="false" PrivateAssets="all" />
     <None Include="$(GeneratorOutput)/TedToolkit.Hexa.UI.Generator.dll;$(GeneratorOutput)/TedToolkit.RoslynHelper.dll;$(GeneratorOutput)/ZString.dll"

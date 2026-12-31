@@ -47,7 +47,7 @@ internal sealed partial class WindowActionChecks
         Require(!child.Visible && !nested.Visible, "inherited child visibility");
         nested.Heading("Hidden").CheckBox("Network").Draw(ref enabled)
             .Slider("Volume").Range(0, 100).Draw(ref volume)
-            .TextInput("Name").Draw(ref name).Button("Reset").OnClick(ResetAction);
+            .TextInput("Name").Draw(ref name).Button("Reset").OnClick(ResetAction).Draw();
         using (var grid = nested.Grid(2))
         {
             grid.Cell().Heading("Network").CheckBox("Enabled").Draw(ref enabled)
@@ -59,8 +59,8 @@ internal sealed partial class WindowActionChecks
         }
         using (var row = child.Row())
         {
-            row.Text("Hidden").Spacer().Button("Reset").Ghost().OnClick(ResetAction)
-                .Button("Save").Primary().BusyText("Saving").OnClick(SaveAction);
+            row.Text("Hidden").Spacer().Button("Reset").Ghost().OnClick(ResetAction).Draw()
+                .Button("Save").Primary().BusyText("Saving").OnClick(SaveAction).Draw();
             Require(!row.Button("Another").Disabled().Clicked(), "no hidden activation");
         }
         using (var grid = child.Grid().Columns(1))
@@ -149,15 +149,15 @@ internal sealed partial class WindowActionChecks
                 {
                     var before = GC.GetAllocatedBytesForCurrentThread();
                     using var window = Ui.Window("Async").FillViewport().Borderless().Draw();
-                    window.Button("Save immediately").Disabled(disabled).BusyText("Working").OnClick(SaveAction);
+                    window.Button("Save immediately").Disabled(disabled).BusyText("Working").OnClick(SaveAction).Draw();
                     other = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
                     var row = window.Row();
                     row.Text("Actions").Spacer();
                     var stop = row.Button("Cancel").Disabled(!SaveAction.CanCancel);
-                    stop.OnClick(SaveAction.CancelAction);
+                    stop.OnClick(SaveAction.CancelAction).Draw();
                     var submit = row.Button("Save").Primary().Disabled(disabled).BusyText("Working");
                     var busy = SaveAction.IsRunning;
-                    submit.OnClick(SaveAction, onRightClick: static () => throw new Exception("busy right click"));
+                    submit.OnClick(SaveAction).OnRightClick(static () => throw new Exception("busy right click")).Draw();
                     row.Dispose();
                     save = (submit.Min + submit.Max) / 2;
                     cancel = (stop.Min + stop.Max) / 2;

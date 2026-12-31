@@ -17,9 +17,17 @@ internal static class BuilderChecks
         var settings = Ui.Window("Builder options").Size(800, 560).Resizable();
         var button = Ui.Current.Button("Save").BusyText("Saving");
         var size = Unsafe.SizeOf<ButtonBuilder>();
-        // Three managed references, one packed palette and four one-byte switches.
-        var budget = 3 * IntPtr.Size + Unsafe.SizeOf<ButtonColors>() + 4 * sizeof(bool);
+        // Five managed references, one packed palette and four one-byte switches.
+        var budget = 5 * IntPtr.Size + Unsafe.SizeOf<ButtonColors>() + 4 * sizeof(bool);
         Require(size <= budget, "button value grew past its payload budget");
+
+        Require(Unsafe.SizeOf<RowButton>() <= Unsafe.SizeOf<Layout>() + sizeof(long), "row uses a slot, not a button copy");
+        // These fluent chains must be pure configuration even without an active frame.
+        var primary = button.OnClick(static () => { });
+        var both = primary.OnRightClick(static () => { }).Disabled();
+        var reversed = button.OnRightClick(static () => { }).OnClick(static () => { });
+        try { both = both.OnClick(static () => { }); throw new Exception("duplicate event"); }
+        catch (InvalidOperationException) { }
 
         // Title reference and two 8-byte words of sizing and flags, or a child extent and key/flags.
         Require(Unsafe.SizeOf<WindowBuilder>() <= IntPtr.Size + 2 * sizeof(long), "window builder copy budget");
@@ -70,6 +78,8 @@ internal static class BuilderChecks
                     var original = style.Colors[(int)ImGuiCol.Button];
                     button.Primary().Background(Vector4.One).Disabled().Draw();
                     button.Draw();
+                    both.Draw();
+                    reversed.Draw();
                     Require(style.Colors[(int)ImGuiCol.Button] == original, "per-item palette restoration");
                 }
                 Require(i < 0 || GC.GetAllocatedBytesForCurrentThread() == before, "builder allocation");

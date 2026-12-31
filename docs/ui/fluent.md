@@ -38,7 +38,7 @@ using (var grid = child.Grid(2))
     grid.Cell().Heading("Display").Slider("Scale").Range(75, 200).Draw(ref scale);
 }
 using var row = child.Row();
-row.Text("Ready").Spacer().Button("Save").Primary().OnClick(SaveAction);
+row.Text("Ready").Spacer().Button("Save").Primary().OnClick(SaveAction).Draw();
 ```
 
 `Heading` and `Primary` come from Styles. `Size` supplies an initial
@@ -64,7 +64,7 @@ static void DrawTools(ref bool open, Action refresh)
     using var window = Tools.Draw(ref open);
     using var child = Inspector.Draw();
     using var row = child.Row(Alignment.End);
-    row.Button("Refresh").OnClick(refresh);
+    row.Button("Refresh").OnClick(refresh).Draw();
 }
 ```
 
@@ -111,33 +111,56 @@ temporary builder would outlive the expression that created it.
 ## Button events
 
 Use `OnClick` for native activation, including keyboard activation, and
-`OnRightClick` for a secondary mouse press. The combined overload works
-for a window, a child and a measured layout.
+`OnRightClick` for a secondary mouse press. Both return the same kind
+of button. Configure either event first, mix in options, then call
+`Draw()` once. Each event accepts one cached `Action` or `AsyncAction`.
 
 ```csharp
+window.Button("Open").OnClick(OpenAction).OnRightClick(MenuAction).Draw();
+
 using var row = window.Row();
-row.Text("Settings").Spacer();
-var cancel = row.Button("Cancel");
-var save = row.Button("Save");
-cancel.OnClick(CancelAction, onRightClick: ExplainCancelAction);
-save.OnClick(SaveAction, onRightClick: ExplainSaveAction);
+row.Text("Settings").Spacer()
+   .Button("Cancel").OnClick(CancelAction).Draw()
+   .Button("Save").OnRightClick(MenuAction).BusyText("Saving...")
+       .OnClick(SaveAction).Draw();
 ```
 
-Register both before requesting a result. Each button has its own event
-bits. The root submits siblings in source order and dispatches registered
-events once before leaving this frame. A direct window button invokes
-its handler at the call site. For a secondary action alone, use
-`window.Button("Options").OnRightClick(MenuAction);`. A measured button
-also allows `button.OnRightClick(MenuAction).OnClick(SaveAction);`.
-A disabled or busy button accepts neither action. The right press fires
-once on press. Holding or releasing it does not repeat the event.
+A window or child returns a `ButtonBuilder` value. Keep the return value
+when splitting a chain. An earlier copy keeps its original configuration.
+`Draw()` submits one native item, samples both events before any callback
+can draw another item, then returns the current `Ui`. Reusing the builder
+rechecks busy state each time. Pass it to helpers by `scoped in`.
+
+A layout returns a `RowButton` handle. Copies share one slot. `Draw()`
+finishes that declaration and returns the parent layout. It leaves sibling
+positions open. The root submits siblings in source order and dispatches
+handlers once, after write-back. Finish a slot before asking for a result
+that could submit it. Two predeclared buttons have independent event bits.
+
+```csharp
+var cancel = row.Button("Cancel");
+var save = row.Button("Save");
+cancel.OnClick(CancelAction).OnRightClick(ExplainCancelAction).Draw();
+save.OnClick(SaveAction).OnRightClick(ExplainSaveAction).Draw();
+```
+
+A disabled button or either running command blocks both events.
+The secondary action fires once on press. Holding or releasing does
+not repeat it. No right-button query runs without a secondary handler.
+
+**Migration.** Split the old two-handler call into two Fluent calls.
+Append `Draw()` even for one event. A discarded chain containing
+`OnClick` or `OnRightClick` produces **HEXUI001** on Roslyn 5.0+.
+The IDE fix appends `.Draw()`. Returning or storing a builder is valid.
+The analyzer does not track whether that value is eventually drawn.
+Editor `OnChange` remains a terminal operation.
 
 Use `if (row.Button("Details").Clicked()) expanded = !expanded;` if the
 next declaration depends on that result. The pending prefix is submitted
 immediately. After a spacer this can put the first queried button at the
 right edge. Prefer callbacks when a trailing group must stay in source order.
 
-**Migration.** Button `Response()`, `CaptureResponse()` and the full snapshot
+Button `Response()`, `CaptureResponse()` and the full snapshot
 type have been removed. Replace a right-click test with `OnRightClick`,
 a primary action with `OnClick` and hover help with `Tooltip`. A submitted
 layout button keeps its click bit and assigned `Min` and `Max`. For custom
@@ -257,8 +280,8 @@ using (var row = ui.Row())
 {
     row.Text("Files");
     row.Spacer();
-    row.Button("Open").OnClick(OpenAction);
-    row.Button("New").OnClick(CreateAction);
+    row.Button("Open").OnClick(OpenAction).Draw();
+    row.Button("New").OnClick(CreateAction).Draw();
 }
 ```
 

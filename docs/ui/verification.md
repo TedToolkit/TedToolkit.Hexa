@@ -143,9 +143,9 @@ geometry across all parent and child draw lists.
 
 | Scene | Median extra UI time | UI delta | UI range | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: |
-| Window | +8 ns | +1.3% | +0.1% to +1.7% | +0.6% |
-| Child, inline | +58 ns | +3.7% | +2.6% to +4.7% | +2.1% |
-| Child, reused | +59 ns | +3.9% | +2.5% to +4.8% | +2.2% |
+| Window | +11 ns | +1.5% | +0.4% to +2.3% | +0.2% |
+| Child, inline | +67 ns | +4.0% | +3.7% to +4.9% | +2.4% |
+| Child, reused | +62 ns | +4.3% | −28.3% to +4.8% | +2.3% |
 
 The runner uses the same short pairs as the event benchmark below.
 [Builder checks](../../tests/TedToolkit.Hexa.UI.Checks/BuilderChecks.cs)
@@ -171,19 +171,22 @@ These are value sizes, not allocation counts or bytes copied by the JIT.
 
 The table reports five runs per mode, interleaving windows, events, layout and cost.
 The event and layout modes use 160 alternating pairs of 256 frames per run.
-The event benchmark compares four idle buttons to the same click-only native
-control. It includes registration and native input checks. The pointer stays
+The event benchmark compares eight direct buttons and four right-aligned
+buttons. Both sides check right presses on the same items. This replaces
+the earlier primary-only native baseline. Timing includes Fluent registration
+and native input checks. The pointer stays
 outside, so the handlers do not execute during timing.
 
 | Mode and scene | Median extra UI time | UI delta | UI range | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: |
-| Events, primary only | +273 ns | +18.2% | +17.4% to +20.1% | +10.1% |
-| Events, one secondary | +285 ns | +18.9% | +17.9% to +21.3% | +10.0% |
-| Events, four secondary | +342 ns | +23.0% | +22.4% to +25.3% | +12.2% |
-| Layout, remeasured | +276 ns | +18.8% | +17.5% to +20.2% | +10.3% |
-| Layout, known native width | +425 ns | +31.3% | +30.0% to +32.3% | +16.3% |
-| Layout, alternating translations | +427 ns | +25.2% | +24.8% to +26.3% | +14.1% |
-| Layout, alternating sibling count | +337 ns | +24.1% | +23.9% to +25.9% | +12.3% |
+| Events, direct toolbar | +101 ns | +6.1% | +3.4% to +6.7% | +3.8% |
+| Events, primary only | +323 ns | +23.1% | +22.1% to +23.9% | +12.2% |
+| Events, one secondary | +338 ns | +23.7% | +21.9% to +24.1% | +12.6% |
+| Events, four secondary | +374 ns | +26.2% | +25.0% to +27.2% | +13.9% |
+| Layout, remeasured | +325 ns | +23.3% | +22.2% to +26.8% | +12.2% |
+| Layout, known native width | +472 ns | +36.5% | +35.6% to +40.7% | +18.3% |
+| Layout, alternating translations | +486 ns | +31.1% | +30.3% to +35.2% | +17.4% |
+| Layout, alternating sibling count | +369 ns | +28.9% | +27.6% to +32.9% | +14.4% |
 
 [Event checks](../../tests/TedToolkit.Hexa.UI.Checks/ButtonEventChecks.cs)
 exercise real presses on two predeclared buttons and in the gap between
@@ -362,12 +365,27 @@ per-frame saving to every row in a list. Frame entry and implicit focus
 on the first button are shared costs.
 
 [Builder checks](../../tests/TedToolkit.Hexa.UI.Checks/BuilderChecks.cs)
-enforce a size budget of three references, a packed palette and four flags.
-On x64 the budget is 48 bytes. Row modifiers acquire a fresh reference by
+enforce a size budget of five references, a packed palette and four flags.
+On x64 the budget grew from 48 to 64 bytes for the two event references.
+`ConfigureEvents` measures returning the configured value. The 24-byte
+`RowButton` still contains only a slot. Row modifiers acquire a fresh reference by
 index for each update, so growing a list cannot invalidate a retained ref.
 The same checks cover scope copies, eagerly copied weights, responsive
 column limits, independent gaps and row alignment over 1,024 warmed frames.
 Timing is informational. The per-frame managed allocation gate runs in CI.
+
+## Button analyzer
+
+```powershell
+dotnet run --project tests/TedToolkit.Hexa.UI.AnalyzerChecks -c Release
+```
+
+The Roslyn 5.0 fixture compiles a consumer against the real UI assembly.
+It checks discarded chains in statements, expression bodies and explicit
+discards, including a style extension after a handler. It applies each
+HEXUI001 fix, compares comments and whitespace, and recompiles. Stored
+builders, unrelated methods and completed declarations stay diagnostic-free.
+The diagnostic ships with the generator. Only the IDE fix uses Workspaces.
 
 ## Package contract
 

@@ -7,7 +7,7 @@ using Hexa.NET.ImGui;
 using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI;
 
-Console.WriteLine($"ButtonBuilder size: {Unsafe.SizeOf<ButtonBuilder>()} bytes");
+Console.WriteLine($"ButtonBuilder size: {Unsafe.SizeOf<ButtonBuilder>()} bytes, RowButton: {Unsafe.SizeOf<RowButton>()} bytes");
 Console.WriteLine($"WindowBuilder: {Unsafe.SizeOf<WindowBuilder>()} bytes, ChildBuilder: {Unsafe.SizeOf<ChildBuilder>()} bytes");
 Console.WriteLine($"Layout handle: {Unsafe.SizeOf<Layout>()} bytes, window owner: {Unsafe.SizeOf<WindowScope>()} bytes");
 if (args is ["--cost" or "--events" or "--layout" or "--windows"] or ["--cost" or "--events" or "--layout" or "--windows", _])
@@ -53,6 +53,10 @@ public partial class ButtonBenchmarks
     [Benchmark]
     public ButtonBuilder Configure() => Ui.Current.Button("Save")
         .Colors(Colors).Tooltip("Save settings").BusyText("Working").Disabled(_disabled);
+
+    /// <summary>Include both cached handlers in the returned value.</summary>
+    [Benchmark]
+    public ButtonBuilder ConfigureEvents() => Configure().OnClick(static () => { }).OnRightClick(static () => { });
 
     /// <summary>Measure a reusable value without entering a native window.</summary>
     [Benchmark]

@@ -8,7 +8,7 @@ namespace TedToolkit.Hexa.UI.Benchmark;
 // The checks compile these same workloads without taking a BenchmarkDotNet dependency.
 internal sealed class CostScenes
 {
-    internal enum Scene { Toolbar, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional, Window, Child, ReusedChild }
+    internal enum Scene { Toolbar, DirectEvents, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional, Window, Child, ReusedChild }
 
     private const string Title = "Workspace";
     private const string Settings = "Settings";
@@ -61,6 +61,14 @@ internal sealed class CostScenes
             if (!visible) throw new InvalidOperationException("Benchmark window is hidden.");
             switch (scene)
             {
+                case Scene.DirectEvents:
+                    for (var i = 0; i < _commands.Length; i++)
+                    {
+                        if (i != 0) ImGui.SameLine();
+                        if (ImGui.Button(_commands[i])) _activate();
+                        if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) _activate();
+                    }
+                    break;
                 case Scene.Toolbar:
                     for (var i = 0; i < _commands.Length; i++)
                     {
@@ -111,6 +119,8 @@ internal sealed class CostScenes
                     {
                         if (i != 0) ImGui.SameLine();
                         if (ImGui.Button(labels[i])) _activate();
+                        if ((scene == Scene.AllRight || scene == Scene.OneRight && i == 0)
+                            && ImGui.IsItemClicked(ImGuiMouseButton.Right)) _activate();
                     }
                     break;
             }
@@ -129,6 +139,13 @@ internal sealed class CostScenes
         if (!window.Visible) throw new InvalidOperationException("Benchmark window is hidden.");
         switch (scene)
         {
+            case Scene.DirectEvents:
+                for (var i = 0; i < _commands.Length; i++)
+                {
+                    if (i != 0) window.SameLine();
+                    window.Button(_commands[i]).OnClick(_activate).OnRightClick(_activate).Draw();
+                }
+                break;
             case Scene.Toolbar:
                 for (var i = 0; i < _commands.Length; i++)
                 {
@@ -152,7 +169,7 @@ internal sealed class CostScenes
             case Scene.Conditional:
                 using (var row = window.Row(Alignment.End))
                     foreach (var label in Labels(scene, frame))
-                        row.Button(label).OnClick(_activate);
+                        row.Button(label).OnClick(_activate).Draw();
                 break;
             case Scene.OneRight:
             case Scene.AllRight:
@@ -160,9 +177,9 @@ internal sealed class CostScenes
                 {
                     for (var i = 0; i < _actions.Length; i++)
                     {
-                        var button = row.Button(_actions[i]);
-                        if (i == 0 || scene == Scene.AllRight) button.OnRightClick(_activate);
-                        button.OnClick(_activate);
+                        var button = row.Button(_actions[i]).OnClick(_activate);
+                        if (i == 0 || scene == Scene.AllRight) button = button.OnRightClick(_activate);
+                        button.Draw();
                     }
                 }
                 break;

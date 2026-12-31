@@ -7,6 +7,7 @@ internal struct ButtonData
     public ButtonBuilder Button;
     public bool Clicked;
     public bool ListenRight;
+    public bool Finished;
     public bool RightClicked;
 }
 
@@ -65,14 +66,6 @@ public readonly ref struct RowButton
         return this;
     }
 
-    /// <summary>Register both button events and continue with the parent layout.</summary>
-    public Layout OnClick(Action action, Action onRightClick) =>
-        OnRightClick(onRightClick).OnClick(action);
-
-    /// <summary>Disable both events while the primary command runs.</summary>
-    public Layout OnClick(AsyncAction action, Action onRightClick) =>
-        OnRightClick(onRightClick).OnClick(action);
-
     internal bool ClickedNow() => _slot.ReadNow().Action.Clicked;
 
     /// <summary>Show an alternate label during asynchronous execution.</summary>
@@ -84,23 +77,31 @@ public readonly ref struct RowButton
     }
 
     /// <summary>Finish this declaration and continue in its parent. The root submits it once.</summary>
-    public Layout Draw() => _slot.Parent;
+    public Layout Draw() => _slot.FinishButton();
 
     /// <summary>Measure the current caption and submit a disabled button while busy.</summary>
-    public Layout OnClick(AsyncAction action)
+    public RowButton OnClick(AsyncAction action)
     {
-        if (_slot.Skipped) return default;
+        if (_slot.Skipped) return this;
         ArgumentNullException.ThrowIfNull(action);
+        _slot.OnClick(action, static command => command.Execute());
         Button.Running |= action.IsRunning;
-        return _slot.OnClick(action, static command => command.Execute());
+        return this;
     }
 
     /// <summary>Run once on activation after the root has submitted every control.</summary>
-    public Layout OnClick(Action action) => _slot.OnClick(action);
+    public RowButton OnClick(Action action)
+    {
+        _slot.OnClick(action);
+        return this;
+    }
 
     /// <summary>Pass a reference to a static handler without capturing it in a closure.</summary>
-    public Layout OnClick<TState>(TState state, Action<TState> action) where TState : class =>
+    public RowButton OnClick<TState>(TState state, Action<TState> action) where TState : class
+    {
         _slot.OnClick(state, action);
+        return this;
+    }
 
     /// <summary>Whether the native button was activated in this draw.</summary>
     public bool Clicked => _slot.Result.Action.Clicked;

@@ -23,6 +23,7 @@ internal readonly record struct LayoutCallback(
             foreach (ref readonly var callback in CollectionsMarshal.AsSpan(pending))
             {
                 ref readonly var item = ref callback.Owner.Span[callback.Index];
+                if (item.Kind == ItemKind.Button && !item.Action.Finished) continue;
                 if (callback.Right ? item.Action.RightClicked : item.Action.Clicked || item.Changed)
                     callback.Invoke(in callback);
             }

@@ -36,7 +36,7 @@ static void Preferences(ref bool open, ref bool sync, ref int volume, Action sav
          .Slider("Volume").Range(0, 100).Draw(ref volume);
 
     using var row = child.Row();
-    row.Text("Workspace").Spacer().Button("Save").Disabled(!sync).OnClick(save);
+    row.Text("Workspace").Spacer().Button("Save").Disabled(!sync).OnClick(save).Draw();
 }
 ```
 
@@ -49,7 +49,8 @@ static void Preferences(ref bool open, ref bool sync, ref int volume, Action sav
 | `Text`, `Separator`, `Spacing` | Add content directly. No extra `Draw()` is needed. |
 | `Cell()`, `Spacer()`, `SameLine()` | Start another grid cell, distribute free row width, or put the next native control on the same line. |
 | `Button`, `CheckBox`, `Slider`, `TextInput` | Configure a control. `Draw()` finishes the control at the current level. `Draw(ref value)` writes the edit back on this line. |
-| `OnClick`, `OnRightClick`, `OnChange` | Register events. Direct controls act immediately. Layouts dispatch once when the root closes in this frame. |
+| `OnClick`, `OnRightClick` | Configure either or both in any order. `Draw()` submits a direct button or completes a layout declaration. |
+| `OnChange` | Finish an editor with a handler. The root dispatches layout events once when it closes. |
 | `Clicked()`, `Changed(ref value)` | Get an answer on this line when subsequent declarations depend on it. This fixes the submitted prefix. |
 | `Key`, `VisibleRows` | Give changing items stable identity or enumerate only the visible portion of a fixed-height list. |
 | `Submit()` | Explicitly finish a root layout for its size, a width override or a set of edits. Normally `using` handles this. |
@@ -71,17 +72,22 @@ in the same frame. See the [compatibility rule](docs/ui/deferred-row.md#compatib
 using (var row = child.Row())
 {
     row.Text("Settings").Spacer()
-       .Button("Cancel").OnClick(CancelAction)
-       .Button("Save").OnClick(SaveAction);
+       .Button("Cancel").OnClick(CancelAction).Draw()
+       .Button("Save").OnClick(SaveAction).Draw();
 }
 ```
 
-Use `button.OnRightClick(MenuAction)` for a secondary press, or
-`button.OnClick(SaveAction, onRightClick: MenuAction)` for both events.
+The same chain works on windows, children and layouts. For example,
+`window.Button("Save").OnClick(SaveAction).OnRightClick(MenuAction).Draw();`
+handles both events on one native item. A single handler also needs `Draw()`.
+Roslyn 5.0+ flags discarded event chains with **HEXUI001** and offers an
+IDE fix. Keep the result of each direct button option when splitting a chain.
 You can declare two buttons, then attach handlers to each before submitting
 the group. No full button snapshot is required. See [event examples and migration](docs/ui/fluent.md#button-events).
 
-Each layout is a 16-byte handle on x64. Copies operate on the same group.
+On x64, `ButtonBuilder` holds two optional handler references and measures
+64 B. `RowButton` is a 24-byte slot handle. Its modifiers update the row by
+reference even if the underlying list grows. Each layout is a 16-byte handle. Copies operate on the same group.
 Use a fresh factory call for a second group. Window and child builders
 are immutable values. Keep the result of each Fluent call. Only `Draw`
 enters ImGui, so native items can follow immediately. The close flag is
@@ -99,9 +105,10 @@ processor 12. Each mode compares its own paired native and Fluent frames.
 
 | Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Toolbar, 8 buttons | 1.749 µs | 1.776 µs | +21 ns | +1.3% | +0.5% |
-| Preferences, 8 checkboxes and 4 sliders | 2.986 µs | 2.976 µs | −10 ns | −0.3% | +0.3% |
-| Documents, 10,000 selectable rows with clipping | 7.788 µs | 7.780 µs | +15 ns | +0.2% | +0.5% |
+| Toolbar, 8 buttons | 1.661 µs | 1.683 µs | +26 ns | +1.5% | +0.8% |
+| Toolbar, 8 buttons with both events | 1.725 µs | 1.788 µs | +101 ns | +6.1% | +3.8% |
+| Preferences, 8 checkboxes and 4 sliders | 2.755 µs | 2.744 µs | −11 ns | −0.4% | −0.2% |
+| Documents, 10,000 selectable rows with clipping | 7.196 µs | 7.184 µs | −11 ns | −0.2% | −0.2% |
 
 Each column is the median of five runs. Deltas are computed **within each
 run** before taking the median, so subtracting the displayed medians can
@@ -117,9 +124,9 @@ both builders across frames.
 
 | Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Empty window with close flag | 627 ns | 635 ns | +8 ns | +1.3% | +0.6% |
-| Window and child, inline configuration | 1,531 ns | 1,591 ns | +58 ns | +3.7% | +2.1% |
-| Window and child, reused builders | 1,526 ns | 1,581 ns | +59 ns | +3.9% | +2.2% |
+| Empty window with close flag | 608 ns | 618 ns | +11 ns | +1.5% | +0.2% |
+| Window and child, inline configuration | 1,451 ns | 1,509 ns | +67 ns | +4.0% | +2.4% |
+| Window and child, reused builders | 1,427 ns | 1,488 ns | +62 ns | +4.3% | +2.3% |
 
 On x64, `WindowBuilder` is 24 B and `ChildBuilder` is 16 B. Both paths
 measured **0 B of managed allocation** in each warmed frame. There was
@@ -133,20 +140,21 @@ all its buttons fit. It still assigns native IDs, checks available space
 and dispatches actions. Adding a spacer, requesting an immediate result
 or running out of room selects the general path before drawing.
 
-`--events 12` measures four idle buttons against a primary-only native
-baseline. Extra right-click queries apply only to subscribed buttons.
+In `--events 12`, native and Fluent query the right button on exactly the
+same items. The direct toolbar above uses eight dual-handler buttons.
+The row cases below use four buttons with varying subscriptions.
 `--layout 12` varies what native code can assume. Both modes alternate
 160 pairs of 256 frames per scene.
 
 | Four actions | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: |
-| `OnClick` only | +273 ns | +18.2% | +10.1% |
-| One secondary handler | +285 ns | +18.9% | +10.0% |
-| Four secondary handlers | +342 ns | +23.0% | +12.2% |
-| Fixed captions, native remeasures | +276 ns | +18.8% | +10.3% |
-| Fixed captions, native knows total width | +425 ns | +31.3% | +16.3% |
-| Switch English and German every frame | +427 ns | +25.2% | +14.1% |
-| Alternate two and four actions | +337 ns | +24.1% | +12.3% |
+| `OnClick` only | +323 ns | +23.1% | +12.2% |
+| One secondary handler | +338 ns | +23.7% | +12.6% |
+| Four secondary handlers | +374 ns | +26.2% | +13.9% |
+| Fixed captions, native remeasures | +325 ns | +23.3% | +12.2% |
+| Fixed captions, native knows total width | +472 ns | +36.5% | +18.3% |
+| Switch English and German every frame | +486 ns | +31.1% | +17.4% |
+| Alternate two and four actions | +369 ns | +28.9% | +14.4% |
 
 Direct controls with `SameLine()` remain cheaper for fixed groups with
 known geometry. Layout caches text sizes per slot and recomputes positions
@@ -279,8 +287,8 @@ using (var row = content.Row())
 
     row.Spacer();
     if (SaveAction.CanCancel)
-        row.Button("Cancel").Ghost().OnClick(SaveAction.CancelAction);
-    row.Button("Save").Primary().Disabled(!enabled).BusyText("Saving...").OnClick(SaveAction);
+        row.Button("Cancel").Ghost().OnClick(SaveAction.CancelAction).Draw();
+    row.Button("Save").Primary().Disabled(!enabled).BusyText("Saving...").OnClick(SaveAction).Draw();
 }
 ```
 
