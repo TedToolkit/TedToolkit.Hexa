@@ -22,9 +22,10 @@ jobs:
         src/TedToolkit.Hexa.Raii.ImNodes/TedToolkit.Hexa.Raii.ImNodes.csproj
         src/TedToolkit.Hexa.Raii.ImPlot/TedToolkit.Hexa.Raii.ImPlot.csproj
         src/TedToolkit.Hexa.Raii.ImPlot3D/TedToolkit.Hexa.Raii.ImPlot3D.csproj
+        src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj
+        src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj
 
   ui-checks:
-    if: github.ref != 'refs/heads/main'
     runs-on: windows-latest
     permissions:
       contents: read
@@ -35,10 +36,15 @@ jobs:
           dotnet-version: '11.0.x'
       - name: Generate RAII scopes
         run: dotnet run --project build/TedToolkit.Hexa.Raii.Generator -c Release
+      - name: Build checks and UI packages
+        run: dotnet build tests/TedToolkit.Hexa.UI.Checks -c Release
       - name: Check native layout, interaction and allocations
-        run: dotnet run --project tests/TedToolkit.Hexa.UI.Checks -c Release
+        run: dotnet run --project tests/TedToolkit.Hexa.UI.Checks -c Release --no-build
+      - name: Verify UI package contents and dependency direction
+        run: ./build/verify-ui-packages.ps1
 
   publish:
+    needs: ui-checks
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:

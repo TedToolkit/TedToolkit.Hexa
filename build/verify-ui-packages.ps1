@@ -1,0 +1,38 @@
+# Check the Release packages produced by building the UI checks project.
+$ErrorActionPreference = 'Stop'
+
+function Test-HexaPackage([string] $Id, [string[]] $Dependencies) {
+    $directory = Join-Path $PSScriptRoot "../src/$Id/bin/Release"
+    $package = Get-ChildItem -LiteralPath $directory -Filter "$Id.*.nupkg" |
+        Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+    if (!$package) { throw "Missing package for $Id" }
+
+    $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
+    try {
+        foreach ($path in @("$Id.nuspec", "lib/net9.0/$Id.dll", 'README.md', 'Icon.jpg')) {
+            if (!$zip.GetEntry($path)) { throw "$Id is missing $path" }
+        }
+        $manifest = [xml]::new()
+        $stream = $zip.GetEntry("$Id.nuspec").Open()
+        try { $manifest.Load($stream) } finally { $stream.Dispose() }
+
+        $metadata = $manifest.package.metadata
+        if ($metadata.id -cne $Id -or $metadata.repository.url -cne 'https://github.com/TedToolkit/TedToolkit.Hexa') {
+            throw "Incorrect package identity or repository in $Id"
+        }
+        $references = @($metadata.dependencies.group.dependency)
+        if (Compare-Object $Dependencies @($references.id)) {
+            throw "Unexpected dependencies in $Id ($($references.id -join ', '))"
+        }
+        foreach ($reference in $references) {
+            if ($reference.id -like 'TedToolkit.Hexa.*' -and $reference.version -ne $metadata.version) {
+                throw "$Id references a different release of $($reference.id)"
+            }
+        }
+        Write-Output "$($package.Name) -> $($references.id -join ', ')"
+    }
+    finally { $zip.Dispose() }
+}
+
+Test-HexaPackage 'TedToolkit.Hexa.UI' @('TedToolkit.Hexa.Raii.ImGui', 'Hexa.NET.ImGui')
+Test-HexaPackage 'TedToolkit.Hexa.UI.Styles' @('TedToolkit.Hexa.UI')

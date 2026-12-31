@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 using Hexa.NET.ImGui;
 
@@ -7,6 +8,7 @@ namespace TedToolkit.Hexa.UI.Styles;
 /// <summary>Optional single-item colors sampled from the current ImGui context.</summary>
 public static class SemanticColors
 {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector4 Color(ImGuiCol slot) => ImGui.GetStyle().Colors[(int)slot];
 
     /// <summary>Uses the host's active button color for the main action.</summary>

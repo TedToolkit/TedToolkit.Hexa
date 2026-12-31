@@ -2,11 +2,17 @@
 
 [![Build](https://github.com/TedToolkit/TedToolkit.Hexa/actions/workflows/build.yml/badge.svg)](https://github.com/TedToolkit/TedToolkit.Hexa/actions/workflows/build.yml)
 
-Zero-allocation `readonly ref struct` RAII scope wrappers for the [Hexa.NET](https://github.com/HexaEngine) family of ImGui bindings. Replace manual `Begin`/`End` and `Push`/`Pop` call pairs with C# `using` statements that guarantee cleanup on scope exit.
+RAII scopes for Hexa.NET ImGui, ImPlot, ImPlot3D and ImNodes, plus Fluent
+ImGui controls and optional semantic colors for .NET.
 
-Open `TedToolkit.Hexa.slnx` for the existing RAII packages and the
-[Fluent UI project](docs/ui/fluent.md). See the [row architecture](docs/ui/deferred-row.md)
-for the first-frame layout decision. The UI projects are separate from the published RAII packages.
+Choose the smallest package for your app. RAII packages work on their own.
+[Core UI](src/TedToolkit.Hexa.UI/README.md) uses the current ImGui context and its
+native appearance. [Styles](src/TedToolkit.Hexa.UI.Styles/README.md) adds color
+extensions and brings in UI transitively. Neither needs a particular window backend.
+
+Start with the [view composition example](docs/ui/fluent.md#compose-views)
+or the [first-frame layout decision](docs/ui/deferred-row.md).
+See [package checks and performance limits](docs/ui/verification.md) before releasing.
 
 ## Repository layout
 
@@ -20,7 +26,7 @@ for the first-frame layout decision. The UI projects are separate from the publi
 
 ## Try the gallery
 
-From the repository root with the .NET 11 SDK, generate the ignored RAII
+Open `TedToolkit.Hexa.slnx` with the .NET 11 SDK. From the repository root, generate the ignored RAII
 sources, run the offscreen checks and start the standalone SDL3 sample.
 
 ```powershell
@@ -38,14 +44,16 @@ run `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --sty
 
 ## Packages
 
-| Package | NuGet | Wraps |
+| Package | NuGet | Purpose |
 |---------|-------|-------|
+| [`TedToolkit.Hexa.UI`](src/TedToolkit.Hexa.UI/) | [NuGet](https://www.nuget.org/packages/TedToolkit.Hexa.UI) | Controls, typed editing, row layout and list clipping |
+| [`TedToolkit.Hexa.UI.Styles`](src/TedToolkit.Hexa.UI.Styles/) | [NuGet](https://www.nuget.org/packages/TedToolkit.Hexa.UI.Styles) | Optional Primary, Ghost, Danger and Muted extensions |
 | `TedToolkit.Hexa.Raii.ImGui` | [![NuGet](https://img.shields.io/nuget/v/TedToolkit.Hexa.Raii.ImGui)](https://www.nuget.org/packages/TedToolkit.Hexa.Raii.ImGui) | [Hexa.NET.ImGui](https://www.nuget.org/packages/Hexa.NET.ImGui) |
 | `TedToolkit.Hexa.Raii.ImPlot` | [![NuGet](https://img.shields.io/nuget/v/TedToolkit.Hexa.Raii.ImPlot)](https://www.nuget.org/packages/TedToolkit.Hexa.Raii.ImPlot) | [Hexa.NET.ImPlot](https://www.nuget.org/packages/Hexa.NET.ImPlot) |
 | `TedToolkit.Hexa.Raii.ImPlot3D` | [![NuGet](https://img.shields.io/nuget/v/TedToolkit.Hexa.Raii.ImPlot3D)](https://www.nuget.org/packages/TedToolkit.Hexa.Raii.ImPlot3D) | [Hexa.NET.ImPlot3D](https://www.nuget.org/packages/Hexa.NET.ImPlot3D) |
 | `TedToolkit.Hexa.Raii.ImNodes` | [![NuGet](https://img.shields.io/nuget/v/TedToolkit.Hexa.Raii.ImNodes)](https://www.nuget.org/packages/TedToolkit.Hexa.Raii.ImNodes) | [Hexa.NET.ImNodes](https://www.nuget.org/packages/Hexa.NET.ImNodes) |
 
-## Why
+## Why RAII
 
 ImGui APIs rely on balanced call pairs. Forgetting the `End` or `Pop` causes subtle rendering bugs that are hard to track down:
 
@@ -62,15 +70,32 @@ ImGui.End();
 With these wrappers the cleanup is automatic:
 
 ```csharp
-// With RAII — End() is always called when the using block exits
-using (ImGuiRaii.Window("My Window"))
-{
-    if (someCondition) return; // End() is called correctly
-    ImGui.Text("Hello");
-}
+using var window = ImGuiRaii.Window("My Window");
+if (!window || someCondition)
+    return;
+ImGui.TextUnformatted("Hello");
 ```
 
-## Quick Start
+## Quick start with UI and Styles
+
+Install `TedToolkit.Hexa.UI` for native defaults. Install
+`TedToolkit.Hexa.UI.Styles` to get both packages. Inside a visible window,
+keep the editor and its data in the owning view and read actions after Draw.
+
+```csharp
+using TedToolkit.Hexa.UI;
+using TedToolkit.Hexa.UI.Styles;
+
+var actions = new Ui().Row();
+actions.Muted("Local draft");
+actions.Spacer();
+var save = actions.Button("Save").Primary().Disabled(!canSave);
+actions.Draw();
+if (save.Clicked)
+    Save();
+```
+
+## Quick start with RAII
 
 Install the package for your binding of choice:
 
@@ -85,18 +110,14 @@ using TedToolkit.Hexa.Raii;
 
 void DrawUI()
 {
-    using (ImGuiRaii.Window("My Window"))
-    using (ImGuiRaii.TabBar("Tabs"))
-    {
-        using (ImGuiRaii.TabItem("Settings"))
-        {
-            using (ImGuiRaii.StyleColor(ImGuiCol.Text, new Vector4(1, 0.8f, 0, 1)))
-            using (ImGuiRaii.Indent())
-            {
-                ImGui.Text("Indented golden text");
-            }
-        }
-    }
+    using var window = ImGuiRaii.Window("My Window");
+    if (!window) return;
+    using var tabs = ImGuiRaii.TabBar("Tabs");
+    if (!tabs) return;
+    using var settings = ImGuiRaii.TabItem("Settings");
+    if (!settings) return;
+    using var indent = ImGuiRaii.Indent();
+    ImGui.TextUnformatted("Indented text");
 }
 ```
 
@@ -107,7 +128,8 @@ dotnet add package TedToolkit.Hexa.Raii.ImPlot
 ```
 
 ```csharp
-using (ImGuiRaii.TabItem("Plot"))
+using var tab = ImGuiRaii.TabItem("Plot");
+if (tab)
 {
     using var plot = ImPlotRaii.Plot("My Chart", new Vector2(-1, 200));
     if (plot)
@@ -117,7 +139,7 @@ using (ImGuiRaii.TabItem("Plot"))
 }
 ```
 
-## Design
+## RAII design
 
 All wrappers share the same three features:
 
@@ -136,13 +158,14 @@ if (window) // window.Succeed
 **`enable` parameter** — pass `enable: false` to skip the `Begin`/`End` pair entirely without changing the surrounding code structure:
 
 ```csharp
-using (ImGuiRaii.Window("Debug", enable: showDebug))
+using var debug = ImGuiRaii.Window("Debug", enable: showDebug);
+if (debug)
 {
     ImGui.Text("Only rendered when showDebug is true");
 }
 ```
 
-## Packages at a Glance
+## RAII scopes at a glance
 
 See each package's README for its full scope list.
 
@@ -153,7 +176,8 @@ See each package's README for its full scope list.
 
 ## Target Frameworks
 
-net6.0 · net7.0 · net8.0 · net9.0 · net10.0 · net11.0 · netstandard2.0 · netstandard2.1
+- UI and UI.Styles target .NET 9.
+- RAII libraries target .NET 6 through .NET 11 and .NET Standard 2.0 and 2.1.
 
 ## License
 

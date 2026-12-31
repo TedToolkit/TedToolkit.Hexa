@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 using Hexa.NET.ImGui;
 
@@ -12,12 +13,14 @@ public readonly ref struct Ui
     private const int DefaultTextAreaRows = 3;
 
     /// <summary>Starts a locally measured row.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public DeferredRow Row(float? gap = null) => new(gap);
 
     /// <summary>Groups immediate items with scoped vertical spacing.</summary>
     public ColumnScope Column(float? gap = null) => new(gap);
 
     /// <summary>Creates an immediate button. Use ### for a stable hidden ID.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ButtonBuilder Button(string label) => new(label);
 
     /// <summary>Draws literal, unformatted text.</summary>
@@ -49,9 +52,11 @@ public readonly ref struct Ui
         new(label, choices);
 
     /// <summary>Scopes child identities to a stable application key.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ImGuiRaii.IDDisposable0 Key(int key) => ImGuiRaii.ID(key);
 
     /// <summary>Scopes child identities to a stable application key.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public ImGuiRaii.IDDisposable0 Key(string key) => ImGuiRaii.ID(key);
 
     /// <summary>Enumerates visible fixed-pitch rows. Include spacing in the pitch.</summary>

@@ -1,7 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
+
   <PropertyGroup>
     <TargetFramework>net9.0</TargetFramework>
-    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Title>TedToolkit.Hexa.UI</Title>
+    <Description>Fluent controls, typed editors, locally measured rows and fixed-height list clipping for existing Hexa.NET.ImGui contexts.</Description>
+    <PackageTags>hexa;imgui;immediate-mode;layout;controls;fluent</PackageTags>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>

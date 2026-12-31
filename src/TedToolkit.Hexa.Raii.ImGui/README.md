@@ -4,7 +4,7 @@
 
 RAII-style scope wrappers for [Hexa.NET.ImGui](https://github.com/HexaEngine/Hexa.NET.ImGui), enabling safe and ergonomic use of ImGui's `Begin`/`End` and `Push`/`Pop` API pairs via C# `using` statements.
 
-Part of the [TedToolkit.Hexa.Raii](https://github.com/TedToolkit/TedToolkit.Hexa.Raii) project.
+Part of the [TedToolkit.Hexa](https://github.com/TedToolkit/TedToolkit.Hexa) project.
 
 ## Installation
 
@@ -105,4 +105,4 @@ net6.0 · net7.0 · net8.0 · net9.0 · net10.0 · net11.0 · netstandard2.0 · 
 
 ## License
 
-Licensed under the [MIT License](https://github.com/TedToolkit/TedToolkit.Hexa.Raii/blob/development/LICENSE).
+Licensed under the [MIT License](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/LICENSE).

@@ -2,8 +2,8 @@
 
 Design experiment for [#22](https://github.com/TedToolkit/TedToolkit.Hexa/issues/22).
 This slice targets a toolbar in an existing ImGui frame. The [Fluent API](fluent.md)
-extends this original design with single-line input. The UI project is a
-non-packable prototype. It depends on the existing RAII package and ImGui.
+extends this original design with single-line input. Core UI depends on
+the existing ImGui RAII package and Hexa.NET.ImGui. Styles depends on UI.
 The RAII packages keep their targets and do not reference UI.
 
 ## Decision

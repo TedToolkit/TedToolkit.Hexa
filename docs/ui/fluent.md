@@ -5,6 +5,61 @@ on top of the [first-frame layout decision](deferred-row.md). The caller
 owns the ImGui context, window, theme and application state. Create a local
 `Ui` inside a visible window. There is no hidden service lookup.
 
+## Compose views
+
+Create stateful views once. Give each its own inputs and a small result or
+read-only property. Each view can create a local `Ui` value. It has no state
+and uses the current ImGui context. Repeated views in one parent need unique
+ImGui IDs. Keep row handles and scopes inside the current draw.
+
+```csharp
+using TedToolkit.Hexa.UI;
+using TedToolkit.Hexa.UI.Styles;
+
+public sealed class DraftEditor
+{
+    private string _text = "";
+
+    public string? Draw()
+    {
+        var ui = new Ui();
+        ui.TextArea("##draft").Draw(ref _text);
+        var row = ui.Row();
+        var clear = row.Button("Clear").Ghost();
+        row.Spacer();
+        var send = row.Button("Send").Primary().Disabled(string.IsNullOrWhiteSpace(_text));
+        row.Draw();
+        var message = send.Clicked ? _text : null;
+        if (clear.Clicked || send.Clicked)
+            _text = "";
+        return message;
+    }
+}
+```
+
+In the [gallery](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Gallery.cs), the shell owns
+a conversation list, composer and layout settings. The list owns its search
+buffer and selection. The composer receives the selected title and layout
+values. No view retains a row, stores a delegate or needs a shared UI object.
+
+## Scope of the API
+
+The [CPUI component sources](https://github.com/DEEIX-AI/cpui/blob/18308d381af0814898cd6e10f7ba81a16f57d48e/crates/cpui/src/ui.rs)
+cover tables, trees, menus, overlays, calendars, rich text and many other
+controls. Hexa currently wraps the controls used by the sample. ImGui still
+owns input, navigation, font metrics and drawing. Use raw ImGui and RAII
+outside deferred rows for features without a Fluent wrapper.
+
+## Idle and wakeup ownership
+
+The host owns event waits and redraws. The gallery blocks on SDL events when
+idle and wakes periodically for an active text caret. It suspends drawing
+while minimized. The planned optional SDL3 host should coalesce worker
+notifications into one wake event, handle missed wakeups and schedule caret
+or animation deadlines. See the DevAgents [scheduler](https://github.com/TedToolkit/DevAgents/blob/a296b7699eeccdcd2ea715df0287d2530ac63523/src/DevAgents.ImGui.Controls/RenderScheduler.cs)
+and [event loop](https://github.com/TedToolkit/DevAgents/blob/a296b7699eeccdcd2ea715df0287d2530ac63523/src/DevAgents.ImGui.Controls/DesktopWindow.cs).
+Applications with their own render loop keep it. Neither UI package starts a loop.
+
 ## Appearance belongs to the host
 
 The library inherits the current ImGui font, colors, rounding, padding and
@@ -143,7 +198,7 @@ Measure edits and application work separately. A bounded stack buffer,
 inline row storage and direct generic calls avoid per-item closures, boxed
 values and growable scratch collections.
 
-Run the [gallery](../../samples/TedToolkit.Hexa.UI.Gallery/Gallery.cs) to exercise
+Run the [gallery](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Gallery.cs) to exercise
 the search row, a multiline local composer and settings. The sample builds
 its labels and filter index once. Actual text changes return new strings.
 The native clipper owns native memory for each enumeration. Never copy its

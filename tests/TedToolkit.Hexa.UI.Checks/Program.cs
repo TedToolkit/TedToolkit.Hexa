@@ -4,6 +4,7 @@ using Hexa.NET.ImGui;
 
 using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI;
+using TedToolkit.Hexa.UI.Gallery;
 using TedToolkit.Hexa.UI.Styles;
 
 var context = ImGui.CreateContext();
@@ -66,10 +67,34 @@ try
     Console.WriteLine($"Layout, host styles and interaction passed. {AllocationCheck.Samples} warmed rows allocated {bytes} managed bytes.");
     Require(bytes == 0, "warmed row allocation budget");
     FluentChecks.Run(io);
+    CheckGallery(styled: false);
+    CheckGallery(styled: true);
 }
 finally
 {
     ImGui.DestroyContext(context);
+}
+
+static void CheckGallery(bool styled)
+{
+    var gallery = new Gallery(styled);
+    for (var frame = -AllocationCheck.Warmup; frame < AllocationCheck.Samples; frame++)
+    {
+        ImGui.NewFrame();
+        try
+        {
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            gallery.Draw();
+            var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            if (frame >= 0 && bytes != 0)
+                throw new InvalidOperationException($"Gallery styled={styled}, frame {frame} allocated {bytes} bytes.");
+        }
+        finally
+        {
+            ImGui.EndFrame();
+        }
+    }
+    Console.WriteLine($"Gallery styled={styled} allocated 0 managed bytes in {AllocationCheck.Samples} warmed frames.");
 }
 
 static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
