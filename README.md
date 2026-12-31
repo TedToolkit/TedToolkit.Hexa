@@ -1,11 +1,12 @@
-# TedToolkit.Hexa.Raii
+# TedToolkit.Hexa
 
 [![Build](https://github.com/TedToolkit/TedToolkit.Hexa.Raii/actions/workflows/build.yml/badge.svg)](https://github.com/TedToolkit/TedToolkit.Hexa.Raii/actions/workflows/build.yml)
 
 Zero-allocation `readonly ref struct` RAII scope wrappers for the [Hexa.NET](https://github.com/HexaEngine) family of ImGui bindings. Replace manual `Begin`/`End` and `Push`/`Pop` call pairs with C# `using` statements that guarantee cleanup on scope exit.
 
-The [deferred row experiment](docs/ui/deferred-row.md) explores first-frame
-layout with native ImGui interaction. It is separate from the published RAII packages.
+Open `TedToolkit.Hexa.slnx` for the existing RAII packages and the
+[Fluent UI project](docs/ui/fluent.md). See the [row architecture](docs/ui/deferred-row.md)
+for the first-frame layout decision. The UI projects are separate from the published RAII packages.
 
 ## Packages
 

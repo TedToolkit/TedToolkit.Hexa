@@ -13,7 +13,9 @@ concurrency:
 jobs:
   run-build-project:
     if: github.ref != 'refs/heads/main'
-    uses: TedToolkit/TedToolkit/.github/workflows/build.yml@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+    uses: TedToolkit/TedToolkit/.github/workflows/build.yml@31ddb44ee8bd964be7c337a560590be0ac2b9253
+    with:
+      solution: TedToolkit.Hexa.slnx
 
   publish:
     if: github.ref == 'refs/heads/main'
@@ -23,6 +25,8 @@ jobs:
       id-token: write
     steps:
       - uses: TedToolkit/TedToolkit/.github/actions/publish-nuget@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+        env:
+          BUILD_SOLUTION: TedToolkit.Hexa.slnx
         with:
           nuget-user: ArchiTed
           vars: ${{ toJSON(vars) }}
