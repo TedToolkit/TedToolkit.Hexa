@@ -18,6 +18,13 @@ var markdown = args.Contains("--markdown");
 var snapshot = Array.IndexOf(args, "--snapshot");
 if (snapshot == args.Length - 1 && snapshot >= 0)
     throw new ArgumentException("Expected a PNG path after --snapshot.");
+if (args.Contains("--viewport"))
+{
+    var driver = args.Contains("--vulkan") ? "vulkan" : args.Contains("--d3d12") ? "direct3d12" : null;
+    new ModelWindow(driver).Run("Hexa Mesh Gallery", narrow ? NarrowWidth : WindowWidth, WindowHeight,
+        snapshot < 0 ? null : args[snapshot + 1]);
+    return;
+}
 var jade = args.Contains("--jade");
 var indigo = args.Contains("--indigo");
 if (jade && indigo)

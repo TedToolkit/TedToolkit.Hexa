@@ -40,7 +40,14 @@ public abstract class DesktopWindow
     /// <summary>Draws a frame. Return true to schedule another frame for animation.</summary>
     protected abstract bool Draw();
 
-    /// <summary>Runs the desktop session or captures a hidden software-rendered snapshot.</summary>
+    /// <summary>Create the renderer used for presentation and ImGui texture handles.</summary>
+    protected virtual unsafe SDLRendererPtr CreateRenderer(SDLWindowPtr window, bool snapshot) =>
+        snapshot ? SDL.CreateRenderer(window, "software") : SDL.CreateRenderer(window, (byte*)null);
+
+    /// <summary>Release the renderer after ImGui has finished consuming its textures.</summary>
+    protected virtual void DestroyRenderer(SDLRendererPtr renderer) => SDL.DestroyRenderer(renderer);
+
+    /// <summary>Runs the desktop session or captures a hidden snapshot.</summary>
     public unsafe void Run(string title, int width, int height, string? snapshot = null)
     {
         if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
@@ -55,7 +62,7 @@ public abstract class DesktopWindow
         try
         {
             Check(!window.IsNull);
-            renderer = snapshot is null ? SDL.CreateRenderer(window, (byte*)null) : SDL.CreateRenderer(window, "software");
+            renderer = CreateRenderer(window, snapshot is not null);
             Check(!renderer.IsNull);
             var target = (Backend.SDLRenderer*)renderer.Handle;
             ImGuiImplSDL3.SetCurrentContext(context);
@@ -159,7 +166,7 @@ public abstract class DesktopWindow
             LayoutStorage.Release();
             ImGui.DestroyContext(context);
             if (!renderer.IsNull)
-                SDL.DestroyRenderer(renderer);
+                DestroyRenderer(renderer);
             if (!window.IsNull)
                 SDL.DestroyWindow(window);
             SDL.Quit();

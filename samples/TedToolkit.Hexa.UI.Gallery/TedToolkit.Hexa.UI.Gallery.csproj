@@ -15,5 +15,6 @@
     <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Themes/TedToolkit.Hexa.UI.Themes.csproj" />
     <ProjectReference Include="../../src/TedToolkit.Hexa.UI.SDL3/TedToolkit.Hexa.UI.SDL3.csproj" />
     <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Markdown/TedToolkit.Hexa.UI.Markdown.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Viewport/TedToolkit.Hexa.UI.Viewport.csproj" />
   </ItemGroup>
 </Project>

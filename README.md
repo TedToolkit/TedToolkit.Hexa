@@ -306,9 +306,9 @@ See [measurement details and ranges](docs/ui/verification.md#first-glyphs-and-st
 
 | Directory | Contents |
 | --- | --- |
-| [src](src/) | RAII libraries and Fluent UI |
+| [src](src/) | RAII libraries, Fluent UI and optional mesh rendering |
 | [tests](tests/) | Offscreen interaction, layout and allocation checks |
-| [benchmarks](benchmarks/) | RAII and [Fluent UI benchmarks](docs/ui/verification.md#button-and-layout-benchmarks) |
+| [benchmarks](benchmarks/) | [Mesh](docs/ui/viewport.md#checks), RAII and [Fluent UI benchmarks](docs/ui/verification.md#button-and-layout-benchmarks) |
 | [samples](samples/) | RAII console and SDL3 gallery |
 | [build](build/) | RAII generator that writes ignored sources into `src/` |
 
@@ -352,7 +352,40 @@ The optional [rich text and icons](src/TedToolkit.Hexa.UI.RichText/README.md),
 [SDL3 host](src/TedToolkit.Hexa.UI.SDL3/README.md) and
 [Markdown adapter](src/TedToolkit.Hexa.UI.Markdown/README.md) have separate
 preview packages. Build the gallery in Release to create them locally.
-These four are outside the seven-package publication list.
+The three [mesh and viewport packages](docs/ui/viewport.md) are also
+previews. The seven published package paths remain unchanged.
+
+## 3D mesh viewport
+
+```powershell
+dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --viewport
+```
+
+![Flange assembly in the SDL GPU viewport](docs/ui/viewport.png)
+
+Drag to orbit and scroll to zoom. Toggle the fasteners, exploded view,
+orthographic projection and supersampling. The [sample](samples/TedToolkit.Hexa.UI.Gallery/ModelWindow.cs)
+uses four uploaded meshes to draw 18 parts. Prepare a resource in
+`GpuWindow.Ready()` with `_body = Device.CreateMesh(vertices, indices)`
+and create one `_panel = new Viewport(Device)` per panel. Inside `Draw()` use
+
+```csharp
+using var window = Ui.Window("Assembly").FillViewport().Draw();
+using var view = window.Viewport(_panel).Draw();
+view.Mesh(_body).Color(steel).Draw();
+view.Mesh(_bolt).Transform(placement).Color(brass).Draw();
+```
+
+The mesh reference identifies the uploaded buffers. Camera movement,
+color changes and repeated placements reuse them. Unchanged declarations
+reuse the previous color texture. The input consists of local float
+positions, normals and 32-bit indices. No geometry kernel is required.
+At 800 × 480, the [offscreen benchmark](docs/ui/viewport.md#offscreen-cost)
+with 18 occurrences of a 1,024-triangle mesh took 0.18–0.25 µs per static
+declaration frame and 0.34–0.44 ms per orbit frame on Windows x64
+(D3D12 and Vulkan). Both paths recorded **0 repeat uploads and 0 B** of
+managed allocations in the timed batches. See [ownership and device
+requirements](docs/ui/viewport.md).
 
 ## Packages
 

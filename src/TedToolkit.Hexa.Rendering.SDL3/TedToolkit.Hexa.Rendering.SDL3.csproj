@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
+  <PropertyGroup>
+    <TargetFrameworks>net7.0;net8.0;net9.0</TargetFrameworks>
+    <Title>TedToolkit.Hexa.Rendering.SDL3</Title>
+    <Description>Depth-tested indexed triangles and shared SDL GPU textures.</Description>
+    <PackageTags>hexa;rendering;3d;sdl3</PackageTags>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/TedToolkit.Hexa.Rendering/TedToolkit.Hexa.Rendering.csproj" />
+    <PackageReference Include="Hexa.NET.SDL3" />
+    <EmbeddedResource Include="Shaders/*.spv;Shaders/*.dxil;Shaders/*.metal" />
+  </ItemGroup>
+</Project>

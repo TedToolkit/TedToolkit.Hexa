@@ -43,8 +43,8 @@ function Test-HexaPackage([string] $Id, [string[]] $Dependencies) {
             throw "Unexpected target frameworks in $Id ($($groups.targetFramework -join ', '))"
         }
         foreach ($group in $groups) {
-            $references = @($group.dependency)
-            if (Compare-Object $Dependencies @($references.id)) {
+            $references = @($group.dependency | Where-Object { $_ })
+            if (Compare-Object $Dependencies @($references | ForEach-Object { $_.id })) {
                 throw "Unexpected dependencies in $Id for $($group.targetFramework)"
             }
             foreach ($reference in $references) {
@@ -62,6 +62,9 @@ Test-HexaPackage 'TedToolkit.Hexa.UI' @('TedToolkit.Hexa.Raii.ImGui', 'Hexa.NET.
 Test-HexaPackage 'TedToolkit.Hexa.UI.Styles' @('TedToolkit.Hexa.UI')
 Test-HexaPackage 'TedToolkit.Hexa.UI.Themes' @('TedToolkit.Hexa.UI.Styles')
 if ($IncludeOptional) {
+    Test-HexaPackage 'TedToolkit.Hexa.Rendering' @()
+    Test-HexaPackage 'TedToolkit.Hexa.Rendering.SDL3' @('TedToolkit.Hexa.Rendering', 'Hexa.NET.SDL3')
+    Test-HexaPackage 'TedToolkit.Hexa.UI.Viewport' @('TedToolkit.Hexa.Rendering.SDL3', 'TedToolkit.Hexa.UI.SDL3')
     Test-HexaPackage 'TedToolkit.Hexa.UI.Motion' @('TedToolkit.Hexa.UI')
     Test-HexaPackage 'TedToolkit.Hexa.UI.RichText' @('TedToolkit.Hexa.UI')
     Test-HexaPackage 'TedToolkit.Hexa.UI.SDL3' @('TedToolkit.Hexa.UI', 'Hexa.NET.SDL3', 'Hexa.NET.ImGui.Backends.SDL3')

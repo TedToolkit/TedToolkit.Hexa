@@ -13,3 +13,6 @@ requests a frame even when idle. Shutdown disconnects the wake signal and
 requests cancellation from token-aware handlers without blocking for I/O.
 
 See the [Gallery host](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/samples/TedToolkit.Hexa.UI.Gallery/Program.cs).
+
+For shared GPU textures, use the optional [viewport host](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/viewport.md).
+Ordinary desktop windows keep their default renderer and software snapshots.

@@ -43,6 +43,8 @@ jobs:
         run: dotnet run --project tests/TedToolkit.Hexa.UI.AnalyzerChecks -c Release --no-build
       - name: Check native layout, interaction and allocations
         run: dotnet run --project tests/TedToolkit.Hexa.UI.Checks -c Release --no-build
+      - name: Check mesh ownership, invalidation and per-frame allocations
+        run: dotnet run --project tests/TedToolkit.Hexa.Rendering.Checks -c Release --no-build
       - name: Verify UI package contents and dependency direction
         run: ./build/verify-ui-packages.ps1 -IncludeOptional
 

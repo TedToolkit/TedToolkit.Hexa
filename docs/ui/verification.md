@@ -663,6 +663,11 @@ HEXUI001 fix, compares comments and whitespace, and recompiles. Stored
 builders, unrelated methods and completed declarations stay diagnostic-free.
 The diagnostic ships with the generator. Only the IDE fix uses Workspaces.
 
+## Mesh viewport
+
+The [rendering checks and benchmarks](viewport.md#checks) cover mesh
+lifetime, change detection, stable allocation and optional GPU pixels.
+
 ## Package contract
 
 Release builds use the same NuGet props as the RAII packages. Each UI package
@@ -683,6 +688,9 @@ optional stack-only bindings need .NET 9 support for by-ref-like generics.
 | TedToolkit.Hexa.UI.Motion (preview) | UI |
 | TedToolkit.Hexa.UI.SDL3 (preview) | UI, Hexa.NET.SDL3 and Hexa.NET.ImGui.Backends.SDL3 |
 | TedToolkit.Hexa.UI.Markdown (preview) | UI, ktsu.ImGui.Markdown and ktsu.ImGui.SyntaxHighlighting |
+| TedToolkit.Hexa.Rendering (preview) | .NET only |
+| TedToolkit.Hexa.Rendering.SDL3 (preview) | Rendering and Hexa.NET.SDL3 |
+| TedToolkit.Hexa.UI.Viewport (preview) | Rendering.SDL3 and UI.SDL3 |
 
 All use the repository version. Styles is optional and has a one-way
 dependency on UI. The published RAII libraries remain independent of all three.
@@ -690,7 +698,7 @@ dependency on UI. The published RAII libraries remain independent of all three.
 ## Delivery
 
 The [workflow](../../.github/workflows/build.yml) passes the same seven package
-paths to the shared build and publication actions. The four preview packages
+paths to the shared build and publication actions. The seven preview packages
 are built and inspected in Windows CI only for validation. The Windows `ui-checks`
 job gates release PR automation on development and publication on main.
 Branch protection is managed separately in GitHub. A failed workflow and

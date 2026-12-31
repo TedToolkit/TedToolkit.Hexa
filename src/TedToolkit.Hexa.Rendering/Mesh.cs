@@ -1,0 +1,50 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+
+namespace TedToolkit.Hexa.Rendering;
+
+/// <summary>Interleaved object-space position and normal. Split vertices at hard edges.</summary>
+[StructLayout(LayoutKind.Sequential)]
+public readonly record struct Vertex(Vector3 Position, Vector3 Normal);
+
+/// <summary>Immutable geometry on one device. Create it once per revision, outside the draw loop.</summary>
+public abstract class Mesh : IDisposable
+{
+    internal object Owner { get; }
+
+    /// <summary>True after the device buffers have been retired.</summary>
+    public bool IsDisposed { get; private set; }
+
+    /// <summary>Pass the backend-private ownership token shared by the device's render targets.</summary>
+    protected Mesh(object owner) => Owner = owner ?? throw new ArgumentNullException(nameof(owner));
+
+    /// <summary>Validate the triangle list before allocating any device buffers.</summary>
+    public static void Validate(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
+    {
+        if (vertices.IsEmpty || indices.IsEmpty || indices.Length % 3 != 0)
+            throw new ArgumentException("Expected vertices and complete indexed triangles.");
+        foreach (ref readonly var v in vertices)
+        {
+            if (!float.IsFinite(v.Position.LengthSquared()) ||
+                !float.IsFinite(v.Normal.LengthSquared()) || v.Normal.LengthSquared() == 0)
+                throw new ArgumentException("Expected finite positions and nonzero normals.", nameof(vertices));
+        }
+        foreach (var index in indices)
+            if (index >= vertices.Length) throw new ArgumentOutOfRangeException(nameof(indices));
+    }
+
+    /// <summary>Release native buffers once.</summary>
+    public void Dispose()
+    {
+        if (IsDisposed) return;
+        IsDisposed = true;
+        Release();
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Release backend resources.</summary>
+    protected abstract void Release();
+}
+
+/// <summary>One occurrence of an uploaded mesh in a frame.</summary>
+public readonly record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Vector4 Color);
