@@ -17,6 +17,21 @@ jobs:
     with:
       solution: TedToolkit.Hexa.slnx
 
+  ui-checks:
+    if: github.ref != 'refs/heads/main'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Generate RAII scopes
+        run: dotnet run --project tools/TedToolkit.Hexa.Raii.Generator -c Release
+      - name: Check native layout, interaction and allocations
+        run: dotnet run --project TedToolkit.Hexa.UI.Checks -c Release
+
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -32,7 +47,7 @@ jobs:
           vars: ${{ toJSON(vars) }}
 
   release-pr:
-    needs: run-build-project
+    needs: [run-build-project, ui-checks]
     if: github.ref == 'refs/heads/development'
     runs-on: ubuntu-latest
     permissions:

@@ -1,12 +1,27 @@
 # TedToolkit.Hexa
 
-[![Build](https://github.com/TedToolkit/TedToolkit.Hexa.Raii/actions/workflows/build.yml/badge.svg)](https://github.com/TedToolkit/TedToolkit.Hexa.Raii/actions/workflows/build.yml)
+[![Build](https://github.com/TedToolkit/TedToolkit.Hexa/actions/workflows/build.yml/badge.svg)](https://github.com/TedToolkit/TedToolkit.Hexa/actions/workflows/build.yml)
 
 Zero-allocation `readonly ref struct` RAII scope wrappers for the [Hexa.NET](https://github.com/HexaEngine) family of ImGui bindings. Replace manual `Begin`/`End` and `Push`/`Pop` call pairs with C# `using` statements that guarantee cleanup on scope exit.
 
 Open `TedToolkit.Hexa.slnx` for the existing RAII packages and the
 [Fluent UI project](docs/ui/fluent.md). See the [row architecture](docs/ui/deferred-row.md)
 for the first-frame layout decision. The UI projects are separate from the published RAII packages.
+
+## Try the gallery
+
+From the repository root with the .NET 11 SDK, generate the ignored RAII
+sources, run the offscreen checks and start the standalone SDL3 sample.
+
+```powershell
+dotnet run --project tools/TedToolkit.Hexa.Raii.Generator -c Release
+dotnet run --project TedToolkit.Hexa.UI.Checks -c Release
+dotnet run --project TedToolkit.Hexa.UI.Gallery -c Release
+```
+
+The gallery includes a local composer, a searchable list of 10,000 rows,
+spacing controls and a theme switch. It sends no messages. The core UI
+library works in an existing ImGui context without SDL3.
 
 ## Packages
 
