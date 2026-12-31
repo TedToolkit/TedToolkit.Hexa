@@ -6,7 +6,7 @@ using TedToolkit.Hexa.UI;
 namespace TedToolkit.Hexa.UI.Benchmark;
 
 // The checks compile these same workloads without taking a BenchmarkDotNet dependency.
-internal sealed class CostScenes
+internal sealed partial class CostScenes
 {
     internal enum Scene { Toolbar, DirectEvents, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional, Window, Child, ReusedChild }
 

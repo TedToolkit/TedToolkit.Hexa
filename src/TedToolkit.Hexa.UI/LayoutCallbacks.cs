@@ -11,9 +11,19 @@ internal delegate T ReadValue<T>(in RowItem item);
 
 // Store indices, never spans or caller refs. A list belongs to one root and survives frame resets.
 internal readonly record struct LayoutCallback(
-    LayoutData Owner, int Index, Delegate Handler, object? State, Delegate? Reader, InvokeCallback Invoke, bool Right)
+    LayoutData Owner, int Index, object Handler, object? State, Delegate? Reader, InvokeCallback? Invoke, int Order)
 {
     internal T Value<T>() => ((ReadValue<T>)Reader!)(in Owner.Span[Index]);
+
+    // A hit can precede an editor already in the queue or come from a button
+    // configured after a later sibling. Preserve subscription order in either case.
+    internal static void Queue(LayoutData owner, int index, object handler, int order)
+    {
+        var pending = owner.Root.Callbacks!;
+        var position = pending.Count;
+        while (position > 0 && pending[position - 1].Order > order) position--;
+        pending.Insert(position, new(owner, index, handler, null, null, null, order));
+    }
 
     internal static void Dispatch(List<LayoutCallback>? pending)
     {
@@ -22,9 +32,14 @@ internal readonly record struct LayoutCallback(
         {
             foreach (ref readonly var callback in CollectionsMarshal.AsSpan(pending))
             {
+                if (callback.Invoke is null)
+                {
+                    ButtonBuilder.Invoke(callback.Handler);
+                    continue;
+                }
                 ref readonly var item = ref callback.Owner.Span[callback.Index];
                 if (item.Kind == ItemKind.Button && !item.Action.Finished) continue;
-                if (callback.Right ? item.Action.RightClicked : item.Action.Clicked || item.Changed)
+                if (item.Action.Clicked || item.Changed)
                     callback.Invoke(in callback);
             }
         }

@@ -41,6 +41,15 @@ internal static class TextMeasurementChecks
                 Console.WriteLine("Gallery CJK font metrics matched.");
             }
 
+            // Include the hidden ID in the UTF-8 budget. Exercise 63 and 64 bytes
+            // with identical visible captions, then a much longer suffix and a short one.
+            var prefix = "保存###";
+            var boundary = prefix + new string('a', 63 - System.Text.Encoding.UTF8.GetByteCount(prefix));
+            var longer = boundary + "b";
+            var longId = prefix + new string('界', 96);
+            var expectedWidth = Frame(normal, label: boundary);
+            Require(Frame(normal, label: longer) == expectedWidth && Frame(normal, label: longId) == expectedWidth
+                && Frame(normal, label: prefix + "x") == expectedWidth, "caption cache boundary");
             CheckPathSwitch(io);
             var original = Frame(normal);
             Require(Frame(wide) != original, "different typeface metrics at identical size");
@@ -58,7 +67,7 @@ internal static class TextMeasurementChecks
                 var before = GC.GetAllocatedBytesForCurrentThread();
                 if ((i & 31) == 0) LayoutStorage.InvalidateTextMeasurements();
                 Frame((i & 1) == 0 ? normal : wide, (i & 2) == 0 ? 1 : 1.25f,
-                    (i & 4) == 0 ? Save : Localized, (i & 8) != 0, (i & 16) != 0, (i & 32) != 0);
+                    (i & 4) == 0 ? Save : (i & 64) == 0 ? Localized : longId, (i & 8) != 0, (i & 16) != 0, (i & 32) != 0);
                 Require(i < 0 || GC.GetAllocatedBytesForCurrentThread() == before, "measurement allocation");
             }
             Console.WriteLine($"Font, DPI, localization, overflow and spacer transitions passed. {AllocationCheck.Samples} frames allocated 0 managed bytes.");
@@ -96,10 +105,13 @@ internal static class TextMeasurementChecks
             {
                 using var window = Ui.Window("Measurements").FillViewport().Borderless().Draw();
                 var row = window.Row();
-                var first = row.Button("Open");
+                // Cross the inline encoding limit between press and release.
+                // The visible text and layout path can change, the ### identity must survive.
+                const string longCaption = "Open document with additional information about its destination###open";
+                var first = row.Button(mixed ? longCaption : "Open###open");
                 first.OnClick(static () => _activations++).Draw();
                 if (mixed) row.Spacer();
-                row.Button("Open").OnClick(static () => throw new Exception("wrong button activated")).Draw();
+                row.Button(mixed ? longCaption : "Open###open").OnClick(static () => throw new Exception("wrong button activated")).Draw();
                 row.Dispose();
                 return (first.Min + first.Max) / 2;
             }

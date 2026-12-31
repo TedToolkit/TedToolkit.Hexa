@@ -65,6 +65,9 @@ public readonly ref partial struct Layout
         else if (width.HasValue && AvailableWidth(width) != root.Width)
             throw new InvalidOperationException("Cannot resize a layout after requesting a result.");
 
+        // Reserve once per submission so a first press has no allocation cost.
+        if (root.EventCount > 0)
+            (root.Callbacks ??= []).EnsureCapacity(root.EventCount);
         root.State = RowState.Drawing;
         try
         {

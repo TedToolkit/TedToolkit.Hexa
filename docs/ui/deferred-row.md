@@ -67,6 +67,15 @@ DPI scale, fallback character or atlas texture generation invalidates reuse.
 Text with a local font size override is always measured under that override.
 The layout recomputes padding, gaps, widths, positions and visibility each time.
 
+Each measurement entry reserves 64 inline bytes for a zero-terminated UTF-8
+caption. For an ordinary button with at most 63 encoded bytes, measurement
+and native submission reuse that encoding. The budget includes the hidden
+ID after `##` or `###`. Longer captions use the complete string through the
+standard Hexa.NET overload. No native pointer survives either call. Reusing
+a slot for another language or a longer label replaces its cached contents.
+Clipped text contributes the assigned width to the native group even when
+the full text would extend past the right edge.
+
 After editing glyph metrics or remapping glyphs in place with unchanged
 font identity, call `LayoutStorage.InvalidateTextMeasurements()` on the
 render thread before drawing. `LayoutStorage.Reserve()` can preallocate

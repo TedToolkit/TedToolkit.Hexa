@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using LayerAnchor = TedToolkit.Hexa.UI.Anchor;
 using System.Runtime.CompilerServices;
 
@@ -143,6 +144,7 @@ public readonly ref partial struct Layout
     }
 
     /// <summary>Queues a native button. Read its result after the root draws.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public RowButton Button(string label, int span = 1, Anchor anchor = default, float minWidth = 0)
     {
         ArgumentException.ThrowIfNullOrEmpty(label);
@@ -152,12 +154,17 @@ public readonly ref partial struct Layout
         if (_lease.Data is null) return default;
         var data = PrepareAppend(span, anchor);
         data.HasLabels = true;
+#if NET8_0_OR_GREATER
+        // Reset clears every reference-containing slot. Newly grown arrays are
+        // zero initialized too. Expose that slot without copying a blank RowItem.
+        CollectionsMarshal.SetCount(data.Items, data.Items.Count + 1);
+#else
         data.Items.Add(default);
+#endif
         ref var item = ref data.Span[^1];
         item.Kind = ItemKind.Button;
         item.Span = span;
         item.Anchor = anchor;
-        // The new slot is already zeroed. Initialize the caption in place.
         item.Action.Button.Label = label;
         item.Width = minWidth;
         return new(new ItemSlot(_lease, data.Items.Count - 1));
@@ -175,6 +182,7 @@ public readonly ref partial struct Layout
         return new ItemSlot(_lease, data.Items.Count - 1);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private LayoutData PrepareAppend(int span, Anchor anchor)
     {
         var data = _lease.Get(RowState.Collecting);
@@ -342,6 +350,7 @@ public readonly ref partial struct Layout
                 throw new InvalidOperationException("Invalid component size.");
             if (item.Kind == ItemKind.Container && preferred == Vector2.Zero)
                 continue;
+            if (item.Kind == ItemKind.Text) item.Width = preferred.X;
             item.Size = new Vector2(data.Mode == LayoutMode.Grid ? limit : Math.Clamp(MathF.Ceiling(preferred.X), 1, limit),
                 MathF.Max(1, MathF.Ceiling(preferred.Y)));
             if (data.Mode == LayoutMode.Wrap && cursor.X > 0 && cursor.X + item.Size.X > width)
@@ -442,8 +451,19 @@ public readonly ref partial struct Layout
             else if (item.Kind == ItemKind.Text)
             {
                 using var font = ImGuiRaii.Font(default, item.FontSize, enable: item.FontSize > 0);
-                using var unwrapped = ImGuiRaii.TextWrapPos(-1);
-                new Ui().Text(item.Label!, item.TextColor);
+                if (item.Width > item.Size.X)
+                {
+                    // A clip rectangle only affects rendering. TextUnformatted would
+                    // still expand the native group to the full, unclipped width.
+                    var color = item.TextColor is { } tint ? ImGui.GetColorU32(tint) : ImGui.GetColorU32(ImGuiCol.Text);
+                    ImGui.GetWindowDrawList().AddText(start, color, item.Label!);
+                    ImGui.Dummy(item.Size);
+                }
+                else
+                {
+                    using var unwrapped = ImGuiRaii.TextWrapPos(-1);
+                    new Ui().Text(item.Label!, item.TextColor);
+                }
             }
             else if (item.Inline)
             {
@@ -473,9 +493,25 @@ public readonly ref partial struct Layout
 
     private static void SubmitButton(LayoutData data, int index, ref ButtonData action, float width)
     {
-        action.Clicked = action.Button.Activate(width, action.Button.Running,
-            action.Finished && action.ListenRight, out action.RightClicked);
-        if (action.Clicked) data.ClickedIndex = index;
+        ref readonly var button = ref action.Button;
+        var listen = action.Finished && button.Secondary is not null;
+        bool right;
+        if (!button.Running && button.Plain && !WindowScope.Hidden)
+        {
+            action.Clicked = data.Measurements.Button(index, button.Label, width);
+            right = listen && ImGui.IsItemClicked(ImGuiMouseButton.Right);
+        }
+        else
+        {
+            action.Clicked = button.Activate(width, button.Running, listen, out right);
+        }
+        if (action.Clicked)
+        {
+            data.ClickedIndex = index;
+            if (action.Finished && button.Primary is { } primary)
+                LayoutCallback.Queue(data, index, primary, action.PrimaryOrder);
+        }
+        if (right) LayoutCallback.Queue(data, index, button.Secondary!, action.SecondaryOrder);
     }
 
     private static int Hit(ReadOnlySpan<RowItem> items, Vector2 mouse)

@@ -143,9 +143,9 @@ geometry across all parent and child draw lists.
 
 | Scene | Median extra UI time | UI delta | UI range | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: |
-| Window | +11 ns | +1.5% | +0.4% to +2.3% | +0.2% |
-| Child, inline | +67 ns | +4.0% | +3.7% to +4.9% | +2.4% |
-| Child, reused | +62 ns | +4.3% | −28.3% to +4.8% | +2.3% |
+| Window | +12 ns | +2.0% | +1.5% to +2.2% | +0.4% |
+| Child, inline | +40 ns | +2.7% | +1.9% to +4.1% | +1.5% |
+| Child, reused | +43 ns | +2.9% | +2.2% to +2.9% | +1.3% |
 
 The runner uses the same short pairs as the event benchmark below.
 [Builder checks](../../tests/TedToolkit.Hexa.UI.Checks/BuilderChecks.cs)
@@ -179,22 +179,84 @@ outside, so the handlers do not execute during timing.
 
 | Mode and scene | Median extra UI time | UI delta | UI range | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: |
-| Events, direct toolbar | +101 ns | +6.1% | +3.4% to +6.7% | +3.8% |
-| Events, primary only | +323 ns | +23.1% | +22.1% to +23.9% | +12.2% |
-| Events, one secondary | +338 ns | +23.7% | +21.9% to +24.1% | +12.6% |
-| Events, four secondary | +374 ns | +26.2% | +25.0% to +27.2% | +13.9% |
-| Layout, remeasured | +325 ns | +23.3% | +22.2% to +26.8% | +12.2% |
-| Layout, known native width | +472 ns | +36.5% | +35.6% to +40.7% | +18.3% |
-| Layout, alternating translations | +486 ns | +31.1% | +30.3% to +35.2% | +17.4% |
-| Layout, alternating sibling count | +369 ns | +28.9% | +27.6% to +32.9% | +14.4% |
+| Events, direct toolbar | +102 ns | +5.6% | +5.1% to +5.8% | +3.3% |
+| Events, primary only | +138 ns | +9.0% | +8.5% to +16.9% | +4.9% |
+| Events, one secondary | +124 ns | +8.4% | +7.5% to +10.4% | +4.7% |
+| Events, four secondary | +144 ns | +9.4% | +9.4% to +10.2% | +5.1% |
+| Layout, remeasured | +134 ns | +8.6% | +8.1% to +9.7% | +4.4% |
+| Layout, known native width | +281 ns | +20.4% | +20.1% to +21.4% | +10.3% |
+| Layout, alternating translations | +264 ns | +15.8% | +15.2% to +17.2% | +8.6% |
+| Layout, alternating sibling count | +192 ns | +14.0% | +13.9% to +14.8% | +7.3% |
 
 [Event checks](../../tests/TedToolkit.Hexa.UI.Checks/ButtonEventChecks.cs)
 exercise real presses on two predeclared buttons and in the gap between
 them, including duplicate labels, disabled controls, wrapping, and disposal
-of copied handles. A further 1,024 warmed frames alternate press and release
+of copied handles. They also verify a primary release and secondary press in
+the same frame, including explicit state and reversed registration order.
+A further 1,024 warmed frames alternate press and release
 and check zero managed bytes on each frame. Busy and hidden scopes have
 separate coverage. Direct controls and layout submission are compared
 in the [README](../../README.md#cost-compared-with-direct-imgui).
+
+### Four-button regression check
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --row-stages 12
+```
+
+The original +18.2% at `8db799d` measured primary handlers. The original
++26.2% at `21f1c84` measured primary and secondary handlers on every
+button. In the older report even the dual-event row (+23.0%) used
+a primary-only native baseline. Comparing those percentages directly
+mixes a workload change with a regression.
+
+To compare equivalent work, use the current `--events` runner, the same
+labels, native width calculation and click queries for each revision.
+For `8db799d`, register the secondary event first on the row handle and
+finish with its original terminal `OnClick`. The direct toolbar uses the old
+two-handler overload. For `21f1c84` and the optimized build, use identical
+benchmark binaries with the corresponding UI assembly. Alternate the
+order of the three builds between passes. Each cell below is the median
+of five within-run differences against that run's own native control.
+
+| Revision | Primary only | Both on all four | CPU frame delta with both |
+| --- | ---: | ---: | ---: |
+| `8db799d` | +284 ns (+19.1%) | +329 ns (+22.1%) | +12.1% |
+| `21f1c84` | +359 ns (+22.7%) | +396 ns (+26.8%) | +14.4% |
+| Optimized | +138 ns (+9.0%) | +144 ns (+9.4%) | +5.1% |
+
+[RowStages](../../benchmarks/TedToolkit.Hexa.UI.Benchmark/RowStages.cs)
+keeps timestamps outside the paired runner. It measures inside an open
+window and draws four right-aligned buttons with no handlers, primary
+handlers or both. Rent includes storage reset. Declare includes the Fluent
+chain and `Draw()`. Close includes text measurement, positioning, native
+submission and dispatch. Three processes per build each warmed up for at
+least two seconds and reported five means over 32,768 frames. The table
+shows medians of the 15 means in nanoseconds per row. This diagnostic
+includes timer overhead. Use the paired runner for end-to-end deltas.
+
+| Registration | Rent, before → after | Declare, before → after | Close, before → after |
+| --- | ---: | ---: | ---: |
+| None | 67 → 62 | 187 → 83 | 794 → 724 |
+| Primary | 65 → 63 | 252 → 113 | 798 → 727 |
+| Both | 68 → 63 | 314 → 137 | 830 → 731 |
+
+Four buttons with both events pass through 16 configuration and lifetime
+checks before the row closes. The optimized checks still compare context,
+frame, generation and submission state. They read the live context's frame
+number in place of a separate native call. On .NET 8 and later the list
+exposes an already cleared slot for initialization. .NET 7 appends a
+default item. Only slot indices survive list growth.
+
+The previous path wrote eight callback records even while idle. Ordinary
+button handlers now use the two references already present on the builder.
+The root reserves queue capacity once per submission. Only fired button
+events enter the queue, in subscription order, alongside typed editor and
+explicit-state registrations. Short captions reuse the same UTF-8 bytes
+for measuring and drawing. Each text entry reserves 64 extra bytes for
+this cache. Longer captions take the full string path. Positioning, ID
+scopes, clipping and changing captions still cost time. The stage timings
+measure these changes together and cannot isolate one instruction's saving.
 
 ### Cached text and button rows
 

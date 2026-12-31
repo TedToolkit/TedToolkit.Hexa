@@ -101,10 +101,30 @@ internal static class CompositionChecks
         catch (InvalidOperationException) { }
         root.Submit();
         Require(right.Min.X >= button.Max.X, "grid inside wrap inside stack");
+        var current = ImGui.GetCurrentContext();
+        var other = ImGui.CreateContext();
+        try
+        {
+            ImGui.SetCurrentContext(other);
+            try { _ = button.Clicked; throw new Exception("result from a different context"); }
+            catch (InvalidOperationException) { }
+            ImGui.SetCurrentContext(default(ImGuiContextPtr));
+            try { _ = button.Clicked; throw new Exception("result without a current context"); }
+            catch (InvalidOperationException) { }
+        }
+        finally
+        {
+            ImGui.SetCurrentContext(current);
+            ImGui.DestroyContext(other);
+        }
+        Require(right.Min.X >= button.Max.X, "original context restored");
         try { child.Text("late"); throw new Exception("late addition"); }
         catch (InvalidOperationException) { }
         ImGui.EndFrame();
         ImGui.NewFrame();
+        // Validate before another layout has had a chance to recycle the slot.
+        try { _ = button.Clicked; throw new Exception("stale frame before rent"); }
+        catch (InvalidOperationException) { }
         var replacement = Ui.Current.Stack();
         replacement.Wrap().Button("New");
         replacement.Submit();

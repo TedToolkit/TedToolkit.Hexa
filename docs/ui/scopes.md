@@ -33,9 +33,13 @@ previous frame or replay a view to discover its size.
 
 Configure button events with `OnClick` and `OnRightClick` in either order.
 Finish each button with `Draw()`. Editors register a handler with `OnChange`.
-A single reusable list on the root stores the owning container, slot
-index and delegates. No reference to a caller's local is retained.
-The first registration may allocate. Each control accepts one handler per event.
+Each control accepts one handler per event. A button stores its cached
+`Action` or `AsyncAction` in its own slot with a registration number.
+Only activated handlers enter the root queue. Editors and explicit-state
+handlers keep their typed entries in that queue. The root reserves space
+at submission so a first press within the warmed capacity can be queued
+without allocating. First use and capacity growth can allocate. A handler
+can access its own state. The layout retains no reference to a caller's local.
 An immediate query such as `Clicked()` submits the current prefix without
 dispatching registered handlers.
 

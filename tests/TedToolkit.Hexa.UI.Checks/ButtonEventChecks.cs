@@ -44,6 +44,7 @@ internal static class ButtonEventChecks
                 }
             }
 
+            CheckSimultaneousEvents(io);
             CheckAsyncRight(io);
             CheckBusySecondary(io);
             var point = Draw(Wide, true, false).Second;
@@ -71,6 +72,64 @@ internal static class ButtonEventChecks
             LayoutStorage.Release();
             ImGui.DestroyContext(context);
         }
+    }
+
+    private static void CheckSimultaneousEvents(ImGuiIOPtr io)
+    {
+        // A native release and a secondary press can arrive in the same frame.
+        // Configure the secondary first, including when the primary uses explicit state.
+        var sequence = new List<int>(2);
+        Action primary = () => sequence.Add(1);
+        Action secondary = () => sequence.Add(2);
+        Vector2 Frame(bool explicitState, bool reverse)
+        {
+            ImGui.NewFrame();
+            try
+            {
+                using var window = Ui.Window("Events").Borderless().Draw();
+                using var root = window.Column();
+                using var row = root.Row();
+                var button = row.Button("Both");
+                if (reverse) button = button.OnRightClick(secondary);
+                button = explicitState
+                    ? button.OnClick(sequence, static events => events.Add(1))
+                    : button.OnClick(primary);
+                if (!reverse) button = button.OnRightClick(secondary);
+                button.Draw();
+                _ = button.Clicked();
+                Require(sequence.Count == 0, "defer both events until the root closes");
+                return (button.Min + button.Max) / 2;
+            }
+            finally { ImGui.EndFrame(); }
+        }
+
+        var trickle = io.ConfigInputTrickleEventQueue;
+        io.ConfigInputTrickleEventQueue = false;
+        try
+        {
+            for (var variant = 0; variant < 4; variant++)
+            {
+                var state = (variant & 1) != 0;
+                var reverse = (variant & 2) != 0;
+                var point = Frame(state, reverse);
+                io.AddMousePosEvent(point.X, point.Y);
+                Frame(state, reverse);
+                io.AddMouseButtonEvent(0, true);
+                Frame(state, reverse);
+                io.AddMouseButtonEvent(0, false);
+                io.AddMouseButtonEvent(1, true);
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                Frame(state, reverse);
+                Require(GC.GetAllocatedBytesForCurrentThread() == before, "first simultaneous activation allocated");
+                Require(sequence.Count == 2 && sequence[0] == (reverse ? 2 : 1) &&
+                    sequence[1] == (reverse ? 1 : 2), "dispatch in subscription order");
+                sequence.Clear();
+                io.AddMouseButtonEvent(1, false);
+                Frame(state, reverse);
+                Require(sequence.Count == 0, "no event replay");
+            }
+        }
+        finally { io.ConfigInputTrickleEventQueue = trickle; }
     }
 
     private static void CheckAsyncRight(ImGuiIOPtr io)

@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using System.Runtime.CompilerServices;
 using Hexa.NET.ImGui;
 using TedToolkit.Hexa.Raii;
@@ -8,11 +9,16 @@ namespace TedToolkit.Hexa.UI;
 // One entry per reusable declaration position, never a dictionary of past translations.
 internal struct TextMeasurements
 {
-    private struct Entry
+    // Keep short native captions in the same slot as the measured size.
+    private const int CaptionBytes = 64;
+
+    private unsafe struct Entry
     {
         internal string? Text;
         internal Vector2 Size;
         internal bool HideId;
+        internal bool Encoded;
+        internal fixed byte Caption[CaptionBytes];
     }
 
     private Entry[]? _entries;
@@ -64,11 +70,34 @@ internal struct TextMeasurements
         ref var entry = ref _entries![index];
         if (entry.Text != text || entry.HideId != hideId)
         {
-            entry.Size = ImGui.CalcTextSize(text, hideId);
+            entry.Size = MeasureChanged(ref entry, text, hideId);
             entry.Text = text;
             entry.HideId = hideId;
         }
         return entry.Size;
+    }
+
+    private static unsafe Vector2 MeasureChanged(ref Entry entry, string text, bool hideId)
+    {
+        entry.Encoded = hideId && text.Length < CaptionBytes && Encoding.UTF8.GetByteCount(text) < CaptionBytes;
+        if (!entry.Encoded) return ImGui.CalcTextSize(text, hideId);
+
+        fixed (byte* caption = entry.Caption)
+        {
+            var count = Encoding.UTF8.GetBytes(text, new Span<byte>(caption, CaptionBytes));
+            caption[count] = 0;
+            return ImGui.CalcTextSize(caption, hideId);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal readonly unsafe bool Button(int index, string label, float width)
+    {
+        ref var entry = ref _entries![index];
+        var size = new Vector2(width, 0);
+        if (!entry.Encoded) return ImGui.Button(label, size);
+        fixed (byte* caption = entry.Caption)
+            return ImGui.Button(caption, size);
     }
 
     internal readonly Vector2 Literal(int index, in RowItem item)

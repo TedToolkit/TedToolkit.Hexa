@@ -17,8 +17,8 @@ public struct ButtonBuilder
     internal string? PendingLabel;
     internal string? Hint;
     // Only Action and AsyncAction reach these slots. Both are cached references.
-    private object? _primary;
-    private object? _secondary;
+    internal object? Primary;
+    internal object? Secondary;
     private ButtonColors _colors;
     private bool _palette;
     private bool _background;
@@ -76,19 +76,19 @@ public struct ButtonBuilder
 
     /// <summary>Configure native activation, including keyboard activation. Finish with Draw.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ButtonBuilder OnClick(Action action) => this with { _primary = Handler(_primary, action) };
+    public readonly ButtonBuilder OnClick(Action action) => this with { Primary = Handler(Primary, action) };
 
     /// <summary>Configure asynchronous activation. Either running action disables the button.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ButtonBuilder OnClick(AsyncAction action) => this with { _primary = Handler(_primary, action) };
+    public readonly ButtonBuilder OnClick(AsyncAction action) => this with { Primary = Handler(Primary, action) };
 
     /// <summary>Configure a secondary mouse press. Finish with Draw.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ButtonBuilder OnRightClick(Action action) => this with { _secondary = Handler(_secondary, action) };
+    public readonly ButtonBuilder OnRightClick(Action action) => this with { Secondary = Handler(Secondary, action) };
 
     /// <summary>Configure an asynchronous secondary action.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public readonly ButtonBuilder OnRightClick(AsyncAction action) => this with { _secondary = Handler(_secondary, action) };
+    public readonly ButtonBuilder OnRightClick(AsyncAction action) => this with { Secondary = Handler(Secondary, action) };
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static object Handler(object? previous, object action)
@@ -111,22 +111,22 @@ public struct ButtonBuilder
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public readonly bool Clicked()
     {
-        if (_primary is null && _secondary is null) return Activate(0, false, false, out _);
+        if (Primary is null && Secondary is null) return Activate(0, false, false, out _);
         // Recheck both commands when a retained builder is drawn in a later frame.
-        var running = _primary is AsyncAction { IsRunning: true } || _secondary is AsyncAction { IsRunning: true };
-        var clicked = Activate(0, running, _secondary is not null, out var right);
-        if (clicked) Invoke(_primary);
-        if (right) Invoke(_secondary);
+        var running = Primary is AsyncAction { IsRunning: true } || Secondary is AsyncAction { IsRunning: true };
+        var clicked = Activate(0, running, Secondary is not null, out var right);
+        if (clicked) Invoke(Primary);
+        if (right) Invoke(Secondary);
         return clicked;
     }
 
-    private static void Invoke(object? handler)
+    internal static void Invoke(object? handler)
     {
         if (handler is Action action) action();
         else if (handler is AsyncAction command) command.Execute();
     }
 
-    private readonly bool Plain => !DisabledByCaller && !_background && Hint is null;
+    internal readonly bool Plain => !DisabledByCaller && !_background && Hint is null;
 
     internal readonly string MeasuredCaption => Caption(Running);
 

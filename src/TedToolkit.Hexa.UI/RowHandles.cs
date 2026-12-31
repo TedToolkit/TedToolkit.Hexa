@@ -5,10 +5,8 @@ namespace TedToolkit.Hexa.UI;
 internal struct ButtonData
 {
     public ButtonBuilder Button;
-    public bool Clicked;
-    public bool ListenRight;
-    public bool Finished;
-    public bool RightClicked;
+    public int PrimaryOrder, SecondaryOrder;
+    public bool Clicked, Finished;
 }
 
 /// <summary>Configure a button and request its result in place or after scope exit.</summary>
@@ -59,10 +57,7 @@ public readonly ref struct RowButton
     /// <summary>Disable this button while its secondary command runs.</summary>
     public RowButton OnRightClick(AsyncAction action)
     {
-        if (_slot.Skipped) return this;
-        ArgumentNullException.ThrowIfNull(action);
         _slot.OnRightClick(action);
-        Button.Running |= action.IsRunning;
         return this;
     }
 
@@ -82,10 +77,7 @@ public readonly ref struct RowButton
     /// <summary>Measure the current caption and submit a disabled button while busy.</summary>
     public RowButton OnClick(AsyncAction action)
     {
-        if (_slot.Skipped) return this;
-        ArgumentNullException.ThrowIfNull(action);
-        _slot.OnClick(action, static command => command.Execute());
-        Button.Running |= action.IsRunning;
+        _slot.OnClick(action);
         return this;
     }
 

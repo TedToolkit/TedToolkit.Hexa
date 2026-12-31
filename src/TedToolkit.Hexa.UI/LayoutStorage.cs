@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 using Hexa.NET.ImGui;
@@ -42,7 +43,7 @@ public static class LayoutStorage
         var context = ImGui.GetCurrentContext();
         if (context.IsNull)
             throw new InvalidOperationException("Create an ImGui context before declaring a layout.");
-        var number = ImGui.GetFrameCount();
+        var number = context.FrameCount;
         if (frame.Context != context || frame.Number != number)
         {
             if (frame.Context != context) frame.ClearMeasurements();
@@ -62,7 +63,7 @@ public static class LayoutStorage
 
     private static int NextScope(Frame frame)
     {
-        var parent = ImGui.GetID("##HexaCells");
+        var parent = ImGui.GetID("##HexaCells\0"u8);
         return CollectionsMarshal.GetValueRefOrAddDefault(frame.Scopes, parent, out _)++;
     }
 
@@ -76,8 +77,17 @@ public static class LayoutStorage
         return data;
     }
 
-    internal static bool InFrame => _current is { } frame &&
-        frame.Context == ImGui.GetCurrentContext() && !frame.Context.IsNull && frame.Number == ImGui.GetFrameCount();
+    internal static bool InFrame
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        get
+        {
+            var context = ImGui.GetCurrentContext();
+            // Only dereference the live context, never the one retained by the frame.
+            return !context.IsNull && _current is { } frame &&
+                frame.Context == context && frame.Number == context.FrameCount;
+        }
+    }
 
     private sealed class Frame
     {
@@ -128,6 +138,7 @@ internal sealed class LayoutData
     internal float Width;
     internal float? ActionLeft;
     internal List<LayoutCallback>? Callbacks;
+    internal int EventCount;
     internal bool OpenPath;
     internal bool Pending;
     internal bool ResumeChild => Submitted > 0 && Span[Submitted - 1].Child is { Pending: true };
@@ -165,6 +176,7 @@ internal sealed class LayoutData
         Width = 0;
         ActionLeft = null;
         Callbacks?.Clear();
+        EventCount = 0;
         OpenPath = Pending = false;
         HasComponents = HasLabels = HasNonButton = false;
         EditCount = ValidationPass = 0;
@@ -176,6 +188,7 @@ internal sealed class LayoutData
 
 internal readonly record struct LayoutLease(LayoutData Data, long Generation)
 {
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal LayoutData Current()
     {
         if (Data is null || Data.Generation != Generation || !LayoutStorage.InFrame)
@@ -183,6 +196,7 @@ internal readonly record struct LayoutLease(LayoutData Data, long Generation)
         return Data;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal LayoutData Get(RowState expected)
     {
         var data = Current();
@@ -198,6 +212,8 @@ internal enum RowState : byte { Collecting, Closed, Drawing, Complete, Cancelled
 internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 {
     private static readonly RowItem Empty = default;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Layout FinishButton()
     {
         if (Skipped) return default;
@@ -212,17 +228,33 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         if (!Skipped) lease.Get(RowState.Collecting).Root.EditCount++;
     }
 
-    internal void OnClick(Action action) =>
-        Register(action, null, null, static (in LayoutCallback c) => ((Action)c.Handler)());
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnClick(object action)
+    {
+        if (Skipped) return;
+        ArgumentNullException.ThrowIfNull(action);
+        ref var item = ref Configuration;
+        if (item.HasCallback) throw DuplicateEvent();
+        item.HasCallback = true;
+        item.Action.Button.Primary = action;
+        item.Action.Button.Running |= action is AsyncAction { IsRunning: true };
+        item.Action.PrimaryOrder = ++lease.Data.Root.EventCount;
+    }
 
-    internal void OnClick<TState>(TState state, Action<TState> action, bool right = false) where TState : class =>
-        Register(action, state, null, static (in LayoutCallback c) => ((Action<TState>)c.Handler)((TState)c.State!), right);
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal void OnRightClick(object action)
+    {
+        if (Skipped) return;
+        ArgumentNullException.ThrowIfNull(action);
+        ref var slot = ref Configuration.Action;
+        if (slot.Button.Secondary is not null) throw DuplicateEvent();
+        slot.Button.Secondary = action;
+        slot.Button.Running |= action is AsyncAction { IsRunning: true };
+        slot.SecondaryOrder = ++lease.Data.Root.EventCount;
+    }
 
-    internal void OnRightClick(Action action) =>
-        Register(action, null, null, static (in LayoutCallback c) => ((Action)c.Handler)(), right: true);
-
-    internal void OnRightClick(AsyncAction action) =>
-        OnClick(action, static command => command.Execute(), right: true);
+    internal void OnClick<TState>(TState state, Action<TState> action) where TState : class =>
+        Register(action, state, null, static (in LayoutCallback c) => ((Action<TState>)c.Handler)((TState)c.State!));
 
     internal void OnChange<T>(Action<T> action, ReadValue<T> read) =>
         Register(action, null, read, static (in LayoutCallback c) => ((Action<T>)c.Handler)(c.Value<T>()));
@@ -231,18 +263,20 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         where TState : class =>
         Register(action, state, read, static (in LayoutCallback c) => ((Action<TState, T>)c.Handler)((TState)c.State!, c.Value<T>()));
 
-    private void Register(Delegate handler, object? state, Delegate? reader, InvokeCallback invoke, bool right = false)
+    private void Register(Delegate handler, object? state, Delegate? reader, InvokeCallback invoke)
     {
         if (Skipped) return;
         ArgumentNullException.ThrowIfNull(handler);
         ref var item = ref Configuration;
-        ref var registered = ref (right ? ref item.Action.ListenRight : ref item.HasCallback);
-        if (registered)
-            throw new InvalidOperationException("A control can register one callback per event.");
-        registered = true;
+        if (item.HasCallback) throw DuplicateEvent();
+        item.HasCallback = true;
         var owner = lease.Data;
-        (owner.Root.Callbacks ??= []).Add(new(owner, index, handler, state, reader, invoke, right));
+        var order = ++owner.Root.EventCount;
+        (owner.Root.Callbacks ??= []).Add(new(owner, index, handler, state, reader, invoke, order));
     }
+
+    private static InvalidOperationException DuplicateEvent() =>
+        new("A control can register one callback per event.");
 
     internal void Validate(LayoutData root)
     {
@@ -257,6 +291,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 
     internal ref RowItem Configuration
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         get
         {
             var data = lease.Get(RowState.Collecting);

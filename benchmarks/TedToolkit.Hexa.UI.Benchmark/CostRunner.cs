@@ -27,6 +27,11 @@ internal static class CostRunner
         try
         {
             var scenes = new CostScenes();
+            if (args[0] == "--row-stages")
+            {
+                scenes.ProfileRows();
+                return;
+            }
             CostScenes.Scene[] workloads = args[0] switch
             {
                 "--windows" => [CostScenes.Scene.Window, CostScenes.Scene.Child, CostScenes.Scene.ReusedChild],
