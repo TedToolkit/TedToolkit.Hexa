@@ -12,7 +12,6 @@ internal struct RowItem
 {
     public ItemKind Kind;
     public string? Label;
-    public bool Muted;
     public ButtonBuilder Button;
     public ButtonResponse Activation;
     public TextInputBuilder Editor;

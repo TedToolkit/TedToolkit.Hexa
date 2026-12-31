@@ -28,6 +28,7 @@ try
     Require(Frame(width: 517, extra: true).RightAligned, "fractional font scale");
     ImGui.GetStyle().FontScaleDpi = 1;
     CheckScopesAndLayout();
+    CheckHostStyle();
 
     var target = Frame();
     io.AddMousePosEvent(target.Center.X, target.Center.Y);
@@ -43,7 +44,7 @@ try
     io.AddMouseButtonEvent(0, false);
     Require(!Frame(disabled: true).Clicked, "disabled release");
 
-    io.AddMousePosEvent(900, 700);
+    io.AddMousePosEvent(io.DisplaySize.X, io.DisplaySize.Y);
     io.AddKeyEvent(ImGuiKey.Tab, true);
     Frame();
     io.AddKeyEvent(ImGuiKey.Tab, false);
@@ -54,15 +55,14 @@ try
     io.AddKeyEvent(ImGuiKey.Space, false);
     Require(!Frame().Clicked, "keyboard release does not repeat activation");
 
-    for (var i = 0; i < 128; i++)
+    for (var i = 0; i < AllocationCheck.Warmup; i++)
         Frame();
 
     long bytes = 0;
-    const int samples = 1024;
-    for (var i = 0; i < samples; i++)
+    for (var i = 0; i < AllocationCheck.Samples; i++)
         bytes += Frame().Allocated;
 
-    Console.WriteLine($"Geometry, guards, scopes and native interaction passed. {samples} warmed rows allocated {bytes} managed bytes.");
+    Console.WriteLine($"Layout, host styles and interaction passed. {AllocationCheck.Samples} warmed rows allocated {bytes} managed bytes.");
     Require(bytes == 0, "warmed row allocation budget");
     FluentChecks.Run(io);
 }
@@ -86,12 +86,12 @@ static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
         var spacing = ImGui.GetStyle().ItemSpacing;
         var before = GC.GetAllocatedBytesForCurrentThread();
         var ui = new Ui();
-        var row = ui.Row().Gap(8).Begin();
-        row.Text("Files").Muted();
+        var row = ui.Row();
+        row.Text("Files");
         row.Spacer();
         if (extra)
-            row.Button("Open").Ghost();
-        var save = row.Button(caption).Primary().Disabled(disabled).Tooltip("Save the file");
+            row.Button("Open");
+        var save = row.Button(caption).Disabled(disabled).Tooltip("Save the file");
         row.Draw();
         var clicked = save.Clicked;
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
@@ -102,6 +102,38 @@ static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
         Require(save.Clicked == clicked, "snapshot after another item");
         return new Sample(save.Max.X == end, save.Min.Y > start.Y && save.Min.X == start.X,
             (save.Min + save.Max) / 2, clicked, allocated);
+    }
+    finally
+    {
+        ImGui.EndFrame();
+    }
+}
+
+static void CheckHostStyle()
+{
+    ImGui.NewFrame();
+    try
+    {
+        var ui = new Ui();
+        ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize / 2);
+        using var window = ImGuiRaii.Window("Host style");
+        Require(window.Succeed, "host style window");
+        var style = ImGui.GetStyle();
+        var hostGap = style.ItemSpacing * 2;
+        using var spacing = ImGuiRaii.StyleVar(ImGuiStyleVar.ItemSpacing, hostGap);
+        using var padding = ImGuiRaii.StyleVar(ImGuiStyleVar.FramePadding, style.FramePadding * 2);
+        using var color = ImGuiRaii.StyleColor(ImGuiCol.Button, Vector4.UnitY);
+        ImGui.Button("Save###native");
+        var native = ImGui.GetItemRectSize();
+        var immediate = ui.Button("Save###immediate").Response();
+        var row = ui.Row();
+        var first = row.Button("Save###first");
+        var second = row.Button("Save###second");
+        row.Draw();
+        Require(immediate.Max - immediate.Min == native && first.Max - first.Min == native, "host frame padding");
+        Require(second.Min.X - first.Max.X == hostGap.X, "default row inherits host gap");
+        Require(style.ItemSpacing == hostGap && style.Colors[(int)ImGuiCol.Button] == Vector4.UnitY,
+            "native style survives immediate and deferred controls");
     }
     finally
     {
@@ -220,3 +252,9 @@ static void Require(bool condition, string check)
 }
 
 internal readonly record struct Sample(bool RightAligned, bool Stacked, Vector2 Center, bool Clicked, long Allocated);
+
+internal static class AllocationCheck
+{
+    internal const int Warmup = 128;
+    internal const int Samples = 1024;
+}

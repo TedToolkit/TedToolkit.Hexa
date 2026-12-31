@@ -13,10 +13,7 @@ public readonly record struct ButtonResponse(bool Clicked, bool RightClicked, bo
 /// <summary>Immutable button configuration shared by immediate and deferred controls.</summary>
 public readonly record struct ButtonBuilder
 {
-    private enum Variant : byte { Normal, Primary, Ghost, Danger }
-
     private readonly string _label;
-    private Variant Style { get; init; }
     private bool IsDisabled { get; init; }
     private string? Hint { get; init; }
 
@@ -25,15 +22,6 @@ public readonly record struct ButtonBuilder
         ArgumentException.ThrowIfNullOrEmpty(label);
         _label = label;
     }
-
-    /// <summary>Emphasizes this action with the theme accent.</summary>
-    public ButtonBuilder Primary() => this with { Style = Variant.Primary };
-
-    /// <summary>Removes the idle background.</summary>
-    public ButtonBuilder Ghost() => this with { Style = Variant.Ghost };
-
-    /// <summary>Uses a destructive action color.</summary>
-    public ButtonBuilder Danger() => this with { Style = Variant.Danger };
 
     /// <summary>Disables pointer and keyboard activation.</summary>
     public ButtonBuilder Disabled(bool disabled = true) => this with { IsDisabled = disabled };
@@ -56,19 +44,7 @@ public readonly record struct ButtonBuilder
     internal ButtonResponse Submit(float width)
     {
         ButtonResponse result;
-        var colors = ImGui.GetStyle().Colors;
-        var background = Style switch
-        {
-            Variant.Primary => colors[(int)ImGuiCol.ButtonActive],
-            Variant.Danger => new Vector4(0.74f, 0.14f, 0.18f, 1),
-            _ => Vector4.Zero,
-        };
-        using (ImGuiRaii.Disabled(disabled: IsDisabled, enable: IsDisabled))
-        using (ImGuiRaii.StyleColor(ImGuiCol.Button, background, enable: Style != Variant.Normal))
-        using (ImGuiRaii.StyleColor(ImGuiCol.ButtonHovered, new Vector4(0.88f, 0.2f, 0.24f, 1),
-                   enable: Style == Variant.Danger))
-        using (ImGuiRaii.StyleColor(ImGuiCol.ButtonActive, new Vector4(0.59f, 0.11f, 0.15f, 1),
-                   enable: Style == Variant.Danger))
+        using (ImGuiRaii.Disabled(enable: IsDisabled))
         {
             var clicked = ImGui.Button(_label, new Vector2(width, 0));
             result = new ButtonResponse(clicked, !IsDisabled && ImGui.IsItemClicked(ImGuiMouseButton.Right),

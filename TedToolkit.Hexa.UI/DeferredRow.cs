@@ -14,6 +14,7 @@ public ref struct DeferredRow
 {
     /// <summary>Maximum number of declarations, including spacers.</summary>
     public const int Capacity = 16;
+    private const int MinimumEditorFrameWidths = 3;
 
     [InlineArray(Capacity)]
     private struct Items
@@ -23,26 +24,17 @@ public ref struct DeferredRow
 
     private Items _items;
     private int _count;
-    private readonly float _gap;
+    private readonly float? _gap;
     private RowState _state;
 
-    /// <summary>Sets spacing in current ImGui coordinates, rounded to whole pixels.</summary>
-    public DeferredRow(float gap)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(gap);
-        if (!float.IsFinite(gap))
-            throw new ArgumentOutOfRangeException(nameof(gap));
-
-        _gap = MathF.Round(gap);
-    }
+    /// <summary>Uses the host spacing unless an explicit gap is supplied.</summary>
+    public DeferredRow(float? gap) => _gap = LayoutGap.Validate(gap);
 
     /// <summary>Records unformatted single-line text.</summary>
-    [UnscopedRef]
-    public RowText Text(string text)
+    public void Text(string text)
     {
         ValidateLabel(text);
         Append(new RowItem { Kind = ItemKind.Text, Label = text });
-        return new RowText(new RowSlot(in _state, ref _items[_count - 1]));
     }
 
     /// <summary>Shares the remaining horizontal space in proportion to positive weights.</summary>
@@ -55,12 +47,10 @@ public ref struct DeferredRow
     /// <summary>Records a native button. Use a stable ### suffix for a changing caption.</summary>
     /// <returns>A borrowed result readable after <see cref="Draw"/> completes.</returns>
     [UnscopedRef]
-    public RowButton Button(string label, bool disabled = false)
+    public RowButton Button(string label)
     {
-        ArgumentException.ThrowIfNullOrEmpty(label);
         ValidateLabel(label);
-        Append(new RowItem { Kind = ItemKind.Button, Button = new ButtonBuilder(label).Disabled(disabled) });
-        return new RowButton(new RowSlot(in _state, ref _items[_count - 1]));
+        return new RowButton(Append(new RowItem { Kind = ItemKind.Button, Button = new ButtonBuilder(label) }));
     }
 
     /// <summary>Queues a flexible single-line input with a hidden ## ID and a value snapshot.</summary>
@@ -68,8 +58,7 @@ public ref struct DeferredRow
     public RowInput Edit(TextInputBuilder editor, string value)
     {
         editor.Validate(value, true);
-        Append(new RowItem { Kind = ItemKind.Editor, Editor = editor, Label = value, Weight = 1 });
-        return new RowInput(new RowSlot(in _state, ref _items[_count - 1]));
+        return new RowInput(Append(new RowItem { Kind = ItemKind.Editor, Editor = editor, Label = value, Weight = 1 }));
     }
 
     /// <summary>Measures and submits the row once, stacking items if the row is too narrow.</summary>
@@ -83,9 +72,10 @@ public ref struct DeferredRow
         _state = RowState.Complete;
     }
 
-    private static void Submit(Span<RowItem> items, float gap)
+    private static void Submit(Span<RowItem> items, float? gap)
     {
-        var padding = ImGui.GetStyle().FramePadding;
+        var style = ImGui.GetStyle();
+        var spacing = gap.HasValue ? new Vector2(gap.Value) : style.ItemSpacing;
         var hasContent = false;
         foreach (ref var item in items)
         {
@@ -95,8 +85,8 @@ public ref struct DeferredRow
             hasContent = true;
             item.Width = item.Kind switch
             {
-                ItemKind.Button => item.Button.Measure(padding.X),
-                ItemKind.Editor => MathF.Ceiling(ImGui.GetFrameHeight() * 3),
+                ItemKind.Button => item.Button.Measure(style.FramePadding.X),
+                ItemKind.Editor => MathF.Ceiling(ImGui.GetFrameHeight() * MinimumEditorFrameWidths),
                 _ => ImGui.CalcTextSize(item.Label!).X,
             };
         }
@@ -105,10 +95,10 @@ public ref struct DeferredRow
             return;
 
         var width = ImGui.GetContentRegionAvail().X;
-        var horizontal = RowLayout.Arrange(items, width, gap);
+        var horizontal = RowLayout.Arrange(items, width, spacing.X);
         using var group = ImGuiRaii.Group();
         using var unwrapped = ImGuiRaii.TextWrapPos(-1);
-        using var spacing = ImGuiRaii.StyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(gap));
+        using var itemSpacing = ImGuiRaii.StyleVar(ImGuiStyleVar.ItemSpacing, spacing, enable: gap.HasValue);
         var first = true;
         foreach (ref var item in items)
         {
@@ -116,7 +106,7 @@ public ref struct DeferredRow
                 continue;
 
             if (horizontal && !first)
-                ImGui.SameLine(0, gap);
+                ImGui.SameLine();
             first = false;
             switch (item.Kind)
             {
@@ -125,7 +115,7 @@ public ref struct DeferredRow
                     break;
                 case ItemKind.Text:
                     ImGui.AlignTextToFramePadding();
-                    new TextBuilder(item.Label!, item.Muted).Draw();
+                    ImGui.TextUnformatted(item.Label!);
                     break;
                 case ItemKind.Button:
                     item.Activation = item.Button.Submit(item.Width);
@@ -144,13 +134,16 @@ public ref struct DeferredRow
             throw new ArgumentException("Expected a single line without embedded NUL.", nameof(label));
     }
 
-    private void Append(RowItem item)
+    [UnscopedRef]
+    private RowSlot Append(RowItem item)
     {
         EnsureCollecting();
         if (_count == Capacity)
             throw new InvalidOperationException("Row capacity exceeded. Split the row.");
 
-        _items[_count++] = item;
+        ref var slot = ref _items[_count++];
+        slot = item;
+        return new RowSlot(in _state, ref slot);
     }
 
     private readonly void EnsureCollecting()
@@ -193,7 +186,7 @@ internal readonly ref struct RowSlot
         get
         {
             if (Unsafe.IsNullRef(in _state) || _state != RowState.Complete)
-                throw new InvalidOperationException("Call Draw before reading button results.");
+                throw new InvalidOperationException("Call Draw before reading row results.");
             return ref _item;
         }
     }

@@ -12,7 +12,8 @@ internal static class FluentChecks
     internal static void Run(ImGuiIOPtr io)
     {
         var first = Render("");
-        io.AddMousePosEvent(first.Start.X + 16, first.Start.Y + 8);
+        var inputCenter = (first.Start + new Vector2(first.Button.Min.X, first.Button.Max.Y)) / 2;
+        io.AddMousePosEvent(inputCenter.X, inputCenter.Y);
         Render("");
         io.AddMouseButtonEvent(0, true);
         Render("");
@@ -36,14 +37,14 @@ internal static class FluentChecks
         io.AddMouseButtonEvent(0, false);
         Require(Render(edited.Value).Button.Clicked, "trailing search activation");
         Require(!Render(edited.Value).Button.Clicked, "no replay");
-        io.AddMousePosEvent(970, 720);
+        io.AddMousePosEvent(io.DisplaySize.X, io.DisplaySize.Y);
 
-        for (var i = 0; i < 128; i++)
+        for (var i = 0; i < AllocationCheck.Warmup; i++)
             Render(edited.Value);
         long bytes = 0;
-        for (var i = 0; i < 1024; i++)
+        for (var i = 0; i < AllocationCheck.Samples; i++)
             bytes += Render(edited.Value).Bytes;
-        Console.WriteLine($"1024 warmed frames with search, settings and clipped rows allocated {bytes} managed bytes.");
+        Console.WriteLine($"{AllocationCheck.Samples} warmed frames with search, settings and clipped rows allocated {bytes} managed bytes.");
         Require(bytes == 0, "fluent allocation budget");
         CheckDataLast(io);
     }
@@ -52,26 +53,28 @@ internal static class FluentChecks
     {
         var enabled = false;
         var level = 0;
-        var first = Settings(ref enabled, ref level);
-        io.AddMousePosEvent(first.Check.X + 5, first.Check.Y + 5);
-        Settings(ref enabled, ref level);
+        const float sliderWidth = 200;
+        const float targetFraction = 0.7f;
+        var first = Settings(ref enabled, ref level, sliderWidth);
+        io.AddMousePosEvent(first.Check.X + first.HalfHeight, first.Check.Y + first.HalfHeight);
+        Settings(ref enabled, ref level, sliderWidth);
         io.AddMouseButtonEvent(0, true);
-        Settings(ref enabled, ref level);
+        Settings(ref enabled, ref level, sliderWidth);
         io.AddMouseButtonEvent(0, false);
-        Settings(ref enabled, ref level);
+        Settings(ref enabled, ref level, sliderWidth);
         Require(enabled, "checkbox property write-back");
 
-        io.AddMousePosEvent(first.Slider.X + 138, first.Slider.Y + 8);
-        Settings(ref enabled, ref level);
+        io.AddMousePosEvent(first.Slider.X + sliderWidth * targetFraction, first.Slider.Y + first.HalfHeight);
+        Settings(ref enabled, ref level, sliderWidth);
         io.AddMouseButtonEvent(0, true);
-        Settings(ref enabled, ref level);
+        Settings(ref enabled, ref level, sliderWidth);
         io.AddMouseButtonEvent(0, false);
-        Settings(ref enabled, ref level);
+        Settings(ref enabled, ref level, sliderWidth);
         Require(level == 70 && enabled, "snapped ref edit");
         Console.WriteLine("Checkbox write-back and stepped slider passed.");
     }
 
-    private static (Vector2 Check, Vector2 Slider) Settings(ref bool enabled, ref int level)
+    private static (Vector2 Check, Vector2 Slider, float HalfHeight) Settings(ref bool enabled, ref int level, float sliderWidth)
     {
         ImGui.NewFrame();
         try
@@ -84,17 +87,17 @@ internal static class FluentChecks
             var old = ImGui.GetStyle().ItemSpacing;
             Vector2 check;
             Vector2 slider;
-            using (ui.Column().Gap(7).Begin())
+            using (ui.Column(7))
             {
                 check = ImGui.GetCursorScreenPos();
                 if (ui.CheckBox("Enable").Changed(enabled, out var next))
                     enabled = next;
                 slider = ImGui.GetCursorScreenPos();
-                ImGui.SetNextItemWidth(200);
+                ImGui.SetNextItemWidth(sliderWidth);
                 ui.Slider("Level").Range(0, 100).Step(10).Draw(ref level);
             }
             Require(old == ImGui.GetStyle().ItemSpacing, "column restores style");
-            return (check, slider);
+            return (check, slider, ImGui.GetFrameHeight() / 2);
         }
         finally
         {
@@ -117,17 +120,17 @@ internal static class FluentChecks
             var original = ImGui.GetStyle().Colors[(int)ImGuiCol.Button];
             var before = GC.GetAllocatedBytesForCurrentThread();
             var ui = new Ui();
-            var row = ui.Row().Gap(8).Begin();
+            var row = ui.Row();
             var editor = row.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
-            var go = row.Button("Go").Primary().Tooltip("Search");
+            var go = row.Button("Go").Tooltip("Search");
             row.Draw();
             Require(go.Max.X == right && go.Min.Y == start.Y, "input fits on first frame");
             var text = editor.Response;
             if (!text.Changed)
                 Require(ReferenceEquals(text.Value, keyword), "reuse unchanged text");
 
-            ui.Text("Settings").Muted().Draw();
-            var activation = ui.Button("Remove").Danger().Disabled().Response();
+            ui.Text("Settings");
+            var activation = ui.Button("Remove").Disabled().Response();
             Require(!activation.Clicked, "disabled immediate action");
             Require(ImGui.GetStyle().Colors[(int)ImGuiCol.Button] == original, "restore button colors");
 
@@ -151,7 +154,7 @@ internal static class FluentChecks
                 foreach (var index in ui.VisibleRows(10000, ImGui.GetTextLineHeightWithSpacing()))
                 {
                     using var key = ui.Key(index);
-                    ui.Text("Row").Draw();
+                    ui.Text("Row");
                     rendered++;
                 }
                 Require(rendered is > 0 and < 100, "list clipping");

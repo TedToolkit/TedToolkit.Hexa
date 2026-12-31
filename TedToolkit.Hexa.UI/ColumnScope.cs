@@ -6,23 +6,16 @@ using TedToolkit.Hexa.Raii;
 
 namespace TedToolkit.Hexa.UI;
 
-/// <summary>Configures an immediate, vertically stacked group.</summary>
-public readonly record struct ColumnBuilder
+internal static class LayoutGap
 {
-    private readonly float? _gap;
-
-    private ColumnBuilder(float gap) => _gap = gap;
-
-    /// <summary>Overrides vertical spacing for this group.</summary>
-    public ColumnBuilder Gap(float gap)
+    internal static float? Validate(float? gap)
     {
-        if (!float.IsFinite(gap) || gap < 0)
+        if (gap is not { } value)
+            return null;
+        if (!float.IsFinite(value) || value < 0)
             throw new ArgumentOutOfRangeException(nameof(gap));
-        return new(gap);
+        return MathF.Round(value);
     }
-
-    /// <summary>Begins an immediate group. Dispose with using.</summary>
-    public ColumnScope Begin() => new(_gap);
 }
 
 /// <summary>Restores spacing and closes the native group on scope exit.</summary>
@@ -33,6 +26,7 @@ public readonly ref struct ColumnScope
 
     internal ColumnScope(float? gap)
     {
+        gap = LayoutGap.Validate(gap);
         var spacing = ImGui.GetStyle().ItemSpacing;
         _group = ImGuiRaii.Group();
         _spacing = ImGuiRaii.StyleVar(ImGuiStyleVar.ItemSpacing,

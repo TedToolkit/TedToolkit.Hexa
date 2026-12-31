@@ -13,6 +13,11 @@ public readonly record struct TextResponse(string Value, bool Changed, bool Subm
 /// <summary>Single-line or multiline UTF-8 editor with a bounded temporary buffer.</summary>
 public readonly record struct TextInputBuilder
 {
+    // Leave room for a single UTF-8 byte and its terminator. Bound stack use per submission.
+    private const int MinimumBufferBytes = 2;
+    private const int DefaultBufferBytes = 4096;
+    private const int MaxStackBufferBytes = 16384;
+
     private readonly string _label;
     private readonly int _rows;
     private string? Hint { get; init; }
@@ -26,7 +31,7 @@ public readonly record struct TextInputBuilder
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
         _label = label;
         _rows = rows;
-        Capacity = 4096;
+        Capacity = DefaultBufferBytes;
     }
 
     /// <summary>Sets a hint shown while a single-line editor is empty.</summary>
@@ -40,7 +45,7 @@ public readonly record struct TextInputBuilder
     /// <summary>Sets the UTF-8 editing capacity in bytes, including the terminator (2 to 16384).</summary>
     public TextInputBuilder BufferSize(int bytes)
     {
-        if (bytes is < 2 or > 16384)
+        if (bytes is < MinimumBufferBytes or > MaxStackBufferBytes)
             throw new ArgumentOutOfRangeException(nameof(bytes));
         return this with { Capacity = bytes };
     }

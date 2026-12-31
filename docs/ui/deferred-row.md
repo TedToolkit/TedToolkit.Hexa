@@ -2,7 +2,7 @@
 
 Design experiment for [#22](https://github.com/TedToolkit/TedToolkit.Hexa/issues/22).
 This slice targets a toolbar in an existing ImGui frame. The [Fluent API](fluent.md)
-extends this original design with single-line input and styling. The UI project is a
+extends this original design with single-line input. The UI project is a
 non-packable prototype. It depends on the existing RAII package and ImGui.
 The RAII packages keep their targets and do not reference UI.
 
@@ -19,11 +19,11 @@ using var window = ImGuiRaii.Window("Files");
 if (!window)
     return;
 
-var ui = new DeferredRow(gap: 8);
+var ui = new Ui().Row();
 ui.Text("Project");
 ui.Spacer();
 var open = ui.Button("Open###open");
-var save = ui.Button("Save###save", disabled: !canSave);
+var save = ui.Button("Save###save").Disabled(!canSave);
 ui.Draw();
 
 if (open.Clicked)

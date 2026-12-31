@@ -7,17 +7,23 @@ namespace TedToolkit.Hexa.UI;
 /// <summary>Immediate controls in the current ImGui context and visible window.</summary>
 public readonly ref struct Ui
 {
+    private const int DefaultTextAreaRows = 3;
+
     /// <summary>Starts a locally measured row.</summary>
-    public RowBuilder Row() => new();
+    public DeferredRow Row(float? gap = null) => new(gap);
 
     /// <summary>Groups immediate items with scoped vertical spacing.</summary>
-    public ColumnBuilder Column() => new();
+    public ColumnScope Column(float? gap = null) => new(gap);
 
     /// <summary>Creates an immediate button. Use ### for a stable hidden ID.</summary>
     public ButtonBuilder Button(string label) => new(label);
 
-    /// <summary>Creates literal unformatted text.</summary>
-    public TextBuilder Text(string text) => new(text);
+    /// <summary>Draws literal, unformatted text.</summary>
+    public void Text(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ImGui.TextUnformatted(text);
+    }
 
     /// <summary>Creates a checkbox.</summary>
     public CheckBoxBuilder CheckBox(string label) => new(label);
@@ -29,7 +35,7 @@ public readonly ref struct Ui
     public TextInputBuilder TextInput(string label) => new(label);
 
     /// <summary>Creates a multiline editor with native newline handling.</summary>
-    public TextInputBuilder TextArea(string label, int rows = 3)
+    public TextInputBuilder TextArea(string label, int rows = DefaultTextAreaRows)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(rows, 2);
         return new(label, rows);
@@ -47,43 +53,4 @@ public readonly ref struct Ui
 
     /// <summary>Enumerates visible fixed-pitch rows. Include spacing in the pitch.</summary>
     public VisibleRows VisibleRows(int count, float rowHeight) => new(count, rowHeight);
-}
-
-/// <summary>Configures a full-width row of measurable items.</summary>
-public readonly record struct RowBuilder
-{
-    private readonly float _gap;
-
-    private RowBuilder(float gap) => _gap = gap;
-
-    /// <summary>Sets spacing in ImGui coordinates.</summary>
-    public RowBuilder Gap(float gap) => new(gap);
-
-    /// <summary>Creates a mutable stack local. Call Draw explicitly once.</summary>
-    public DeferredRow Begin() => new(_gap);
-}
-
-/// <summary>Immediate literal text.</summary>
-public readonly record struct TextBuilder
-{
-    private readonly string _text;
-    private readonly bool _muted;
-
-    internal TextBuilder(string text, bool muted = false)
-    {
-        ArgumentNullException.ThrowIfNull(text);
-        _text = text;
-        _muted = muted;
-    }
-
-    /// <summary>Uses the theme's subdued text color.</summary>
-    public TextBuilder Muted() => new(_text, true);
-
-    /// <summary>Submits the text once.</summary>
-    public void Draw()
-    {
-        using var color = ImGuiRaii.StyleColor(ImGuiCol.Text,
-            ImGui.GetStyle().Colors[(int)ImGuiCol.TextDisabled], enable: _muted);
-        ImGui.TextUnformatted(_text);
-    }
 }

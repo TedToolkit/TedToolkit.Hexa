@@ -5,18 +5,31 @@ on top of the [first-frame layout decision](deferred-row.md). The caller
 owns the ImGui context, window, theme and application state. Create a local
 `Ui` inside a visible window. There is no hidden service lookup.
 
+## Appearance belongs to the host
+
+The library inherits the current ImGui font, colors, rounding, padding and
+spacing. A row or column accepts an optional `gap` for local layout.
+Use the host's own ImGui theme or a scoped `ImGuiRaii.StyleColor` around
+an immediate call or around the actual `row.Draw()`. A scope around just
+the declaration ends before the queued button is submitted.
+
+The draft's `Primary`, `Danger`, `Ghost` and `Muted` shortcuts were removed.
+Use `ui.Text(message)` for plain text. The gallery's optional
+[appearance preset](../../TedToolkit.Hexa.UI.Gallery/GalleryTheme.json) is
+read once at startup with `--styled`. It is never loaded by the library.
+
 ## Choose the boundary by data dependency
 
 ```csharp
 var ui = new Ui();
-if (ui.Button("Save").Primary().Disabled(!canSave).Clicked())
+if (ui.Button("Save").Disabled(!canSave).Clicked())
     Save();
 
-var row = ui.Row().Gap(8).Begin();
-row.Text("Files").Muted();
+var row = ui.Row();
+row.Text("Files");
 row.Spacer();
-var open = row.Button("Open").Ghost();
-var create = row.Button("New").Primary();
+var open = row.Button("Open");
+var create = row.Button("New");
 row.Draw();
 
 if (open.Clicked)
@@ -43,7 +56,7 @@ Use an immediate column for controls whose order depends on preceding input.
 It restores the native spacing and group even on early return.
 
 ```csharp
-using (ui.Column().Gap(10).Begin())
+using (ui.Column(gap: 10))
 {
     ui.CheckBox("Advanced").Draw(ref advanced);
     if (advanced)
@@ -61,9 +74,9 @@ if (ui.Slider("Opacity").Range(0f, 1f).Step(0.05f).Changed(ref opacity))
 if (ui.Select("Theme", themes).Changed(settings.Theme, out var next))
     settings.Theme = next;
 
-var search = ui.Row().Gap(6).Begin();
+var search = ui.Row();
 var query = search.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
-var go = search.Button("Go").Primary();
+var go = search.Button("Go");
 search.Draw();
 if (query.Changed)
     keyword = query.Value;

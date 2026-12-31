@@ -8,14 +8,26 @@ using TedToolkit.Hexa.UI.Gallery;
 
 using Backend = Hexa.NET.ImGui.Backends.SDL3;
 
-var snapshot = args is ["--snapshot", var output] ? output : null;
-Run(snapshot);
-
-static unsafe void Run(string? snapshot)
+var styled = args is ["--styled", ..];
+var options = styled ? args.AsSpan(1) : args.AsSpan();
+Run(options switch
 {
+    [] => null,
+    ["--snapshot", var path] => path,
+    _ => throw new ArgumentException("Usage: [--styled] [--snapshot path.png]"),
+}, styled);
+
+static unsafe void Run(string? snapshot, bool styled)
+{
+    const int WindowWidth = 980;
+    const int WindowHeight = 640;
+    const int SettleFrames = 3;
+    const int CaretPollMs = 100;
+    const int ActiveFrameDelayMs = 12;
+
     Check(SDL.Init((uint)SDLInitFlags.Video));
     var flags = SDLWindowFlags.Resizable | SDLWindowFlags.HighPixelDensity | SDLWindowFlags.Hidden;
-    var window = SDL.CreateWindow("Hexa UI Gallery", 980, 640, (ulong)flags);
+    var window = SDL.CreateWindow("Hexa UI Gallery", WindowWidth, WindowHeight, (ulong)flags);
     Hexa.NET.SDL3.SDLRendererPtr renderer = default;
     var context = ImGui.CreateContext();
     var platformReady = false;
@@ -35,33 +47,24 @@ static unsafe void Run(string? snapshot)
         var io = ImGui.GetIO();
         io.IniFilename = null;
         io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
-        var font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "segoeui.ttf");
-        if (File.Exists(font))
-            io.Fonts.AddFontFromFileTTF(font, 17);
-        var style = ImGui.GetStyle();
-        style.FontSizeBase = 17;
-        style.WindowPadding = new Vector2(22, 18);
-        style.FramePadding = new Vector2(12, 7);
-        style.ItemSpacing = new Vector2(10, 9);
-        style.FrameRounding = 6;
-        style.ChildRounding = 10;
-        style.ScrollbarSize = 12;
+        var theme = styled ? GalleryTheme.Load() : null;
+        theme?.Apply();
         var scale = Math.Max(1, SDL.GetWindowDisplayScale(window));
-        style.ScaleAllSizes(scale);
-        style.FontScaleDpi = scale;
+        ImGui.GetStyle().ScaleAllSizes(scale);
+        ImGui.GetStyle().FontScaleDpi = scale;
 
         var gallery = new Gallery();
         Hexa.NET.SDL3.SDLEvent e = default;
-        var settle = 3;
+        var settle = SettleFrames;
         var minimized = false;
         for (var frame = 0; ; frame++)
         {
             var received = false;
             if (minimized || settle == 0)
             {
-                received = SDL.WaitEventTimeout(ref e, minimized ? 1000 : io.WantTextInput ? 100 : 300);
-                if (!received && (minimized || !io.WantTextInput))
-                    continue;
+                received = !minimized && io.WantTextInput
+                    ? SDL.WaitEventTimeout(ref e, CaretPollMs)
+                    : SDL.WaitEvent(ref e);
             }
 
             while (received || SDL.PollEvent(ref e))
@@ -76,7 +79,7 @@ static unsafe void Run(string? snapshot)
                     minimized = false;
 
                 ImGuiImplSDL3.ProcessEvent((Backend.SDLEvent*)&e);
-                settle = 3;
+                settle = SettleFrames;
             }
 
             if (minimized)
@@ -85,11 +88,14 @@ static unsafe void Run(string? snapshot)
             ImGuiImplSDL3.SDLRenderer3NewFrame();
             ImGuiImplSDL3.NewFrame();
             ImGui.NewFrame();
+            var light = gallery.Light;
             gallery.Draw();
+            if (light != gallery.Light)
+                GalleryTheme.SetColors(gallery.Light, theme);
             ImGui.Render();
             SDL.RenderClear(renderer);
             ImGuiImplSDL3.SDLRenderer3RenderDrawData(ImGui.GetDrawData(), target);
-            if (snapshot is not null && frame == 2)
+            if (snapshot is not null && frame == SettleFrames - 1)
             {
                 var surface = SDL.RenderReadPixels(renderer, default);
                 Check(!surface.IsNull);
@@ -109,9 +115,9 @@ static unsafe void Run(string? snapshot)
                 Check(SDL.ShowWindow(window));
             settle = Math.Max(0, settle - 1);
             if (ImGui.IsMouseDown(ImGuiMouseButton.Left))
-                settle = 2;
+                settle = SettleFrames;
             if (snapshot is null)
-                SDL.Delay(12);
+                SDL.Delay(ActiveFrameDelayMs);
         }
     }
     finally

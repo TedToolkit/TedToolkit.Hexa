@@ -2,21 +2,6 @@ using System.Numerics;
 
 namespace TedToolkit.Hexa.UI;
 
-/// <summary>A handle to one queued text slot.</summary>
-public readonly ref struct RowText
-{
-    private readonly RowSlot _slot;
-
-    internal RowText(RowSlot slot) => _slot = slot;
-
-    /// <summary>Uses the theme's subdued text color.</summary>
-    public RowText Muted()
-    {
-        _slot.Configuration.Muted = true;
-        return this;
-    }
-}
-
 /// <summary>Configures one queued button before Draw and reads its result afterwards.</summary>
 public readonly ref struct RowButton
 {
@@ -29,15 +14,6 @@ public readonly ref struct RowButton
         _slot.Configuration.Button = builder;
         return this;
     }
-
-    /// <summary>Emphasizes this action with the theme accent.</summary>
-    public RowButton Primary() => Set(_slot.Configuration.Button.Primary());
-
-    /// <summary>Removes the idle background.</summary>
-    public RowButton Ghost() => Set(_slot.Configuration.Button.Ghost());
-
-    /// <summary>Uses the destructive action color.</summary>
-    public RowButton Danger() => Set(_slot.Configuration.Button.Danger());
 
     /// <summary>Disables activation.</summary>
     public RowButton Disabled(bool disabled = true) => Set(_slot.Configuration.Button.Disabled(disabled));

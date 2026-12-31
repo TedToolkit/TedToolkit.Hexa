@@ -21,7 +21,9 @@ dotnet run --project TedToolkit.Hexa.UI.Gallery -c Release
 
 The gallery includes a local composer, a searchable list of 10,000 rows,
 spacing controls and a theme switch. It sends no messages. The core UI
-library works in an existing ImGui context without SDL3.
+library works in an existing ImGui context without SDL3. The gallery defaults
+to native ImGui styling. To try its optional font, spacing and color preset,
+run `dotnet run --project TedToolkit.Hexa.UI.Gallery -c Release -- --styled`.
 
 ## Packages
 
