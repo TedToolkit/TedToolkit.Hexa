@@ -40,6 +40,20 @@ rendering thread. First use and capacity growth can allocate. Call
 `LayoutStorage.Release()` when shutting down your host. Text edits can allocate
 a new string.
 
+## Streaming text
+
+Draw an existing string with `window.WrappedText(snapshot)`. For deltas,
+reuse a pre-sized `ArrayBufferWriter<byte>` from `System.Buffers` on the
+UI thread. Append complete UTF-8 chunks with `reply.Write(utf8Delta)`
+or encode a complete string chunk with
+`Encoding.UTF8.GetBytes(delta.AsSpan(), reply)` from `System.Text`.
+Call `window.WrappedText(reply.WrittenSpan)` each frame. Use
+`window.Text(reply.WrittenSpan)` for unwrapped text.
+
+Both methods borrow the span until the call returns. Supply valid UTF-8
+without embedded NULs. Buffer incomplete characters between network reads.
+Clear the writer between replies. Capacity growth can allocate.
+
 ## Naming and cost
 
 - Enter a window with `Ui.Window("Settings").Size(800, 560).Draw(ref open)`

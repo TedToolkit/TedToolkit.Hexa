@@ -69,8 +69,10 @@ public readonly ref struct WindowScope
     public float LineHeight => Content.LineHeight;
     /// <inheritdoc cref="Ui.SameLine"/>
     public Ui SameLine() => Content.SameLine();
-    /// <inheritdoc cref="Ui.WrappedText"/>
+    /// <inheritdoc cref="Ui.WrappedText(string)"/>
     public Ui WrappedText(string text) => Content.WrappedText(text);
+    /// <inheritdoc cref="Ui.WrappedText(ReadOnlySpan{byte})"/>
+    public Ui WrappedText(scoped ReadOnlySpan<byte> utf8) => Content.WrappedText(utf8);
     /// <summary>Return to the top of the current scrolling region when visible.</summary>
     public bool ScrollToTop()
     {
@@ -87,8 +89,10 @@ public readonly ref struct WindowScope
     public Vector2 Available => Content.Available;
     /// <inheritdoc cref="Ui.FontSize"/>
     public float FontSize => Content.FontSize;
-    /// <inheritdoc cref="Ui.Text"/>
+    /// <inheritdoc cref="Ui.Text(string, Vector4?)"/>
     public Ui Text(string text, Vector4? color = null) => Content.Text(text, color);
+    /// <inheritdoc cref="Ui.Text(ReadOnlySpan{byte}, Vector4?)"/>
+    public Ui Text(scoped ReadOnlySpan<byte> utf8, Vector4? color = null) => Content.Text(utf8, color);
     /// <inheritdoc cref="Ui.Spacing"/>
     public Ui Spacing() => Content.Spacing();
     /// <inheritdoc cref="Ui.Separator"/>

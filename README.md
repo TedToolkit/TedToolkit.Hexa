@@ -225,7 +225,7 @@ See [cache lifetime](docs/ui/deferred-row.md#text-measurement-lifetime).
 
 The [paired benchmark](benchmarks/TedToolkit.Hexa.UI.Benchmark/CostScenes.cs)
 ran in Release on Windows x64 with .NET 11.0.1, one logical processor and
-a 1024 × 768 viewport except for `--captions`. UI time includes window
+a 1024 × 768 viewport except for `--captions`, `--cold` and `--stream`. UI time includes window
 entry and exit. CPU frame
 time adds `NewFrame` and `Render`. No GPU or OS presentation is involved.
 `--cost` alternates 20 pairs of 2,048 frames after warmup. The controls
@@ -240,10 +240,67 @@ dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --eve
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --layout
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --dynamic
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --captions
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --cold
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --stream
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --row-stages
 ```
 
 See [method, CPU affinity and before/after results](docs/ui/verification.md#direct-imgui-comparison).
+
+### First Chinese glyphs and streaming replies
+
+For a live text preview, append each complete chunk once on the UI thread.
+Keep one `ArrayBufferWriter<byte>` per active reply and reserve enough space.
+This avoids rebuilding a string or encoding earlier chunks on every frame.
+
+```csharp
+using System.Buffers;
+using System.Text;
+using TedToolkit.Hexa.UI;
+
+// Once per active reply
+var reply = new ArrayBufferWriter<byte>(estimatedBytes);
+
+// On arrival of a complete string chunk, or use reply.Write(utf8Delta)
+Encoding.UTF8.GetBytes(delta.AsSpan(), reply);
+
+// Each frame
+using var chat = Ui.Window("Chat").Draw();
+chat.WrappedText(reply.WrittenSpan);
+```
+
+Call `reply.Clear()` between replies. Keep incomplete characters across
+network reads until complete. `Text` and `WrappedText` borrow valid UTF-8
+without embedded NULs for the call. ImGui still lays out the whole prefix.
+If you already have the full string, use `chat.WrappedText(snapshot)`.
+
+Five Release runs on Windows x64, .NET 11.0.1, logical processor 12,
+Microsoft YaHei at 16 px, 640 × 768. Each column shows its own median.
+The overhead column uses each run's Fluent/direct ratio.
+
+| CPU time per frame | Direct ImGui | Fluent | Overhead | Managed bytes, both paths |
+| --- | ---: | ---: | ---: | ---: |
+| First use of one Han glyph | 30.500 µs | 32.050 µs | +2.73% | 0 |
+| Four buttons, 17 new Han glyphs | 241.750 µs | 244.950 µs | +1.48% | 0 |
+| Wrapped reply, 41 new Han glyphs | 497.650 µs | 512.200 µs | +1.07% | 0 |
+| One unseen Han glyph per frame for 25 frames | 13.518 µs | 13.480 µs | +0.46% | 0 |
+| Growing reply, existing full string | 8.137 µs | 8.124 µs | 0.00% | 0 |
+| Growing reply, append UTF-8 | 7.807 µs | 7.800 µs | −0.09% | 0 |
+| Growing reply, encode only the new string chunk | 7.802 µs | 7.804 µs | +0.02% | 0 |
+
+`--cold` measures submission through `Render` with separate fresh atlases.
+One single-glyph run reached **+10.60%**. Font file loading, native memory
+and GPU uploads are outside the measurement. `--stream` measures full CPU
+frames with warmed glyphs and 128 growing prefixes up to 1,376 UTF-8 bytes.
+The host supplies the chunks or strings. CI checks first-frame geometry
+with a CJK font and enforces **0 B per warmed preview frame**.
+
+**Formatted Markdown has a separate cost.** Direct ktsu and
+`MarkdownView` both allocated 29,224 B/frame on growing replies and
+43,552 B/frame on repeated draws of the full reply. Caching the parsed
+document still leaves rendering allocations. For a low-allocation preview,
+show literal text while streaming and switch to Markdown when needed.
+See [measurement details and ranges](docs/ui/verification.md#first-glyphs-and-streaming).
 
 ## Repository layout
 

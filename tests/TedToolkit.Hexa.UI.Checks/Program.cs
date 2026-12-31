@@ -89,6 +89,7 @@ finally
 }
 
 CostChecks.Run();
+TedToolkit.Hexa.UI.Benchmark.CostScenes.CheckStreams();
 TextMeasurementChecks.Run();
 ButtonEventChecks.Run();
 WindowBuilderChecks.Run();

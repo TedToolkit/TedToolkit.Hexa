@@ -199,6 +199,81 @@ and check zero managed bytes on each frame. Busy and hidden scopes have
 separate coverage. Direct controls and layout submission are compared
 in the [README](../../README.md#cost-compared-with-direct-imgui).
 
+### First glyphs and streaming
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --cold 12
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --stream 12
+```
+
+Both commands use Microsoft YaHei (`msyh.ttc`) by default. Set
+`HEXA_CJK_FONT` to a local font covering the sample Chinese text on other
+hosts. The [scenes](../../benchmarks/TedToolkit.Hexa.UI.Benchmark/StreamScenes.cs)
+exercise a visible 640 × 768 window with native wrapping. This isolates
+the UI cost of a changing reply. It excludes network reads, string creation
+by the application, DevAgents' own Chinese line breaking and message list,
+font file I/O, native allocations, GPU atlas uploads and presentation.
+
+**Cold glyphs.** The [runner](../../benchmarks/TedToolkit.Hexa.UI.Benchmark/StreamRunner.cs)
+uses independent contexts and font atlases for the two sides of every pair.
+Two Latin-only frames initialize the window and reusable layout storage.
+After `NewFrame` the test requires each target Han character to exist in
+the font and to be absent from the current baked glyphs. It times submission
+through `Render`, verifies the new glyphs are loaded immediately, then
+compares draw counts and every vertex's position, UV and color. The growing
+case appends one previously unseen Han character to the UTF-8 buffer per
+frame, draws the entire prefix and averages 25 frames per sample. Each
+scene discards four pairs and measures 25 pairs, alternating which path
+runs first. Maximum observed managed allocations were 0 B in these timed
+regions. Context creation and first buffer allocation occur before timing.
+
+**Warm glyphs, changing text.** A reply grows for 128 frames to 1,376 UTF-8
+bytes. The fixture mixes Chinese, English, punctuation, Markdown markers,
+line breaks, `%` and `##`. For every prefix, each Fluent path must match the
+geometry of the complete string drawn with native `TextUnformatted` and
+`PushTextWrapPos(0)`. Reusing the buffer for a shorter message checks the end
+pointer. All paths redraw the visible prefix. The two delta paths append to
+a pre-sized buffer, then pass a bounded UTF-8 span or the corresponding
+native pointer range. The string delta path encodes only the new chunk.
+The snapshot path takes prebuilt strings. After two seconds of warmup,
+64 alternating pairs per mode measure 128-frame means from frame setup
+through `Render`, including appends. Any managed allocation fails a batch.
+
+CI checks each preview mode for 1,024 warmed frames with a **0 B** limit
+on every frame. If the host lacks a CJK font, the checks report the skipped
+cold cases and still verify preview geometry and allocations with fallback
+glyphs. Both timing commands require the font file.
+
+**Five runs.** Windows x64, .NET 11.0.1 Release, logical processor 12,
+16 px Microsoft YaHei. Each run compares the medians of the two paths.
+The [README](../../README.md#first-chinese-glyphs-and-streaming-replies)
+shows independent medians for time and relative overhead. Small positive
+and negative differences are within the observed variation.
+
+| Case | Median overhead | Range across runs |
+| --- | ---: | ---: |
+| One new Han glyph | +2.73% | +0.33% to +10.60% |
+| Four buttons, 17 new Han glyphs | +1.48% | −4.80% to +2.34% |
+| Wrapped reply, 41 new Han glyphs | +1.07% | −0.78% to +4.51% |
+| Growing reply with 25 new Han glyphs | +0.46% | −1.55% to +2.76% |
+| Existing string snapshot | 0.00% | −0.15% to +0.15% |
+| UTF-8 chunk | −0.09% | −0.45% to +0.54% |
+| String chunk | +0.02% | −0.28% to +0.25% |
+
+**Formatted output.** The last two lines of `--stream` compare direct
+ktsu.ImGui.Markdown 4.1.2 with `MarkdownView`, using the same config and
+checking geometry before timing. After two seconds of warmup and four
+discarded pairs, 24 alternating pairs measure 128 frames each. Both paths
+parse each changed prefix. Both reuse the parsed document for the completed
+case. Drawing the final, longest reply every frame costs more here than
+drawing the average growing prefix. The comparison does not isolate parse
+time. These allocations are outside the preview budget.
+
+| Case | Direct ktsu | MarkdownView | Median overhead | Managed B/frame on each side |
+| --- | ---: | ---: | ---: | ---: |
+| Changed prefix | 19.715 µs | 19.928 µs | −0.14% | 29,224 |
+| Reused full document | 29.101 µs | 29.015 µs | −0.11% | 43,552 |
+
 ### Chinese and long captions
 
 ```powershell

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using Hexa.NET.ImGui;
 using TedToolkit.Hexa.UI.Benchmark;
 
-internal static class CostRunner
+internal static partial class CostRunner
 {
     private const int NormalBatch = 2048;
     private const int EventBatch = 256;
@@ -21,6 +21,13 @@ internal static class CostRunner
             using var process = Process.GetCurrentProcess();
             process.ProcessorAffinity = (nint)1 << cpu;
             Console.WriteLine($"Logical processor {cpu}");
+        }
+        if (args[0] is "--cold" or "--stream")
+        {
+            Console.WriteLine($"Font {CostScenes.CaptionFont}, 16 px, 640 × 768");
+            if (args[0] == "--cold") RunCold();
+            else RunStream();
+            return;
         }
         var host = new ButtonBenchmarks();
         host.Setup();

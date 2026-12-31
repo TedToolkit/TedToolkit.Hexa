@@ -310,6 +310,17 @@ internal sealed partial class CostScenes
             Native(scene, frame);
             ImGui.Render();
         }
+        var expected = Capture(scene.ToString());
+        Begin();
+        Fluent(scene, frame);
+        ImGui.Render();
+        CheckGeometry(scene.ToString(), expected);
+    }
+
+    internal readonly record struct Geometry(int Indices, ImDrawVert[][] Lists);
+
+    internal static Geometry Capture(string scene)
+    {
         var data = ImGui.GetDrawData();
         if (data.CmdListsCount == 0 || data.TotalVtxCount == 0)
             throw new InvalidOperationException($"Missing {scene} geometry.");
@@ -320,18 +331,22 @@ internal sealed partial class CostScenes
             expected[list] = new ImDrawVert[vertices.Size];
             for (var i = 0; i < vertices.Size; i++) expected[list][i] = vertices[i];
         }
-        var indices = data.TotalIdxCount;
-        Begin();
-        Fluent(scene, frame);
-        ImGui.Render();
-        data = ImGui.GetDrawData();
-        if (data.CmdListsCount != expected.Length || data.TotalIdxCount != indices)
+        return new(data.TotalIdxCount, expected);
+    }
+
+    internal static void CheckGeometry(string scene, Geometry geometry) =>
+        CompareGeometry(scene, geometry, Capture(scene));
+
+    private static void CompareGeometry(string scene, Geometry geometry, Geometry actual)
+    {
+        var (indices, expected) = geometry;
+        if (actual.Lists.Length != expected.Length || actual.Indices != indices)
             throw new InvalidOperationException($"{scene} draw counts differ.");
         for (var list = 0; list < expected.Length; list++)
         {
-            var vertices = data.CmdLists[list].VtxBuffer;
+            var vertices = actual.Lists[list];
             var reference = expected[list];
-            if (vertices.Size != reference.Length) throw new InvalidOperationException($"{scene} vertex counts differ.");
+            if (vertices.Length != reference.Length) throw new InvalidOperationException($"{scene} vertex counts differ.");
             for (var i = 0; i < reference.Length; i++)
             {
                 var v = vertices[i];

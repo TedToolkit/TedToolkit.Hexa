@@ -42,6 +42,13 @@ public readonly ref partial struct Ui
         return Text(text);
     }
 
+    /// <summary>Wrap a complete UTF-8 prefix. The span needs no trailing zero and is only borrowed for this call.</summary>
+    public Ui WrappedText(scoped ReadOnlySpan<byte> utf8)
+    {
+        using var wrap = ImGuiRaii.TextWrapPos(0, enable: Visible);
+        return Text(utf8);
+    }
+
     /// <summary>Current horizontal and vertical spacing between controls.</summary>
     public Vector2 ItemSpacing => ImGui.GetStyle().ItemSpacing;
 
@@ -99,6 +106,17 @@ public readonly ref partial struct Ui
         ArgumentNullException.ThrowIfNull(text);
         using var foreground = ImGuiRaii.StyleColor(ImGuiCol.Text, color.GetValueOrDefault(), enable: color.HasValue);
         ImGui.TextUnformatted(text);
+        return this;
+    }
+
+    /// <summary>Draw a complete UTF-8 span without a terminator or an intermediate string.</summary>
+    public unsafe Ui Text(scoped ReadOnlySpan<byte> utf8, Vector4? color = null)
+    {
+        if (!Visible) return this;
+        if (utf8.IsEmpty) return Text(string.Empty, color);
+        using var foreground = ImGuiRaii.StyleColor(ImGuiCol.Text, color.GetValueOrDefault(), enable: color.HasValue);
+        fixed (byte* start = utf8)
+            ImGui.TextUnformatted(start, start + utf8.Length);
         return this;
     }
 

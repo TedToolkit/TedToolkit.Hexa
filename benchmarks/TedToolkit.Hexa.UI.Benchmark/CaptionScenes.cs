@@ -46,14 +46,16 @@ internal sealed partial class CostScenes
         $"保留 Workspace {i} 内尚未提交的文件，先把当前设置和历史版本导出到本地备份目录，然后再从上一份完整的配置快照中恢复项目"
     }).ToArray();
 
-    internal static unsafe void ConfigureCaptions(bool requireFont)
+    internal static string CaptionFont => Environment.GetEnvironmentVariable("HEXA_CJK_FONT") ??
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msyh.ttc");
+
+    internal static unsafe void ConfigureCaptions(bool requireFont, bool report = true)
     {
         const float size = 16;
         var io = ImGui.GetIO();
         // Keep even the longest buttons on screen and on the same line in both paths.
         io.DisplaySize = new(3840, 768);
-        var path = Environment.GetEnvironmentVariable("HEXA_CJK_FONT") ??
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msyh.ttc");
+        var path = CaptionFont;
         if (!File.Exists(path))
         {
             if (requireFont) throw new FileNotFoundException("Set HEXA_CJK_FONT to a Chinese font.", path);
@@ -64,7 +66,7 @@ internal sealed partial class CostScenes
         if (font.IsNull) throw new InvalidOperationException($"Cannot load {path}.");
         io.FontDefault = font;
         ImGui.GetStyle().FontSizeBase = size;
-        Console.WriteLine($"Caption font {path} at {size} px");
+        if (report) Console.WriteLine($"Caption font {path} at {size} px");
     }
 
     private void VerifyCaptions(Scene scene)
