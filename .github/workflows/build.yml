@@ -24,6 +24,7 @@ jobs:
         src/TedToolkit.Hexa.Raii.ImPlot3D/TedToolkit.Hexa.Raii.ImPlot3D.csproj
         src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj
         src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj
+        src/TedToolkit.Hexa.UI.Themes/TedToolkit.Hexa.UI.Themes.csproj
 
   ui-checks:
     runs-on: windows-latest

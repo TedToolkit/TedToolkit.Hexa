@@ -37,6 +37,7 @@ function Test-HexaPackage([string] $Id, [string[]] $Dependencies) {
 
 Test-HexaPackage 'TedToolkit.Hexa.UI' @('TedToolkit.Hexa.Raii.ImGui', 'Hexa.NET.ImGui')
 Test-HexaPackage 'TedToolkit.Hexa.UI.Styles' @('TedToolkit.Hexa.UI')
+Test-HexaPackage 'TedToolkit.Hexa.UI.Themes' @('TedToolkit.Hexa.UI.Styles')
 if ($IncludeOptional) {
     Test-HexaPackage 'TedToolkit.Hexa.UI.Motion' @('TedToolkit.Hexa.UI')
     Test-HexaPackage 'TedToolkit.Hexa.UI.RichText' @('TedToolkit.Hexa.UI')

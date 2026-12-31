@@ -7,28 +7,24 @@ The application owns its window, event loop, fonts, styling and state.
 ```csharp
 using TedToolkit.Hexa.UI;
 
-public sealed class SearchBox
+private readonly UiState<bool> _sync = new(true);
+private readonly UiState<string> _device = new("");
+
+private void DrawSettings(Ui ui)
 {
-    private string _query = "";
-
-    public bool Draw()
-    {
-        var ui = new Ui();
-        var row = ui.Row();
-        var query = row.Edit(ui.TextInput("##query").Placeholder("Filter"), _query);
-        var find = row.Button("Find");
-        row.Draw();
-        _query = query.Value;
-        return query.Submitted || find.Clicked;
-    }
-
-    public string Query => _query;
+    var grid = ui.GridColumns(2);
+    grid.CheckBox("Sync", _sync);
+    grid.TextInput("Device").Placeholder("Default").Draw(_device);
+    grid.Draw();
 }
 ```
 
-Keep the view between frames. Call Draw in a visible window and give repeated
-views distinct ImGui IDs. Read handles after the root
-draws and within the same frame. Rows and nested layouts reuse lists on the
+Define the fields on an existing window and call the method in a visible
+ImGui window. For immediate input, `ui.CheckBox("Sync").Draw(ref enabled)`
+can edit an existing bool directly. Reusable `LayoutComponent` instances
+can be added with `grid.Add(view)`. Each gets a stable identity and its
+own automatically measured column. Read handles after the root submits
+within the same frame. Rows and nested layouts reuse lists on the
 rendering thread. First use and capacity growth can allocate. Call
 `LayoutStorage.Release()` when shutting down your host. Text edits can allocate
 a new string.

@@ -7,10 +7,11 @@ owns the ImGui context, window, theme and application state. Create a local
 
 ## Compose views
 
-Create stateful views once. Give each its own inputs and a small result or
-read-only property. Each view can create a local `Ui` value. It has no state
-and uses the current ImGui context. Repeated views in one parent need unique
-ImGui IDs. Keep row handles and scopes inside the current draw.
+Start with a normal method such as `DrawSettings(Ui ui)`. The local `Ui`
+value uses the current ImGui context. See [method and component examples](composition.md)
+for automatic state updates, keyless mounts and editors. Use persistent
+objects when the view owns state or can move between sibling positions.
+Keep row handles and scopes inside the current draw.
 
 ```csharp
 using TedToolkit.Hexa.UI;
@@ -100,22 +101,19 @@ if (clear.Clicked) Clear();
 if (save.Clicked) Save();
 ```
 
-The extensions capture one color value from the current palette at declaration.
-`Primary` uses the active button color, `Ghost` leaves the idle background
-transparent and `Muted` uses the disabled text color without disabling the item.
-ImGui has no destructive-action slot. `Danger` defaults to the coral plot hover
-color in the built-in dark theme. Pass a host color to `Danger(color)` to override it.
-Both `ui.Muted(text)` and `row.Muted(text)` submit literal text.
-
-Core UI scopes a supplied background or text color to one native call at
-submission. It never selects a palette. Hover, press, focus and disabled
-behavior stay native. Color cannot change the measured width. Fonts and
-padding must already be active when the row measures and draws.
+The extensions capture colors from the current palette at declaration.
+Primary and Danger select a contrasting text color. Secondary uses a
+neutral fill. Ghost, Link and Outline use transparent idle backgrounds.
+Muted uses the secondary text color. Heading measures and draws a larger
+title with the active font. Each color or border override is scoped to the
+native item. A disabled button still uses native input and alpha rules.
+`Danger(color)` overrides the default plot hover color. Host metrics must
+remain stable until submission. See [Themes](themes.md) for full presets.
 
 The gallery's optional
 [appearance preset](../../samples/TedToolkit.Hexa.UI.Gallery/GalleryTheme.json) is
 read once at startup with `--styled`, which also enables the shortcuts in
-the sample. Neither library loads theme files.
+the sample. Only the sample reads this legacy file.
 
 ## Choose the boundary by data dependency
 

@@ -3,12 +3,13 @@
 [![Build](https://github.com/TedToolkit/TedToolkit.Hexa/actions/workflows/build.yml/badge.svg)](https://github.com/TedToolkit/TedToolkit.Hexa/actions/workflows/build.yml)
 
 RAII scopes for Hexa.NET ImGui, ImPlot, ImPlot3D and ImNodes, plus Fluent
-ImGui controls and optional semantic colors for .NET.
+ImGui controls and optional semantic styles and themes for .NET.
 
 Choose the smallest package for your app. RAII packages work on their own.
 [Core UI](src/TedToolkit.Hexa.UI/README.md) uses the current ImGui context and its
 native appearance. [Styles](src/TedToolkit.Hexa.UI.Styles/README.md) adds color
-extensions and brings in UI transitively. Neither needs a particular window backend.
+extensions. [Themes](docs/ui/themes.md) adds Jade and Indigo presets and card
+surfaces. All three work with your existing ImGui host.
 
 Start with the [view composition example](docs/ui/fluent.md#compose-views),
 [Grid, Wrap and Stack](docs/ui/composition.md) or the
@@ -43,6 +44,11 @@ to native ImGui styling. To try the [optional semantic colors](docs/ui/fluent.md
 and the sample's font and spacing preset,
 run `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --styled`.
 
+The standalone preference pages show the same [ordinary drawing method](samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
+with two palettes. Run the gallery with `--jade` or `--indigo`. Add `--narrow`
+to try a single-column window. Saving only updates the running sample.
+The host uses Microsoft YaHei if available and falls back to English otherwise.
+
 Use the Layouts button to explore both tabs. The following options also
 start the gallery on a specific example.
 
@@ -58,14 +64,15 @@ The optional [rich text and icons](src/TedToolkit.Hexa.UI.RichText/README.md),
 [SDL3 host](src/TedToolkit.Hexa.UI.SDL3/README.md) and
 [Markdown adapter](src/TedToolkit.Hexa.UI.Markdown/README.md) have separate
 preview packages. Build the gallery in Release to create them locally.
-Both are outside the six-package publication list.
+These four are outside the seven-package publication list.
 
 ## Packages
 
 | Package | NuGet | Purpose |
 |---------|-------|-------|
 | [`TedToolkit.Hexa.UI`](src/TedToolkit.Hexa.UI/) | [NuGet](https://www.nuget.org/packages/TedToolkit.Hexa.UI) | Controls, typed editing, row layout and list clipping |
-| [`TedToolkit.Hexa.UI.Styles`](src/TedToolkit.Hexa.UI.Styles/) | [NuGet](https://www.nuget.org/packages/TedToolkit.Hexa.UI.Styles) | Optional Primary, Ghost, Danger and Muted extensions |
+| [`TedToolkit.Hexa.UI.Styles`](src/TedToolkit.Hexa.UI.Styles/) | [NuGet](https://www.nuget.org/packages/TedToolkit.Hexa.UI.Styles) | Optional button variants, headings and muted captions |
+| [`TedToolkit.Hexa.UI.Themes`](src/TedToolkit.Hexa.UI.Themes/) | [NuGet](https://www.nuget.org/packages/TedToolkit.Hexa.UI.Themes) | Jade and Indigo presets, density and card surfaces |
 | `TedToolkit.Hexa.Raii.ImGui` | [![NuGet](https://img.shields.io/nuget/v/TedToolkit.Hexa.Raii.ImGui)](https://www.nuget.org/packages/TedToolkit.Hexa.Raii.ImGui) | [Hexa.NET.ImGui](https://www.nuget.org/packages/Hexa.NET.ImGui) |
 | `TedToolkit.Hexa.Raii.ImPlot` | [![NuGet](https://img.shields.io/nuget/v/TedToolkit.Hexa.Raii.ImPlot)](https://www.nuget.org/packages/TedToolkit.Hexa.Raii.ImPlot) | [Hexa.NET.ImPlot](https://www.nuget.org/packages/Hexa.NET.ImPlot) |
 | `TedToolkit.Hexa.Raii.ImPlot3D` | [![NuGet](https://img.shields.io/nuget/v/TedToolkit.Hexa.Raii.ImPlot3D)](https://www.nuget.org/packages/TedToolkit.Hexa.Raii.ImPlot3D) | [Hexa.NET.ImPlot3D](https://www.nuget.org/packages/Hexa.NET.ImPlot3D) |

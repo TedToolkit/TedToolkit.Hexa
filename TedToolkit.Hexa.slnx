@@ -29,6 +29,7 @@
     <Project Path="src/TedToolkit.Hexa.UI.RichText/TedToolkit.Hexa.UI.RichText.csproj" />
     <Project Path="src/TedToolkit.Hexa.UI.SDL3/TedToolkit.Hexa.UI.SDL3.csproj" />
     <Project Path="src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.Themes/TedToolkit.Hexa.UI.Themes.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TedToolkit.Hexa.UI.Checks/TedToolkit.Hexa.UI.Checks.csproj" />

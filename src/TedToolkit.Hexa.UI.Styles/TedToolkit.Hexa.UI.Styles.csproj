@@ -5,7 +5,7 @@
     <TargetFramework>net9.0</TargetFramework>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Title>TedToolkit.Hexa.UI.Styles</Title>
-    <Description>Optional Primary, Ghost, Danger and Muted color extensions for TedToolkit.Hexa.UI controls and deferred rows.</Description>
+    <Description>Optional semantic buttons, headings and captions for TedToolkit.Hexa.UI controls and deferred rows.</Description>
     <PackageTags>hexa;imgui;immediate-mode;styles;colors</PackageTags>
   </PropertyGroup>
   <ItemGroup>

@@ -4,6 +4,7 @@ using Hexa.NET.ImGui;
 using TedToolkit.Hexa.UI.Motion;
 using TedToolkit.Hexa.UI.RichText;
 using TedToolkit.Hexa.UI.Styles;
+using TedToolkit.Hexa.UI.Themes;
 
 namespace TedToolkit.Hexa.UI.Gallery;
 
@@ -18,9 +19,7 @@ internal sealed class LayoutGallery(bool styled, bool controls)
         new TextRun("restore defaults", Decoration: Decoration.Link),
         new TextRun("."));
     private static readonly string[] Tags = ["Design", "Build", "Review", "Test", "Release", "Documentation", "Automation"];
-    private readonly ProjectCard _network = new("Network", "Latency");
-    private readonly ProjectCard _display = new("Display", "Resolution");
-    private readonly ProjectCard _sound = new("Sound", "Output");
+    private readonly Devices _devices = new(styled);
     private readonly DatePicker _calendar = new();
     private readonly Toast _notice = new("##notice");
     private readonly TextRun[] _caption = [new("Selected   "), new(Tags[0])];
@@ -37,7 +36,7 @@ internal sealed class LayoutGallery(bool styled, bool controls)
         _color = ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive];
         _pinned = false;
         _selected = 0;
-        _network.Enabled = _display.Enabled = _sound.Enabled = true;
+        _devices.Reset();
     }
 
     internal void Draw()
@@ -65,17 +64,9 @@ internal sealed class LayoutGallery(bool styled, bool controls)
 
     private void Composition()
     {
-        const int CardWidthEm = 15;
         var ui = new Ui();
         ImGui.SeparatorText("Grid   /   Nested components");
-        var cards = ui.Grid(minWidth: ImGui.GetFontSize() * CardWidthEm);
-        var network = _network.Compose(cards, 1);
-        var display = _display.Compose(cards, 2);
-        var sound = _sound.Compose(cards, 3);
-        cards.Draw();
-        _network.Enabled = network.Value;
-        _display.Enabled = display.Value;
-        _sound.Enabled = sound.Value;
+        ui.Draw(_devices);
 
         ImGui.SeparatorText("Wrap   /   Natural button widths");
         var tools = ui.Vertical();
@@ -126,7 +117,7 @@ internal sealed class LayoutGallery(bool styled, bool controls)
         if (discard.Clicked)
             Reset();
         var help = ui.Vertical();
-        help.Add(1, _help);
+        help.Add(_help);
         help.Draw();
         if (_help.ClickedRun.HasValue)
             Reset();
@@ -178,22 +169,50 @@ internal sealed class LayoutGallery(bool styled, bool controls)
             return;
         using var table = ui.Table("Status", 2, ImGuiTableFlags.Borders | ImGuiTableFlags.RowBg);
         if (table)
+            _devices.DrawStatus();
+    }
+
+    private sealed class Devices(bool styled) : LayoutComponent
+    {
+        private const int CardWidthEm = 15;
+        private readonly ProjectCard[] _cards = [
+            new("Network", "Latency", styled),
+            new("Display", "Resolution", styled),
+            new("Sound", "Output", styled)
+        ];
+
+        public override void Compose(Layout content)
         {
-            _network.DrawStatus();
-            _display.DrawStatus();
-            _sound.DrawStatus();
+            var grid = content.Grid(minWidth: ImGui.GetFontSize() * CardWidthEm);
+            foreach (var card in _cards)
+                grid.Add(card);
+        }
+
+        internal void Reset()
+        {
+            foreach (var card in _cards)
+                card.Reset();
+        }
+
+        internal void DrawStatus()
+        {
+            foreach (var card in _cards)
+                card.DrawStatus();
         }
     }
 
-    private sealed class ProjectCard(string name, string detail)
+    private sealed class ProjectCard(string name, string detail, bool styled) : LayoutComponent
     {
-        internal bool Enabled = true;
+        private readonly UiState<bool> _enabled = new(true);
 
-        internal LayoutCheckBox Compose(Layout parent, int key)
+        internal void Reset() => _enabled.Value = true;
+
+        public override void Compose(Layout content)
         {
-            var card = parent.Column(key: key);
-            card.Text(name);
-            return card.CheckBox(detail, Enabled);
+            if (styled)
+                content.AsCard();
+            content.Text(name);
+            content.CheckBox(detail, _enabled);
         }
 
         internal void DrawStatus()
@@ -202,7 +221,7 @@ internal sealed class LayoutGallery(bool styled, bool controls)
             ui.Cell();
             ui.Text(name);
             ui.Cell();
-            ui.Text(Enabled ? "Enabled" : "Disabled");
+            ui.Text(_enabled.Value ? "Enabled" : "Disabled");
         }
     }
 }

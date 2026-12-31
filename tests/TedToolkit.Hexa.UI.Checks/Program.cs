@@ -74,6 +74,7 @@ try
     LayoutChecks.Run(io);
     WidgetChecks.Run(io);
     CompositionChecks.Run(io);
+    ComponentChecks.Run(io);
 }
 finally
 {

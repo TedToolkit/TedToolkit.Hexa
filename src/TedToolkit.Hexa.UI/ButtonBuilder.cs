@@ -10,6 +10,9 @@ namespace TedToolkit.Hexa.UI;
 public readonly record struct ButtonResponse(bool Clicked, bool RightClicked, bool Hovered,
     bool Focused, bool Active, Vector2 Min, Vector2 Max);
 
+/// <summary>Optional packed ImGui colors and frame border for one native button.</summary>
+public readonly record struct ButtonColors(uint Normal, uint Hovered, uint Active, uint Text, bool Border = false);
+
 /// <summary>Immutable button configuration shared by immediate and deferred controls.</summary>
 public readonly record struct ButtonBuilder
 {
@@ -17,6 +20,7 @@ public readonly record struct ButtonBuilder
     private bool IsDisabled { get; init; }
     private string? Hint { get; init; }
     private Vector4? Fill { get; init; }
+    private ButtonColors? Palette { get; init; }
 
     internal ButtonBuilder(string label)
     {
@@ -32,6 +36,9 @@ public readonly record struct ButtonBuilder
 
     /// <summary>Overrides only the idle background of this native button.</summary>
     public ButtonBuilder Background(Vector4 color) => this with { Fill = color };
+
+    /// <summary>Apply an explicit palette during this button's submission.</summary>
+    public ButtonBuilder Colors(ButtonColors colors) => this with { Palette = colors, Fill = null };
 
     /// <summary>Submits once and discards the result.</summary>
     public void Draw() => _ = Response();
@@ -50,6 +57,12 @@ public readonly record struct ButtonBuilder
         ButtonResponse result;
         using (ImGuiRaii.Disabled(enable: IsDisabled))
         {
+            var colors = Palette.GetValueOrDefault();
+            using var border = ImGuiRaii.StyleVar(ImGuiStyleVar.FrameBorderSize, 1f, enable: colors.Border);
+            using var normal = ImGuiRaii.StyleColor(ImGuiCol.Button, colors.Normal, enable: Palette.HasValue);
+            using var hover = ImGuiRaii.StyleColor(ImGuiCol.ButtonHovered, colors.Hovered, enable: Palette.HasValue);
+            using var active = ImGuiRaii.StyleColor(ImGuiCol.ButtonActive, colors.Active, enable: Palette.HasValue);
+            using var text = ImGuiRaii.StyleColor(ImGuiCol.Text, colors.Text, enable: Palette.HasValue);
             using var background = ImGuiRaii.StyleColor(ImGuiCol.Button, Fill.GetValueOrDefault(), enable: Fill.HasValue);
             var clicked = ImGui.Button(_label, new Vector2(width, 0));
             result = new ButtonResponse(clicked, !IsDisabled && ImGui.IsItemClicked(ImGuiMouseButton.Right),

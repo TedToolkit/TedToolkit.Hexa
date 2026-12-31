@@ -9,6 +9,8 @@ namespace TedToolkit.Hexa.UI;
 /// <summary>A reusable view. Construct once and keep application state on the view.</summary>
 public abstract class Component
 {
+    internal readonly int Identity = LayoutComponent.NextIdentity();
+
     /// <summary>Returns preferred size without submitting items or mutating state.</summary>
     public abstract Vector2 Measure(float availableWidth);
 
@@ -42,9 +44,11 @@ public enum Anchor
 internal enum LayoutMode { Wrap, Grid, Stack, Column, Row }
 
 /// <summary>One frame's container. Only the root submits the tree.</summary>
-public readonly ref struct Layout
+public readonly ref partial struct Layout
 {
     private readonly LayoutLease _lease;
+
+    private Layout(LayoutData data) => _lease = new(data, data.Generation);
 
     internal Layout(LayoutMode mode, float? gap, float minWidth = 1, int columns = 0,
         scoped ReadOnlySpan<int> weights = default, LayoutData? root = null)
@@ -103,6 +107,37 @@ public readonly ref struct Layout
         return child;
     }
 
+    /// <summary>Paint this container with a reusable padded background.</summary>
+    public void Surface(LayoutSurface surface)
+    {
+        ArgumentNullException.ThrowIfNull(surface);
+        _lease.Get(RowState.Collecting).Surface = surface;
+    }
+
+    /// <summary>Compose a view using its own identity or an optional stable mount key.</summary>
+    public void Add(LayoutComponent component, int? key = null, int span = 1, Anchor anchor = default)
+    {
+        ArgumentNullException.ThrowIfNull(component);
+        var parent = _lease.Get(RowState.Collecting);
+        var id = key ?? component.Identity;
+        var automatic = !key.HasValue;
+        if (!(parent.Mounts ??= []).Add((automatic, id)))
+            throw new InvalidOperationException("Use a distinct key for each additional mount of the same component.");
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        var child = Column(key: id, span: span, anchor: anchor);
+        parent.Span[^1].Automatic = automatic;
+        child._lease.Data.Owner = component;
+        parent.Root.HasComponents = true;
+        component.Compose(child);
+    }
+
+    /// <summary>Queues a measured native component using its instance identity.</summary>
+    public void Add(Component view, int span = 1, Anchor anchor = default)
+    {
+        ArgumentNullException.ThrowIfNull(view);
+        Append(new RowItem { Kind = ItemKind.Component, Key = view.Identity, Automatic = true, View = view }, span, anchor);
+    }
+
     /// <summary>Queues a custom view with explicit measurement and a stable scoped ID.</summary>
     public void Add(int key, Component view, int span = 1, Anchor anchor = default)
     {
@@ -111,10 +146,20 @@ public readonly ref struct Layout
     }
 
     /// <summary>Queues a single-line, pointer-transparent label.</summary>
-    public void Text(string text, int span = 1, Anchor anchor = default, Vector4? color = null)
+    public void Text(string text, int span = 1, Anchor anchor = default, Vector4? color = null, float fontSize = 0)
     {
         DeferredRow.ValidateLabel(text);
-        Append(new RowItem { Kind = ItemKind.Text, Label = text, TextColor = color }, span, anchor);
+        if (!float.IsFinite(fontSize) || fontSize < 0)
+            throw new ArgumentOutOfRangeException(nameof(fontSize));
+        Append(new RowItem { Kind = ItemKind.Text, Label = text, TextColor = color, FontSize = fontSize }, span, anchor);
+    }
+
+    /// <summary>Updates a persistent checkbox value during root submission.</summary>
+    public LayoutCheckBox CheckBox(string label, UiState<bool> state, int span = 1, Anchor anchor = default)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        DeferredRow.ValidateLabel(label);
+        return new(Append(new RowItem { Kind = ItemKind.CheckBox, Label = label, Binding = state }, span, anchor));
     }
 
     /// <summary>Queues a checkbox snapshot. Read Value or Changed after the root draws.</summary>
@@ -172,7 +217,18 @@ public readonly ref struct Layout
         var size = Arrange(data, available);
         Submit(data, size);
         data.State = RowState.Complete;
+        if (data.HasComponents)
+            Notify(data);
         return size;
+    }
+
+    private static void Notify(LayoutData data)
+    {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
+        foreach (ref readonly var item in data.Span)
+            if (item.Child is { } child)
+                Notify(child);
+        data.Owner?.OnDrawn(new Layout(data));
     }
 
     private static Vector2 Arrange(LayoutData data, float width)
@@ -181,6 +237,11 @@ public readonly ref struct Layout
         var items = data.Span;
         if (items.IsEmpty)
             return Vector2.Zero;
+        var inset = data.Surface?.Padding ?? Vector2.Zero;
+        if (!float.IsFinite(inset.X) || !float.IsFinite(inset.Y) || inset.X < 0 || inset.Y < 0)
+            throw new InvalidOperationException("Invalid surface padding.");
+        inset.X = Math.Min(inset.X, MathF.Floor((width - 1) / 2));
+        width -= 2 * inset.X;
         var style = ImGui.GetStyle();
         var gap = data.Gap.HasValue ? new Vector2(data.Gap.Value) : style.ItemSpacing;
         var columns = data.Columns;
@@ -218,7 +279,8 @@ public readonly ref struct Layout
             {
                 ItemKind.Container => Arrange(item.Child!, limit),
                 ItemKind.Component => item.View!.Measure(limit),
-                ItemKind.Text => ImGui.CalcTextSize(item.Label!),
+                ItemKind.Editor => EditorSize(item.Label!, limit),
+                ItemKind.Text => MeasureText(in item),
                 ItemKind.CheckBox => new Vector2(ImGui.GetFrameHeight() + style.ItemInnerSpacing.X +
                     ImGui.CalcTextSize(item.Label!, true).X, ImGui.GetFrameHeight()),
                 _ => new Vector2(Math.Max(item.Width, item.Action.Button.Measure(style.FramePadding.X)), ImGui.GetFrameHeight()),
@@ -260,7 +322,19 @@ public readonly ref struct Layout
                 };
             }
         }
+        if (inset != Vector2.Zero)
+        {
+            foreach (ref var item in items)
+                item.Position += inset;
+            extent += 2 * inset;
+        }
         return extent;
+    }
+
+    private static Vector2 MeasureText(in RowItem item)
+    {
+        using var font = ImGuiRaii.Font(default, item.FontSize, enable: item.FontSize > 0);
+        return ImGui.CalcTextSize(item.Label!);
     }
 
     private static float Boundary(LayoutData data, int column, float width, float gap, long total)
@@ -276,6 +350,7 @@ public readonly ref struct Layout
         RuntimeHelpers.EnsureSufficientExecutionStack();
         var items = data.Span;
         var origin = ImGui.GetCursorScreenPos();
+        data.Surface?.Paint(origin, size);
         var mouse = ImGui.GetMousePos() - origin;
         var front = data.Mode == LayoutMode.Stack ? Hit(items, mouse) : -1;
         using var group = ImGuiRaii.Group();
@@ -292,6 +367,7 @@ public readonly ref struct Layout
             using var overlap = ImGuiRaii.ItemFlag((ImGuiItemFlags)ImGuiItemFlagsPrivate.AllowOverlap, true, enable: covered);
             using var alpha = ImGuiRaii.StyleVar(ImGuiStyleVar.DisabledAlpha, 1f, enable: covered);
             using var blocked = ImGuiRaii.Disabled(enable: covered);
+            using var domain = ImGuiRaii.ID("##HexaView", enable: item.Automatic);
             using var id = ImGuiRaii.ID(item.Key.GetValueOrDefault(), enable: item.Key.HasValue);
             if (item.Child is { } child)
                 Submit(child, item.Size);
@@ -303,11 +379,20 @@ public readonly ref struct Layout
             }
             else if (item.Kind == ItemKind.Text)
             {
+                using var font = ImGuiRaii.Font(default, item.FontSize, enable: item.FontSize > 0);
                 using var unwrapped = ImGuiRaii.TextWrapPos(-1);
                 new Ui().Text(item.Label!, item.TextColor);
             }
+            else if (item.Kind == ItemKind.Editor)
+                SubmitEditor(in item);
             else if (item.Kind == ItemKind.CheckBox)
+            {
+                var state = item.Binding as UiState<bool>;
+                item.Checked = state?.Value ?? item.Checked;
                 item.Changed = ImGui.Checkbox(item.Label!, ref item.Checked);
+                if (state is not null && item.Changed)
+                    state.Value = item.Checked;
+            }
             else
             {
                 item.Action.Activation = item.Action.Button.Submit(item.Size.X);

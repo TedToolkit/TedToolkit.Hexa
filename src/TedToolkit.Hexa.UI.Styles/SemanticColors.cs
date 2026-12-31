@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 
 using Hexa.NET.ImGui;
+using TedToolkit.Hexa.Raii;
 
 namespace TedToolkit.Hexa.UI.Styles;
 
@@ -11,25 +12,79 @@ public static class SemanticColors
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Vector4 Color(ImGuiCol slot) => ImGui.GetStyle().Colors[(int)slot];
 
+    private static uint Pack(Vector4 color) => ImGui.ColorConvertFloat4ToU32(color);
+
+    private static ButtonColors Filled(Vector4 fill)
+    {
+        // Relative brightness selects a contrasting label on light and dark fills.
+        var brightness = Vector3.Dot(new Vector3(fill.X, fill.Y, fill.Z), new Vector3(.2126f, .7152f, .0722f));
+        var darkInk = brightness > .55f;
+        var ink = darkInk ? Vector4.UnitW : Vector4.One;
+        const float hoverMix = .10f, pressMix = .18f;
+        var hover = Vector4.Lerp(fill, ink, hoverMix);
+        var press = Vector4.Lerp(fill, darkInk ? Vector4.One : Vector4.UnitW, pressMix);
+        return new(Pack(fill), Pack(hover), Pack(press), Pack(ink));
+    }
+
+    private static ButtonColors Subtle(bool border = false, bool link = false) =>
+        new(0, Pack(Color(ImGuiCol.ButtonHovered)), Pack(Color(ImGuiCol.FrameBgActive)),
+            Pack(Color(link ? ImGuiCol.TextLink : ImGuiCol.Text)), border);
+
+    private static ButtonColors Neutral() =>
+        new(Pack(Color(ImGuiCol.Button)), Pack(Color(ImGuiCol.ButtonHovered)),
+            Pack(Color(ImGuiCol.FrameBgActive)), Pack(Color(ImGuiCol.Text)));
+
+    /// <summary>Use a neutral secondary action.</summary>
+    public static ButtonBuilder Secondary(this ButtonBuilder button) => button.Colors(Neutral());
+
+    /// <inheritdoc cref="Secondary(ButtonBuilder)"/>
+    public static RowButton Secondary(this RowButton button) => button.Colors(Neutral());
+
+    /// <summary>Use a transparent fill with a native frame border.</summary>
+    public static ButtonBuilder Outline(this ButtonBuilder button) => button.Colors(Subtle(border: true));
+
+    /// <inheritdoc cref="Outline(ButtonBuilder)"/>
+    public static RowButton Outline(this RowButton button) => button.Colors(Subtle(border: true));
+
+    /// <summary>Use the native link text color and a transparent idle fill.</summary>
+    public static ButtonBuilder Link(this ButtonBuilder button) => button.Colors(Subtle(link: true));
+
+    /// <inheritdoc cref="Link(ButtonBuilder)"/>
+    public static RowButton Link(this RowButton button) => button.Colors(Subtle(link: true));
+
+    private const float HeadingScale = 1.625f;
+    private static float HeadingSize => ImGui.GetStyle().FontSizeBase * HeadingScale;
+
+    /// <summary>Draw a larger title with the active font.</summary>
+    public static void Heading(this Ui ui, string text)
+    {
+        using var font = ImGuiRaii.Font(default, HeadingSize);
+        ui.Text(text);
+    }
+
+    /// <summary>Measure and submit a larger title using the same font size.</summary>
+    public static void Heading(this Layout layout, string text, int span = 1) =>
+        layout.Text(text, span: span, fontSize: HeadingSize);
+
     /// <summary>Uses the host's active button color for the main action.</summary>
-    public static ButtonBuilder Primary(this ButtonBuilder button) => button.Background(Color(ImGuiCol.ButtonActive));
+    public static ButtonBuilder Primary(this ButtonBuilder button) => button.Colors(Filled(Color(ImGuiCol.ButtonActive)));
 
     /// <inheritdoc cref="Primary(ButtonBuilder)"/>
-    public static RowButton Primary(this RowButton button) => button.Background(Color(ImGuiCol.ButtonActive));
+    public static RowButton Primary(this RowButton button) => button.Colors(Filled(Color(ImGuiCol.ButtonActive)));
 
     /// <summary>Hides the idle background while preserving native hover and press feedback.</summary>
-    public static ButtonBuilder Ghost(this ButtonBuilder button) => button.Background(Vector4.Zero);
+    public static ButtonBuilder Ghost(this ButtonBuilder button) => button.Colors(Subtle());
 
     /// <inheritdoc cref="Ghost(ButtonBuilder)"/>
-    public static RowButton Ghost(this RowButton button) => button.Background(Vector4.Zero);
+    public static RowButton Ghost(this RowButton button) => button.Colors(Subtle());
 
     /// <summary>Marks a destructive action with an optional host-supplied warning color.</summary>
     public static ButtonBuilder Danger(this ButtonBuilder button, Vector4? color = null) =>
-        button.Background(color ?? Color(ImGuiCol.PlotLinesHovered));
+        button.Colors(Filled(color ?? Color(ImGuiCol.PlotLinesHovered)));
 
     /// <inheritdoc cref="Danger(ButtonBuilder, Vector4?)"/>
     public static RowButton Danger(this RowButton button, Vector4? color = null) =>
-        button.Background(color ?? Color(ImGuiCol.PlotLinesHovered));
+        button.Colors(Filled(color ?? Color(ImGuiCol.PlotLinesHovered)));
 
     /// <summary>Uses the host's secondary text color for a literal caption.</summary>
     public static void Muted(this Ui ui, string text) => ui.Text(text, Color(ImGuiCol.TextDisabled));

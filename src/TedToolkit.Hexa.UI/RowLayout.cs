@@ -18,6 +18,7 @@ internal struct RowItem
     public ItemKind Kind;
     public string? Label;
     public Vector4? TextColor;
+    public float FontSize;
     public ButtonData Action;
     public TextInputBuilder Editor;
     public TextResponse Edit;
@@ -26,6 +27,9 @@ internal struct RowItem
     public LayoutData? Child;
     public Component? View;
     public int? Key;
+    public bool Automatic;
+    public object? Binding;
+    public SliderSpec Range;
     public int Span;
     public Anchor Anchor;
     public Vector2 Position;

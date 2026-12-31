@@ -3,6 +3,7 @@ using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI.Gallery;
 using TedToolkit.Hexa.UI.Markdown;
 using TedToolkit.Hexa.UI.SDL3;
+using TedToolkit.Hexa.UI.Themes;
 
 const int WindowWidth = 980;
 const int NarrowWidth = 480;
@@ -16,6 +17,19 @@ var markdown = args.Contains("--markdown");
 var snapshot = Array.IndexOf(args, "--snapshot");
 if (snapshot == args.Length - 1 && snapshot >= 0)
     throw new ArgumentException("Expected a PNG path after --snapshot.");
+var jade = args.Contains("--jade");
+var indigo = args.Contains("--indigo");
+if (jade && indigo)
+    throw new ArgumentException("Choose one preset.");
+if (jade || indigo)
+{
+    const int PreferencesWidth = 772;
+    const int PreferencesHeight = 368;
+    new PreferencesWindow(jade).Run("Hexa Preferences", narrow ? NarrowWidth : PreferencesWidth,
+        narrow ? NarrowHeight : PreferencesHeight, snapshot < 0 ? null : args[snapshot + 1]);
+    return;
+}
+
 new GalleryWindow(styled, layouts, controls, markdown).Run("Hexa UI Gallery",
     narrow ? NarrowWidth : WindowWidth, narrow ? NarrowHeight : WindowHeight,
     snapshot < 0 ? null : args[snapshot + 1]);
@@ -56,5 +70,30 @@ internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bo
                 _notes = null;
         }
         return _gallery.Animating;
+    }
+}
+
+internal sealed class PreferencesWindow(bool jade) : DesktopWindow
+{
+    private readonly Preferences _preferences = new();
+    private bool _chinese;
+    private ImFontPtr _bold;
+
+    protected override unsafe void Configure()
+    {
+        (jade ? Theme.Jade : Theme.Indigo).Apply();
+        var font = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msyh.ttc");
+        var bold = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msyhbd.ttc");
+        var size = ImGui.GetStyle().FontSizeBase;
+        var fonts = ImGui.GetIO().Fonts;
+        _chinese = File.Exists(font) && fonts.AddFontFromFileTTF(font, size) != null;
+        if (_chinese && File.Exists(bold))
+            _bold = fonts.AddFontFromFileTTF(bold, size);
+    }
+
+    protected override bool Draw()
+    {
+        _preferences.Draw(jade, _chinese, _bold);
+        return false;
     }
 }

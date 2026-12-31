@@ -81,6 +81,10 @@ internal sealed class LayoutData
     internal readonly List<RowItem> Items = [];
     internal readonly List<long> PrefixWeights = [];
     internal LayoutData Root = null!;
+    internal LayoutComponent? Owner;
+    internal LayoutSurface? Surface;
+    internal HashSet<(bool Automatic, int Id)>? Mounts;
+    internal bool HasComponents;
     internal long Generation;
     internal RowState State;
     internal LayoutMode Mode;
@@ -96,6 +100,10 @@ internal sealed class LayoutData
         Generation++;
         Items.Clear();
         PrefixWeights.Clear();
+        Owner = null;
+        Surface = null;
+        Mounts?.Clear();
+        HasComponents = false;
         Root = null!;
         State = RowState.Collecting;
         ClickedIndex = null;

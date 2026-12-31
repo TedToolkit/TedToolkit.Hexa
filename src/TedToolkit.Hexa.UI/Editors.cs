@@ -57,6 +57,9 @@ public readonly record struct RangedSlider<T> where T : unmanaged, INumber<T>
     private T Increment { get; init; }
     private bool IsDisabled { get; init; }
 
+    internal SliderSpec Spec => new(double.CreateChecked(_min), double.CreateChecked(_max),
+        double.CreateChecked(Increment), IsDisabled);
+
     internal RangedSlider(string label, T min, T max)
     {
         _type = typeof(T) == typeof(int) ? ImGuiDataType.S32 :

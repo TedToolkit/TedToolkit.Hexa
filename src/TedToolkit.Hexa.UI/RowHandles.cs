@@ -30,6 +30,9 @@ public readonly ref struct RowButton
     /// <summary>Overrides only this button's idle background during submission.</summary>
     public RowButton Background(Vector4 color) => Set(_slot.Configuration.Action.Button.Background(color));
 
+    /// <summary>Use a palette for this button only.</summary>
+    public RowButton Colors(ButtonColors colors) => Set(_slot.Configuration.Action.Button.Colors(colors));
+
     /// <summary>Native state captured when the row drew this item.</summary>
     public ButtonResponse Response => _slot.Result.Action.Activation;
 

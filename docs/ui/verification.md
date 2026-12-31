@@ -31,6 +31,14 @@ reserved submission. It alternates 1 and 257 labels for 1,024 frames with
 a zero-byte budget on each frame. It also exercises an editor handle across
 list growth. A stale handle, an early result or a second draw must fail.
 
+Four more workloads measure the same 1,024 warmed frames individually.
+They cover switching two identical component instances between positions,
+bound numeric and UTF-8 inputs, and the method-based preferences in Jade
+and Indigo. Interaction checks release a press over a replacement and then
+follow a moving instance. The tests also check post-order notifications,
+single activation, duplicate mounts, JSON settings, style restoration and
+repeat application of DPI scaling.
+
 Additional interaction checks open the calendar at both DateOnly limits,
 open and close popups and modals, and verify toast expiry and page fade state.
 The suite also checks animation retargeting, CJK line breaks and native links.
@@ -59,17 +67,18 @@ dependency list and matching internal release versions.
 | --- | --- |
 | TedToolkit.Hexa.UI | TedToolkit.Hexa.Raii.ImGui and Hexa.NET.ImGui |
 | TedToolkit.Hexa.UI.Styles | TedToolkit.Hexa.UI |
+| TedToolkit.Hexa.UI.Themes | TedToolkit.Hexa.UI.Styles |
 | TedToolkit.Hexa.UI.RichText (preview) | UI |
 | TedToolkit.Hexa.UI.Motion (preview) | UI |
 | TedToolkit.Hexa.UI.SDL3 (preview) | UI, Hexa.NET.SDL3 and Hexa.NET.ImGui.Backends.SDL3 |
 | TedToolkit.Hexa.UI.Markdown (preview) | UI, ktsu.ImGui.Markdown and ktsu.ImGui.SyntaxHighlighting |
 
 All use the repository version. Styles is optional and has a one-way
-dependency on UI. The published RAII libraries remain independent of both.
+dependency on UI. The published RAII libraries remain independent of all three.
 
 ## Delivery
 
-The [workflow](../../.github/workflows/build.yml) passes the same six package
+The [workflow](../../.github/workflows/build.yml) passes the same seven package
 paths to the shared build and publication actions. The four preview packages
 are built and inspected in Windows CI only for validation. The Windows `ui-checks`
 job gates release PR automation on development and publication on main.

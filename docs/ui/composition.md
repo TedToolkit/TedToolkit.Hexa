@@ -1,5 +1,40 @@
 # Composing views with Grid, Wrap and Stack
 
+## Start with a method
+
+A page needs no base class. Pass the small `Ui` value to ordinary methods or
+create it in the current window. For a native immediate edit, an existing
+field and `ui.CheckBox("Enable sync").Draw(ref _enabled)` are sufficient.
+
+For a local grid, keep the values on the existing window or model. Each
+`UiState<T>` is created once. The grid and columns below are stack-only
+handles. The layout writes back while it submits the native checkboxes.
+
+```csharp
+private readonly UiState<bool> _network = new(true);
+private readonly UiState<bool> _display = new(true);
+
+private void DrawSettings(Ui ui)
+{
+    var grid = ui.GridColumns(2);
+    Setting(grid, "Network", _network);
+    Setting(grid, "Display", _display);
+    grid.Draw();
+}
+
+private static void Setting(Layout grid, string title, UiState<bool> enabled)
+{
+    var column = grid.Column();
+    column.Text(title);
+    column.CheckBox("Enabled", enabled);
+}
+```
+
+Each column scopes the identical checkbox label. For optional styling replace
+`grid.Column()` with `grid.Card()` from [Themes](themes.md). Compare the
+[method-based preferences](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
+with the [reorderable component approach](#component-ownership).
+
 ## Layout contract
 
 The [CPUI container API](https://github.com/DEEIX-AI/cpui/blob/18308d381af0814898cd6e10f7ba81a16f57d48e/crates/cpui/src/ui/container.rs#L1425-L1497)
@@ -56,32 +91,78 @@ value and return a result handle. A stable key on a child container
 preserves ImGui identity when siblings move. A custom measured component
 is still available for native content with a size the layout cannot infer.
 
-## Grid
+## Component ownership
 
-Keep the card on its owning view. Only the checkbox handle is frame-local.
+Keep one object per logical view. `Compose` receives an automatically
+measured column. It can nest any number of other views. It describes the UI
+once. Native submission updates the bound state during the root draw.
+Read the new value after Draw. A conditional sibling declared earlier in
+the frame sees the change on the next frame.
 
 ```csharp
-sealed class Setting(string title, string label)
+sealed class Setting(string title, string label) : LayoutComponent
 {
-    public bool Enabled { get; set; }
+    private readonly UiState<bool> _enabled = new(true);
+    public bool Enabled => _enabled.Value;
 
-    public LayoutCheckBox Compose(Layout parent, int key, int span = 1)
+    public override void Compose(Layout content)
     {
-        var card = parent.Column(key: key, span: span);
-        card.Text(title);
-        return card.CheckBox(label, Enabled);
+        content.Text(title);
+        content.CheckBox(label, _enabled);
+    }
+}
+
+sealed class SettingsPage : LayoutComponent
+{
+    private readonly Setting _network = new("Network", "Enabled");
+    private readonly Setting _display = new("Display", "Enabled");
+
+    public override void Compose(Layout content)
+    {
+        var grid = content.GridColumns(2);
+        grid.Add(_network);
+        grid.Add(_display);
     }
 }
 ```
 
+Keep the page on the window and call `new Ui().Draw(_page)` each frame.
+Sibling instances keep their own ImGui identity when reordered under the
+same parent. Labels can repeat across cards. State belongs to the view,
+not a global dictionary. Recreating the view each frame loses its identity
+and allocates. Use a stable integer `key` only for a different mount of the
+same view or to preserve identity across replacement. Keep ordinary
+unkeyed containers stable and labels unique within one native scope.
+
+A component can override `OnDrawn(Layout content)` to handle direct
+`content.ClickedIndex` or read its bound values. Notifications run once per
+mount, after native scopes unwind, from children to parents. Never keep a
+layout or response handle in a field. An additional mount of the same
+instance under one parent needs a distinct `key`. Repeating the automatic
+mount is rejected. Use distinct instances when independent values are needed.
+
+## Data-last editors
+
 ```csharp
-var grid = new Ui().Grid(minWidth: ImGui.GetFontSize() * 12);
-var network = _network.Compose(grid, 1, span: 2);
-var display = _display.Compose(grid, 2);
-grid.Draw();
-_network.Enabled = network.Value;
-_display.Enabled = display.Value;
+private readonly UiState<string> _name = new("");
+private readonly UiState<int> _volume = new(50);
+
+private void DrawAudio(Ui ui)
+{
+    var form = ui.Vertical();
+    form.TextInput("Device").Placeholder("System default").Draw(_name);
+    form.Slider("Volume").Range(0, 100).Step(5).Draw(_volume);
+    form.Draw();
+}
 ```
+
+The editor calls queue one item with a caption above the field. The root
+submits it at the assigned width. Slider endpoints select int, float or
+double. Real edits to a string can allocate. A queued value is read at
+submission time. Use the checkbox snapshot overload when the caller needs
+a result handle without writable state.
+
+## Grid
 
 `GridColumns(3)` fixes the column count. `GridColumns([1, 2, 1])` uses
 positive relative widths. Spans wrap as a unit and clamp to the current
@@ -107,7 +188,7 @@ the available width. Use `Row` for a weighted spacer or a flexible editor.
 
 ```csharp
 var stack = new Ui().Stack();
-stack.Add(1, _avatar);
+stack.Add(_avatar);
 stack.Text("3", anchor: Anchor.TopRight);
 stack.Draw();
 ```

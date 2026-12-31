@@ -19,10 +19,12 @@ if (save.Clicked)
     Save();
 ```
 
-The extensions read the current ImGui palette at declaration. Each override
-lasts for one item. Hover and press feedback remain native. Pass a host
-warning color to `Danger(color)` to replace the default plot hover color.
-No theme file, font or window backend is installed.
+The extensions capture native colors at declaration and apply them only to
+the submitted item. Primary and Danger choose contrasting text, Secondary
+uses a neutral fill, and Ghost, Outline and Link have transparent idle
+backgrounds. Use `ui.Heading(text)` or `layout.Heading(text)` for titles.
+Pass a host warning color to `Danger(color)` to override the default. For
+optional presets and cards add TedToolkit.Hexa.UI.Themes.
 
 [API and examples](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/fluent.md) ·
 [Source](https://github.com/TedToolkit/TedToolkit.Hexa) · MIT
