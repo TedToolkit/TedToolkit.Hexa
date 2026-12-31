@@ -118,15 +118,16 @@ using (var row = new Ui().Row())
         UpdateNetwork(enabled);
 
     row.Spacer();
-    if (row.Button("Save").Primary().Disabled(!enabled).Clicked())
-        Save();
     if (row.Button("Cancel").Ghost().Clicked())
         Cancel();
+    if (row.Button("Save").Primary().Disabled(!enabled).Clicked())
+        Save();
 }
 ```
 
-After a spacer, test the rightmost button first. The next one sits to
-its left. See [button order](docs/ui/functions.md#several-actions-at-the-right-edge).
+The bundled Roslyn generator keeps adjacent fixed-caption actions after
+a spacer in source order, including Tab navigation. Use the .NET 9.0.3xx
+SDK or newer. See [button order and fallback](docs/ui/functions.md#several-actions-at-the-right-edge).
 
 ## Quick start with RAII
 

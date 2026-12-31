@@ -51,20 +51,33 @@ internal sealed class Preferences
         using (var row = ui.Row())
         {
             row.Muted(chinese ? ChineseCount[count] : EnglishCount[count]);
-            row.Spacer();
-            if (row.Button(chinese ? "保存设置" : "Save").Primary().Clicked())
+            if (chinese)
             {
-                _saved = current;
-                _confirmed = true;
+                row.Spacer();
+                if (row.Button("恢复默认").Ghost().Clicked()) ResetDefaults();
+                if (row.Button("保存设置").Primary().Clicked()) Save();
             }
-            if (row.Button(chinese ? "恢复默认" : "Reset").Ghost().Clicked())
+            else
             {
-                _network = _display = true;
-                _sound = _confirmed = false;
+                row.Spacer();
+                if (row.Button("Reset").Ghost().Clicked()) ResetDefaults();
+                if (row.Button("Save").Primary().Clicked()) Save();
             }
         }
         if (_confirmed)
             ui.Muted(chinese ? "已保存到当前会话" : "Saved for this session");
+    }
+
+    private void ResetDefaults()
+    {
+        _network = _display = true;
+        _sound = _confirmed = false;
+    }
+
+    private void Save()
+    {
+        _saved = (_network, _display, _sound);
+        _confirmed = true;
     }
 
     private static readonly string[] ChineseCount = ["全部关闭", "已启用 1 项", "已启用 2 项", "已启用 3 项"];

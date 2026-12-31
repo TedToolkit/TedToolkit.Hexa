@@ -110,6 +110,8 @@ internal sealed class LayoutData
     internal int Column, Scope;
     internal float Width;
     internal float? ActionLeft;
+    internal float ReservedWidth;
+    internal int FollowingButtons;
     internal bool OpenPath;
     internal bool Pending;
     internal bool ResumeChild => Submitted > 0 && Span[Submitted - 1].Child is { Pending: true };
@@ -144,6 +146,8 @@ internal sealed class LayoutData
         Origin = Extent = Cursor = default;
         Width = 0;
         ActionLeft = null;
+        ReservedWidth = 0;
+        FollowingButtons = 0;
         OpenPath = Pending = false;
         HasComponents = false;
         EditCount = ValidationPass = 0;

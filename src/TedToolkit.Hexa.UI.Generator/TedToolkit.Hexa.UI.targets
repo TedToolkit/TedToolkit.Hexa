@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- This spelling works with both .NET 9 and newer compilers. -->
+    <InterceptorsPreviewNamespaces>$(InterceptorsPreviewNamespaces);TedToolkit.Hexa.UI.Generated</InterceptorsPreviewNamespaces>
+  </PropertyGroup>
+</Project>

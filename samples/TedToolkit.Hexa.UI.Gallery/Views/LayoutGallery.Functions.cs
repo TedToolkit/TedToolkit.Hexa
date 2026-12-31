@@ -57,10 +57,10 @@ internal sealed partial class LayoutGallery
         using var actions = ui.Row();
         actions.Text(_network ? "Connected" : "Offline");
         actions.Spacer();
-        if (actions.Button("Reset settings").Clicked())
-            ResetFunctions();
         if (actions.Button("Clear name").Disabled(_nickname.Length == 0).Clicked())
             _nickname = "";
+        if (actions.Button("Reset settings").Clicked())
+            ResetFunctions();
     }
 
     private static void Toggle(Layout cell, string title, ref bool value)

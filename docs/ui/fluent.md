@@ -108,8 +108,8 @@ the sample. Only the sample reads this legacy file.
 
 Use ordinary `if` statements. An inline result fixes the positions of
 declared controls and returns the native result immediately. Later controls
-can read the new state. For a group of actions after a spacer, test
-the rightmost one first. Additional buttons fill the space to its left.
+can read the new state. For consecutive fixed-caption actions after a
+spacer, the bundled generator preserves source and Tab order.
 See [ordering examples](functions.md#several-actions-at-the-right-edge).
 
 ```csharp
@@ -117,8 +117,8 @@ using (var row = ui.Row())
 {
     row.Text("Files");
     row.Spacer();
-    if (row.Button("New").Clicked()) Create();
     if (row.Button("Open").Clicked()) Open();
+    if (row.Button("New").Clicked()) Create();
 }
 ```
 

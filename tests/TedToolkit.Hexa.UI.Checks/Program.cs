@@ -78,6 +78,7 @@ try
     ComponentChecks.Run(io);
     FunctionChecks.Run(io);
     ScopeChecks.Run(io);
+    GeneratedRowChecks.Run(io);
 }
 finally
 {

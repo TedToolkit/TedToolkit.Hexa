@@ -11,18 +11,18 @@ The RAII packages keep their targets and do not reference UI.
 Declare a group in a `using` scope. Result methods submit the pending
 controls immediately. Disposal submits whatever remains. Each request
 uses current-frame widths and input, as described in [scope lifetime](scopes.md).
-After a spacer, test buttons from the right edge inward. Save stays on
-the right even if the Open action is conditional or its label changes.
+The bundled Roslyn generator lets consecutive actions with constant
+captions share a right-aligned group in source order.
 
 ```csharp
 using (var row = new Ui().Row())
 {
     row.Text("Project");
     row.Spacer();
-    if (row.Button("Save").Disabled(!canSave).Clicked())
-        Save();
     if (row.Button("Open").Clicked())
         Open();
+    if (row.Button("Save").Disabled(!canSave).Clicked())
+        Save();
 }
 ```
 

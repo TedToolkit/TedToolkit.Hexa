@@ -10,6 +10,12 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../TedToolkit.Hexa.UI.Generator/TedToolkit.Hexa.UI.Generator.csproj"
+                      ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <None Include="../TedToolkit.Hexa.UI.Generator/bin/$(Configuration)/netstandard2.0/TedToolkit.Hexa.UI.Generator.dll"
+          Pack="true" PackagePath="analyzers/dotnet/roslyn4.14/cs" />
+    <None Include="../TedToolkit.Hexa.UI.Generator/TedToolkit.Hexa.UI.targets"
+          Pack="true" PackagePath="buildTransitive" />
     <PackageReference Include="Hexa.NET.ImGui" />
     <ProjectReference Include="../TedToolkit.Hexa.Raii.ImGui/TedToolkit.Hexa.Raii.ImGui.csproj" />
   </ItemGroup>

@@ -28,14 +28,28 @@ replay a view to discover its size.
 
 ## Right-aligned actions
 
-When a request submits a single button immediately after a spacer, retain
-the spacer's left boundary. For subsequent buttons, subtract the style gap
-and the current measured width from the last button's left edge. If there
-is insufficient room, resume at the right edge below the tallest item.
-A non-button ends the sequence. No prior frame, guessed width, callback
-or additional control pass is involved. The same calculation runs inside
-grid cells. Native Tab order follows submission order. A group declared
-before the first request keeps its ordinary left-to-right layout.
+The [incremental generator](../../src/TedToolkit.Hexa.UI.Generator/RowGenerator.cs)
+uses semantic symbols to recognize the fixed-caption pattern in the
+[function guide](functions.md#several-actions-at-the-right-edge). It uses
+[Roslyn interceptors](https://github.com/dotnet/roslyn/blob/main/docs/features/interceptors.md)
+to substitute only the call to `Spacer()`. The generated method forwards
+the row and weight and supplies a static array of later captions. The
+package enables interception in `TedToolkit.Hexa.UI.Generated` and carries
+the analyzer under `analyzers/dotnet/roslyn4.14/cs`. No Roslyn assembly
+is required by the rendering application.
+
+At the spacer, the UI measures those captions using the active font,
+frame padding, current row gap and ImGui hidden-label rules. At the first
+click request the row subtracts this reservation from available width.
+Each subsequent button occupies its own position through normal forward
+submission. Oversized groups stack in source order. This works on the
+first frame, after a resize and inside a grid cell.
+
+No hit is predicted. The generated code does not evaluate handlers,
+conditions, styles or editor state. Unsupported patterns retain the
+ordinary spacer. Without a known reservation, consecutive inline requests
+fill its unused space from the right. A group declared before querying
+any action is always measured together in declaration order.
 
 ## Limits
 

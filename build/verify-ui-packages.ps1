@@ -10,7 +10,12 @@ function Test-HexaPackage([string] $Id, [string[]] $Dependencies) {
 
     $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
     try {
-        foreach ($path in @("$Id.nuspec", "lib/net9.0/$Id.dll", 'README.md', 'Icon.jpg')) {
+        $required = @("$Id.nuspec", "lib/net9.0/$Id.dll", 'README.md', 'Icon.jpg')
+        if ($Id -eq 'TedToolkit.Hexa.UI') {
+            $required += 'analyzers/dotnet/roslyn4.14/cs/TedToolkit.Hexa.UI.Generator.dll'
+            $required += 'buildTransitive/TedToolkit.Hexa.UI.targets'
+        }
+        foreach ($path in $required) {
             if (!$zip.GetEntry($path)) { throw "$Id is missing $path" }
         }
         $manifest = [xml]::new()

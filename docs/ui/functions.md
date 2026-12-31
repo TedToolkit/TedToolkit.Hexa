@@ -82,23 +82,10 @@ next sibling. Add children through the parent, e.g. `grid.Row()`. Calling
 
 ## Several actions at the right edge
 
-After a spacer, test the rightmost button first. The next one goes
-immediately to its left. Each test runs on this line in the current
-frame. This gives the visual order **Reset, Save** with Save at the edge.
-
-```csharp
-static bool Actions(Ui ui, ref bool reset)
-{
-    using var row = ui.Row();
-    row.Text("Workspace");
-    row.Spacer();
-    var save = row.Button("Save").Clicked();
-    reset = row.Button("Reset").Clicked();
-    return save;
-}
-```
-
-In a page method with application commands, call them directly.
+Write the actions in the order you want them displayed. Both controls
+use native ImGui input. Tab reaches Cancel first, then Save. A narrow
+row moves the group below the title. If both actions cannot fit even
+there, they stack at the right edge in the same order.
 
 ```csharp
 static void SettingsActions(Ui ui, ref bool dirty, ref bool saved)
@@ -106,26 +93,45 @@ static void SettingsActions(Ui ui, ref bool dirty, ref bool saved)
     using var row = ui.Row();
     row.Text("Settings");
     row.Spacer();
-    if (row.Button("Save").Disabled(!dirty).Clicked())
-        saved = true;
     if (row.Button("Cancel").Clicked())
         dirty = false;
+    if (row.Button("Save").Disabled(!dirty).Clicked())
+        saved = true;
 }
 ```
 
-A button that no longer fits starts another line at the right edge.
-Keep declaring the other buttons even on a click frame. ImGui keyboard
-navigation follows native submission order. If Tab must visit Reset
-before Save, declare both inside the scope before querying either.
-This lets the row measure them together in left-to-right order.
+The UI NuGet includes a [Roslyn incremental generator](scopes.md#right-aligned-actions).
+Use a compiler with Roslyn 4.14 or later (for example .NET SDK 9.0.3xx)
+and C# 13 or later. Direct project references in this repository import
+`src/TedToolkit.Hexa.UI.Generator/UseGenerator.props` in the consumer.
+NuGet consumers get this support automatically.
+
+The recognized form is a parameterless `row.Spacer();` followed immediately
+by two or more consecutive `if (row.Button("...").Clicked())` statements
+in the same block. Use the same local or parameter for every call. String
+literals and `const string` captions work, including hidden ID suffixes.
+Built-in button modifiers and semantic colors can be chained. Keep the
+handlers independent of the row. Only the captions are read ahead. Disabled
+expressions and the application commands execute in their original order.
+See [Preferences](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
+for separate localized runs.
+
+### Dynamic or conditional actions
+
+A runtime caption, a loop, conditional presence, an unsupported call
+shape or an unavailable generator cannot reliably predict later widths.
+In those cases the original inline behavior places the first requested
+button at the right edge and the next one to its left. For source order
+with dynamic captions, declare the buttons together and test them inside
+the same scope. No callback, replay or post-disposal read is needed.
 
 ```csharp
-static bool KeyboardOrder(Ui ui, ref bool reset)
+static bool Actions(Ui ui, string resetLabel, string saveLabel, ref bool reset)
 {
     using var row = ui.Row();
     row.Spacer();
-    var clear = row.Button("Reset");
-    var save = row.Button("Save");
+    var clear = row.Button(resetLabel);
+    var save = row.Button(saveLabel);
     reset = clear.Clicked();
     return save.Clicked();
 }

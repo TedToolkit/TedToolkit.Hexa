@@ -11,13 +11,25 @@ public readonly ref partial struct Layout
     public Layout Row(float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
         Nest(LayoutMode.Row, gap, key, span, anchor);
 
-    /// <summary>Share row width. Test consecutive buttons rightmost first after a spacer.</summary>
+    /// <summary>Share row width. The generator measures consecutive fixed-caption actions in source order.</summary>
     public void Spacer(int weight = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(weight);
         if (_lease.Get(RowState.Collecting).Mode != LayoutMode.Row)
             throw new InvalidOperationException("Spacers need a row.");
         Append(new RowItem { Kind = ItemKind.Spacer, Weight = weight }, 1, default);
+    }
+
+    internal void ReserveButtons(scoped ReadOnlySpan<string> captions)
+    {
+        var data = _lease.Get(RowState.Collecting);
+        var style = ImGui.GetStyle();
+        var gap = data.Gap ?? style.ItemSpacing.X;
+        var reserve = 0f;
+        foreach (var caption in captions)
+            reserve += gap + new ButtonBuilder(caption).Measure(style.FramePadding.X);
+        data.ReservedWidth = reserve;
+        data.FollowingButtons = captions.Length;
     }
 
     /// <summary>Write back and report the native result on this line.</summary>
@@ -98,5 +110,17 @@ public readonly ref partial struct Layout
             data.Cursor.Y = data.Extent.Y + gap.Y;
         else if (data.Mode is LayoutMode.Wrap or LayoutMode.Row)
             data.Cursor.X = item.Position.X + size.X + gap.X;
+    }
+}
+
+/// <summary>Support for compiler-generated row measurement calls.</summary>
+[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]
+public static class RowMeasurement
+{
+    /// <summary>Measure later captions with the current font without submitting any controls.</summary>
+    public static void Spacer(Layout row, int weight, scoped ReadOnlySpan<string> following)
+    {
+        row.Spacer(weight);
+        row.ReserveButtons(following);
     }
 }

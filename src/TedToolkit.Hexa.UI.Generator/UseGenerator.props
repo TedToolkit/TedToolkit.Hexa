@@ -1,0 +1,7 @@
+<Project>
+  <Import Project="TedToolkit.Hexa.UI.targets" />
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)TedToolkit.Hexa.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
