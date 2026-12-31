@@ -15,24 +15,12 @@ public readonly ref partial struct Ui
     /// <summary>Stateless access to the current native window or cell. Does not open a window.</summary>
     public static Ui Current => default;
 
-    /// <summary>Enter a native window immediately, including an empty one.</summary>
-    public static WindowScope Window(string title, scoped in WindowOptions options = default)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(title);
-        return new(ImGuiRaii.Window(title, options.Prepare()));
-    }
+    /// <summary>Configure a window. Draw enters it with an optional close flag.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static WindowBuilder Window(string title) => new(title);
 
-    /// <summary>Consume the close flag during Begin. No reference escapes into the scope.</summary>
-    public static WindowScope Window(string title, scoped ref bool open, scoped in WindowOptions options = default)
-    {
-        ArgumentException.ThrowIfNullOrEmpty(title);
-        if (!open) return new WindowScope(default(ImGuiRaii.WindowDisposable0));
-        var visible = ImGui.Begin(title, ref open, options.Prepare());
-        return new WindowScope(new ImGuiRaii.WindowDisposable0(visible, entered: true));
-    }
-
-    /// <summary>Enter a child in the active window.</summary>
-    public WindowScope Child(scoped in ChildOptions options = default) => options.Open();
+    /// <summary>Configure a child. Draw enters it under the active native parent.</summary>
+    public ChildBuilder Child() => default;
 
     /// <summary>Whether the current UI scope accepts controls.</summary>
     public bool Visible => !WindowScope.Hidden;

@@ -6,18 +6,19 @@ owns the ImGui context, event loop, theme and application state.
 
 ## Design principles
 
-**Simplicity and consistency are API requirements.** A container name
-enters a scope. Close it with `using`. Configure the scope fluently.
-`Cell()` advances to a child. Reserve `Draw()` for leaf controls that need
-a terminal operation. Use `On...` to describe events. A result method
+**Simplicity and consistency are API requirements.** Use `using` for
+ownership. Configure a window or child before entering it with `Draw()`.
+A layout such as `Row()` or `Grid(3)` opens directly and accepts Fluent
+options. `Cell()` advances to a child. Use `On...` to describe events. A result method
 such as `Clicked()` answers a question on the calling line. A valid
 declaration keeps working across internal layout optimizations.
 
 A row, grid, column, wrap or stack is a live handle. Copies share the same
-state. Start another scope for an independent configuration. Pass reusable
-`WindowOptions` or `ChildOptions` into the factory so native Begin sees
-every option and consumes the close flag immediately, even for an empty
-scope. No reference to the flag is retained.
+state. Start another scope for an independent configuration. A window or child
+builder is an immutable value. Each configuration call returns a new value.
+`Draw()` applies that configuration before native Begin, including for an
+empty scope. Use `Draw(ref open)` to pass a close flag. Neither the builder
+nor the returned scope retains a reference to the flag.
 
 Only use `Submit()` on an open layout when you need its final size, a
 specific width or explicit stack edits before the end of the scope.
@@ -28,8 +29,8 @@ A window or child owns the matching native
 end call. The outer layout submits remaining items when its scope closes.
 
 ```csharp
-using var window = Ui.Window("Workspace", ref open);
-using var child = window.Child(ChildOptions.Default.Border());
+using var window = Ui.Window("Workspace").Size(800, 560).Draw(ref open);
+using var child = window.Child().Border().Draw();
 child.Separator("Settings").CheckBox("Network").Draw(ref network);
 using (var grid = child.Grid(2))
 {
@@ -40,11 +41,35 @@ using var row = child.Row();
 row.Text("Ready").Spacer().Button("Save").Primary().OnClick(SaveAction);
 ```
 
-`Heading` and `Primary` come from Styles. For initial sizing use
-`using var window = Ui.Window("Workspace", ref open, WindowOptions.Default.Size(800, 560));`.
-For a full viewport use `Ui.Window("Workspace", WindowOptions.Default.FillViewport().Borderless())`.
-Omit the open flag to hide the close button. An optional integer child key
-preserves identity when sibling order changes.
+`Heading` and `Primary` come from Styles. `Size` supplies an initial
+window size and preserves user resizing on later frames. Use
+`Ui.Window("Workspace").FillViewport().Borderless().Draw()` for the full
+viewport. The last `Size` or `FillViewport` call selects the sizing mode.
+Omitting the flag hides the close button. A child's optional `Key` preserves
+identity when siblings move. Zero is a valid key.
+
+For an earlier draft, move window and child options onto the Fluent chain,
+put the close flag last and keep layout declarations unchanged. Cache
+builders for repeated configurations if convenient. A child resolves its
+parent and ID when drawn.
+
+```csharp
+private static readonly WindowBuilder Tools =
+    Ui.Window("Tools").Size(640, 420).Resizable(false);
+private static readonly ChildBuilder Inspector =
+    Ui.Current.Child().Height(180).Border().HorizontalScroll();
+
+static void DrawTools(ref bool open, Action refresh)
+{
+    using var window = Tools.Draw(ref open);
+    using var child = Inspector.Draw();
+    using var row = child.Row(Alignment.End);
+    row.Button("Refresh").OnClick(refresh);
+}
+```
+
+For a helper that accepts an existing builder, use `scoped in WindowBuilder`
+to borrow it. Keep the native owner local and dispose in nesting order.
 
 A closed window skips Begin. A collapsed window or clipped child can enter
 the native scope without accepting items. UI suppresses native controls,

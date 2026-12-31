@@ -91,6 +91,7 @@ finally
 CostChecks.Run();
 TextMeasurementChecks.Run();
 ButtonEventChecks.Run();
+WindowBuilderChecks.Run();
 
 static void CheckGallery(bool styled, bool layouts = false, bool controls = false, bool functions = false)
 {

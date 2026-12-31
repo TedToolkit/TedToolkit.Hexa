@@ -29,6 +29,7 @@ internal static class CostRunner
             var scenes = new CostScenes();
             CostScenes.Scene[] workloads = args[0] switch
             {
+                "--windows" => [CostScenes.Scene.Window, CostScenes.Scene.Child, CostScenes.Scene.ReusedChild],
                 "--events" => [CostScenes.Scene.Actions, CostScenes.Scene.OneRight, CostScenes.Scene.AllRight],
                 "--layout" => [CostScenes.Scene.Actions, CostScenes.Scene.KnownWidth, CostScenes.Scene.Translated, CostScenes.Scene.Conditional],
                 _ => [CostScenes.Scene.Toolbar, CostScenes.Scene.Preferences, CostScenes.Scene.Documents, CostScenes.Scene.Actions],

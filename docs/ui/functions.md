@@ -189,7 +189,7 @@ sealed partial class Settings
 
     public void Draw()
     {
-        using var window = Ui.Window("Settings", ref _open);
+        using var window = Ui.Window("Settings").Draw(ref _open);
         window.CheckBox("Network").Draw(ref _network);
         using (var row = window.Row())
         {

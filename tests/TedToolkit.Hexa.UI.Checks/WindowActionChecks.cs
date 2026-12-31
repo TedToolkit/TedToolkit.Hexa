@@ -42,8 +42,8 @@ internal sealed partial class WindowActionChecks
         var enabled = true;
         var volume = 12;
         var name = "original";
-        using var child = window.Child();
-        using var nested = child.Child();
+        using var child = window.Child().Draw();
+        using var nested = child.Child().Draw();
         Require(!child.Visible && !nested.Visible, "inherited child visibility");
         nested.Heading("Hidden").CheckBox("Network").Draw(ref enabled)
             .Slider("Volume").Range(0, 100).Draw(ref volume)
@@ -85,16 +85,16 @@ internal sealed partial class WindowActionChecks
             {
                 var before = GC.GetAllocatedBytesForCurrentThread();
                 var open = false;
-                using (var closed = Ui.Window("Closed", ref open))
+                using (var closed = Ui.Window("Closed").Draw(ref open))
                     Hidden(in closed);
                 ImGui.SetNextWindowCollapsed(true, ImGuiCond.Always);
-                using (var collapsed = Ui.Window("Collapsed", WindowOptions.Default.Size(400, 200).Resizable()))
+                using (var collapsed = Ui.Window("Collapsed").Size(400, 200).Resizable().Draw())
                     Hidden(in collapsed);
                 open = true;
-                using (var window = Ui.Window("Visible", ref open, WindowOptions.Default.FillViewport().Borderless()))
+                using (var window = Ui.Window("Visible").FillViewport().Borderless().Draw(ref open))
                 {
                     Require(window.Visible && open, "visible window after hidden siblings");
-                    using (var child = window.Child(ChildOptions.Default.Height(window.LineHeight * 4).Border()))
+                    using (var child = window.Child().Height(window.LineHeight * 4).Border().Draw())
                     {
                         Require(child.Visible, "visible child");
                         using var grid = child.Grid(2);
@@ -103,7 +103,7 @@ internal sealed partial class WindowActionChecks
                         grid.Cell().Button("OK").Draw().Text("Ready");
                     }
                     ImGui.SetCursorScreenPos(io.DisplaySize * 2);
-                    using (var outside = window.Child(ChildOptions.Default.Size(100, 100)))
+                    using (var outside = window.Child().Size(100, 100).Draw())
                     {
                         if (!outside.Visible)
                         {
@@ -148,7 +148,7 @@ internal sealed partial class WindowActionChecks
                 try
                 {
                     var before = GC.GetAllocatedBytesForCurrentThread();
-                    using var window = Ui.Window("Async", WindowOptions.Default.FillViewport().Borderless());
+                    using var window = Ui.Window("Async").FillViewport().Borderless().Draw();
                     window.Button("Save immediately").Disabled(disabled).BusyText("Working").OnClick(SaveAction);
                     other = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
                     var row = window.Row();

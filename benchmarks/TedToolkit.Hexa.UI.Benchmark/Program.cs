@@ -8,8 +8,9 @@ using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI;
 
 Console.WriteLine($"ButtonBuilder size: {Unsafe.SizeOf<ButtonBuilder>()} bytes");
+Console.WriteLine($"WindowBuilder: {Unsafe.SizeOf<WindowBuilder>()} bytes, ChildBuilder: {Unsafe.SizeOf<ChildBuilder>()} bytes");
 Console.WriteLine($"Layout handle: {Unsafe.SizeOf<Layout>()} bytes, window owner: {Unsafe.SizeOf<WindowScope>()} bytes");
-if (args is ["--cost" or "--events" or "--layout"] or ["--cost" or "--events" or "--layout", _])
+if (args is ["--cost" or "--events" or "--layout" or "--windows"] or ["--cost" or "--events" or "--layout" or "--windows", _])
 {
     CostRunner.Run(args);
     return;
@@ -53,6 +54,14 @@ public partial class ButtonBenchmarks
     public ButtonBuilder Configure() => Ui.Current.Button("Save")
         .Colors(Colors).Tooltip("Save settings").BusyText("Working").Disabled(_disabled);
 
+    /// <summary>Measure a reusable value without entering a native window.</summary>
+    [Benchmark]
+    public WindowBuilder ConfigureWindow() => Ui.Window("Preferences").Size(800, 560).Resizable(!_disabled);
+
+    /// <summary>Measure configuration without allocating a native child ID.</summary>
+    [Benchmark]
+    public ChildBuilder ConfigureChild() => Ui.Current.Child().Height(180).Border().HorizontalScroll().Key(0);
+
     /// <summary>Measure just the frame and window shared by the row cases.</summary>
     [Benchmark]
     public void EmptyWindow() => Frame(0);
@@ -88,8 +97,8 @@ public partial class ButtonBenchmarks
     public void Nested()
     {
         ImGui.NewFrame();
-        using (var window = Ui.Window("Preferences", WindowOptions.Default.FillViewport().Borderless()))
-        using (var child = window.Child(ChildOptions.Default.Border()))
+        using (var window = Ui.Window("Preferences").FillViewport().Borderless().Draw())
+        using (var child = window.Child().Border().Draw())
         {
             using (var grid = child.Grid().Columns(2))
             {

@@ -7,7 +7,7 @@ previous frame or replay a view to discover its size.
 
 ## Internal submission sequence
 
-1. A container factory opens one scope. Configure it before the first result.
+1. A layout factory such as `Row()` opens one scope. Configure it before the first result.
    A root rents reusable storage on the render thread. Each child shares
    the root and keeps its own descriptors, cursor, extent and position
    in the grid. Slots identify items by index and frame generation.

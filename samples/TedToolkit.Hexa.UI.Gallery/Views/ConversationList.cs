@@ -50,7 +50,7 @@ internal sealed class ConversationList
             ui.Muted(hint);
         else
             ui.Text(hint);
-        using var area = ui.Child();
+        using var area = ui.Child().Draw();
         if (_scrollToTop && area.ScrollToTop()) _scrollToTop = false;
         if (_count == 0)
             ui.Text("No results");

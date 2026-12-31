@@ -10,8 +10,8 @@ using TedToolkit.Hexa.UI;
 
 static void DrawSettings(ref bool open, ref bool sync, Action save, Action showHelp)
 {
-    using var window = Ui.Window("Settings", ref open);
-    using var child = window.Child();
+    using var window = Ui.Window("Settings").Draw(ref open);
+    using var child = window.Child().Draw();
     using var row = child.Row();
     row.CheckBox("Sync", ref sync);
     row.Spacer();
@@ -42,9 +42,10 @@ a new string.
 
 ## Naming and cost
 
-- Open containers directly with `using var grid = child.Grid(2).Gap(8);`.
-  Use `WindowOptions.Default.Size(800, 560)` or `ChildOptions.Default.Border()`
-  as factory arguments when native options are needed.
+- Enter a window with `Ui.Window("Settings").Size(800, 560).Draw(ref open)`
+  or omit the close flag with `Draw()`. Enter its child with
+  `window.Child().Border().Draw()`. Only Draw changes the active native scope.
+- Open layouts directly with `using var grid = child.Grid(2).Gap(8);`.
 - A layout handle shares state across copies. Create a new scope for
   each independent group. Finish leaf controls with `Draw()` or `Draw(ref value)`.
 - Register `OnClick`, `OnRightClick` and `OnChange` with cached handlers.

@@ -19,7 +19,7 @@ See [package checks and performance limits](docs/ui/verification.md) before rele
 ## How to read the UI API
 
 `Ui.Current` uses the current ImGui window or cell. `Ui.Window(title)`
-enters a new window. Keep the API [simple and consistent](docs/ui/fluent.md#design-principles).
+starts a builder. `Draw()` enters the native window. Keep the API [simple and consistent](docs/ui/fluent.md#design-principles).
 Use `using` for containers, Fluent options for configuration and `On...`
 for events. Call this example once per frame. The caller
 keeps the fields and passes in a cached save handler.
@@ -29,8 +29,8 @@ using TedToolkit.Hexa.UI;
 
 static void Preferences(ref bool open, ref bool sync, ref int volume, Action save)
 {
-    using var window = Ui.Window("Preferences", ref open, WindowOptions.Default.Size(800, 560));
-    using var child = window.Child(ChildOptions.Default.Border());
+    using var window = Ui.Window("Preferences").Size(800, 560).Draw(ref open);
+    using var child = window.Child().Border().Draw();
     child.Separator("General")
          .CheckBox("Sync").Draw(ref sync)
          .Slider("Volume").Range(0, 100).Draw(ref volume);
@@ -42,9 +42,10 @@ static void Preferences(ref bool open, ref bool sync, ref int volume, Action sav
 
 | Name or pattern | What it does |
 | --- | --- |
-| `Window`, `Child`, `Row`, `Grid`, `Column`, `Wrap`, `Stack` | Enter a scope directly. Close it with `using`. |
+| `Window`, `Child` | Configure a native container. Enter it with `using` and `Draw()`. Use `Draw(ref open)` for a window with a close button. |
+| `Row`, `Grid`, `Column`, `Wrap`, `Stack` | Enter a layout directly. Close it with `using`. |
 | `Grid(3)`, `Row(Alignment.End)` | Short forms of `Grid().Columns(3)` and `Row().Align(Alignment.End)`. Both return live scopes and accept further options. |
-| `Size`, `Border`, `Columns`, `Gap`, `Align`, `Range`, `Disabled` | Pass native options to `Window` or `Child`. Configure layouts before requesting a result. |
+| `Size`, `Border`, `Columns`, `Gap`, `Align`, `Range`, `Disabled` | Configure windows and children before `Draw()`. Configure layouts before requesting a result. |
 | `Text`, `Separator`, `Spacing` | Add content directly. No extra `Draw()` is needed. |
 | `Cell()`, `Spacer()`, `SameLine()` | Start another grid cell, distribute free row width, or put the next native control on the same line. |
 | `Button`, `CheckBox`, `Slider`, `TextInput` | Configure a control. `Draw()` finishes the control at the current level. `Draw(ref value)` writes the edit back on this line. |
@@ -81,9 +82,11 @@ You can declare two buttons, then attach handlers to each before submitting
 the group. No full button snapshot is required. See [event examples and migration](docs/ui/fluent.md#button-events).
 
 Each layout is a 16-byte handle on x64. Copies operate on the same group.
-Use a fresh factory call for a second group. Window and child factories accept
-reusable options by readonly reference. Native Begin consumes `ref open`
-immediately. The owner balances End once.
+Use a fresh factory call for a second group. Window and child builders
+are immutable values. Keep the result of each Fluent call. Only `Draw`
+enters ImGui, so native items can follow immediately. The close flag is
+passed by scoped reference during Begin. The returned owner balances End
+once. See [window and child examples](docs/ui/fluent.md#windows-cells-and-chaining).
 
 ## Cost compared with direct ImGui
 
@@ -96,14 +99,32 @@ processor 12. Each mode compares its own paired native and Fluent frames.
 
 | Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Toolbar, 8 buttons | 1.628 µs | 1.651 µs | +23 ns | +1.4% | +0.7% |
-| Preferences, 8 checkboxes and 4 sliders | 2.656 µs | 2.653 µs | −29 ns | −1.1% | −0.6% |
-| Documents, 10,000 selectable rows with clipping | 6.910 µs | 6.924 µs | +14 ns | +0.2% | +0.2% |
+| Toolbar, 8 buttons | 1.749 µs | 1.776 µs | +21 ns | +1.3% | +0.5% |
+| Preferences, 8 checkboxes and 4 sliders | 2.986 µs | 2.976 µs | −10 ns | −0.3% | +0.3% |
+| Documents, 10,000 selectable rows with clipping | 7.788 µs | 7.780 µs | +15 ns | +0.2% | +0.5% |
 
 Each column is the median of five runs. Deltas are computed **within each
 run** before taking the median, so subtracting the displayed medians can
 give a different result. Small positive and negative differences fall
 within run-to-run variation.
+
+### Windows and children
+
+`--windows 12` compares a closable window and a bordered, horizontally
+scrollable child with native ImGui. The child contains a checkbox and a
+slider. The last two rows draw identical controls. The final row reuses
+both builders across frames.
+
+| Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Empty window with close flag | 627 ns | 635 ns | +8 ns | +1.3% | +0.6% |
+| Window and child, inline configuration | 1,531 ns | 1,591 ns | +58 ns | +3.7% | +2.1% |
+| Window and child, reused builders | 1,526 ns | 1,581 ns | +59 ns | +3.9% | +2.2% |
+
+On x64, `WindowBuilder` is 24 B and `ChildBuilder` is 16 B. Both paths
+measured **0 B of managed allocation** in each warmed frame. There was
+no clear timing advantage to caching these short configurations.
+See [method and ranges](docs/ui/verification.md#window-builders).
 
 ### Four right-aligned actions
 
@@ -119,13 +140,13 @@ baseline. Extra right-click queries apply only to subscribed buttons.
 
 | Four actions | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: |
-| `OnClick` only | +241 ns | +17.6% | +9.3% |
-| One secondary handler | +244 ns | +18.0% | +9.4% |
-| Four secondary handlers | +304 ns | +22.0% | +11.5% |
-| Fixed captions, native remeasures | +245 ns | +17.7% | +9.6% |
-| Fixed captions, native knows total width | +386 ns | +30.3% | +15.2% |
-| Switch English and German every frame | +395 ns | +25.7% | +14.0% |
-| Alternate two and four actions | +304 ns | +23.9% | +11.9% |
+| `OnClick` only | +273 ns | +18.2% | +10.1% |
+| One secondary handler | +285 ns | +18.9% | +10.0% |
+| Four secondary handlers | +342 ns | +23.0% | +12.2% |
+| Fixed captions, native remeasures | +276 ns | +18.8% | +10.3% |
+| Fixed captions, native knows total width | +425 ns | +31.3% | +16.3% |
+| Switch English and German every frame | +427 ns | +25.2% | +14.1% |
+| Alternate two and four actions | +337 ns | +24.1% | +12.3% |
 
 Direct controls with `SameLine()` remain cheaper for fixed groups with
 known geometry. Layout caches text sizes per slot and recomputes positions
@@ -145,6 +166,7 @@ Initial capacity growth, constructing new strings and starting async work can al
 
 ```powershell
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --cost
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --windows
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --events
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --layout
 ```
@@ -248,8 +270,8 @@ frame. Its children automatically inherit visibility.
 using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 
-using var window = Ui.Window("Settings", ref open, WindowOptions.Default.Size(800, 560));
-using var content = window.Child(ChildOptions.Default.Border());
+using var window = Ui.Window("Settings").Size(800, 560).Draw(ref open);
+using var content = window.Child().Border().Draw();
 using (var row = content.Row())
 {
     if (row.CheckBox("Network", ref enabled))

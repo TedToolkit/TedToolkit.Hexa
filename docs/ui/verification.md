@@ -127,6 +127,36 @@ as `Fluent / native - 1`. Timer resolution and scheduling limit precision.
 [CI checks](../../tests/TedToolkit.Hexa.UI.Checks/CostChecks.cs) run the same
 scenes and gate visual geometry and managed allocation independently of timings.
 
+### Window builders
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --windows 12
+```
+
+The native and Fluent sides set the same initial size, disable resizing
+and supply the close flag by reference. The window scene submits no
+controls. The child scenes add a bordered child with horizontal scrolling,
+one checkbox and one integer slider. The direct version uses a named
+native child. The Fluent version generates a scoped ID automatically.
+Both include native Begin and End in the timing. The preflight compares
+geometry across all parent and child draw lists.
+
+| Scene | Median extra UI time | UI delta | UI range | CPU frame delta |
+| --- | ---: | ---: | ---: | ---: |
+| Window | +8 ns | +1.3% | +0.1% to +1.7% | +0.6% |
+| Child, inline | +58 ns | +3.7% | +2.6% to +4.7% | +2.1% |
+| Child, reused | +59 ns | +3.9% | +2.5% to +4.8% | +2.2% |
+
+The runner uses the same short pairs as the event benchmark below.
+[Builder checks](../../tests/TedToolkit.Hexa.UI.Checks/BuilderChecks.cs)
+bound value sizes to 24 B for a window and 16 B for a child on x64.
+[Native interaction checks](../../tests/TedToolkit.Hexa.UI.Checks/WindowBuilderChecks.cs)
+exercise an actual close-button press and release, resize persistence,
+native content immediately after Draw, hidden subtrees, empty children,
+independent configuration copies and a helper borrowing a builder via
+`scoped in`. A separate 1,024-frame loop alternates the close flag,
+requiring zero managed bytes on every warmed iteration.
+
 ### Scope and event costs
 
 ```powershell
@@ -139,7 +169,7 @@ handles each measured 16 B. The previous option values measured 80 B
 and 104 B. The native window owner is 16 B including its copy guard.
 These are value sizes, not allocation counts or bytes copied by the JIT.
 
-The table reports five runs per mode, interleaving events, layout and cost.
+The table reports five runs per mode, interleaving windows, events, layout and cost.
 The event and layout modes use 160 alternating pairs of 256 frames per run.
 The event benchmark compares four idle buttons to the same click-only native
 control. It includes registration and native input checks. The pointer stays
@@ -147,13 +177,13 @@ outside, so the handlers do not execute during timing.
 
 | Mode and scene | Median extra UI time | UI delta | UI range | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: |
-| Events, primary only | +241 ns | +17.6% | +16.8% to +18.4% | +9.3% |
-| Events, one secondary | +244 ns | +18.0% | +16.8% to +18.9% | +9.4% |
-| Events, four secondary | +304 ns | +22.0% | +20.9% to +23.4% | +11.5% |
-| Layout, remeasured | +245 ns | +17.7% | +16.4% to +19.4% | +9.6% |
-| Layout, known native width | +386 ns | +30.3% | +28.5% to +32.7% | +15.2% |
-| Layout, alternating translations | +395 ns | +25.7% | +24.1% to +27.3% | +14.0% |
-| Layout, alternating sibling count | +304 ns | +23.9% | +22.8% to +27.2% | +11.9% |
+| Events, primary only | +273 ns | +18.2% | +17.4% to +20.1% | +10.1% |
+| Events, one secondary | +285 ns | +18.9% | +17.9% to +21.3% | +10.0% |
+| Events, four secondary | +342 ns | +23.0% | +22.4% to +25.3% | +12.2% |
+| Layout, remeasured | +276 ns | +18.8% | +17.5% to +20.2% | +10.3% |
+| Layout, known native width | +425 ns | +31.3% | +30.0% to +32.3% | +16.3% |
+| Layout, alternating translations | +427 ns | +25.2% | +24.8% to +26.3% | +14.1% |
+| Layout, alternating sibling count | +337 ns | +24.1% | +23.9% to +25.9% | +12.3% |
 
 [Event checks](../../tests/TedToolkit.Hexa.UI.Checks/ButtonEventChecks.cs)
 exercise real presses on two predeclared buttons and in the gap between

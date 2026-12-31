@@ -87,7 +87,7 @@ internal static class ButtonEventChecks
             ImGui.NewFrame();
             try
             {
-                using var window = Ui.Window("Events", WindowOptions.Default.Borderless());
+                using var window = Ui.Window("Events").Borderless().Draw();
                 if (direct)
                 {
                     window.Button("Menu").OnRightClick(menu);
@@ -121,7 +121,7 @@ internal static class ButtonEventChecks
         try
         {
             ImGui.SetNextWindowSize(new(width, 320));
-            using var window = Ui.Window("Events", WindowOptions.Default.Borderless());
+            using var window = Ui.Window("Events").Borderless().Draw();
             using var row = window.Row();
             var copy = row;
             row.Text("Settings").Spacer();

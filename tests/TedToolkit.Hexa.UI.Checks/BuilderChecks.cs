@@ -14,13 +14,16 @@ internal static class BuilderChecks
     internal static void Run()
     {
         // No active frame. Building options must not enter ImGui or rent layout storage.
-        var options = WindowOptions.Default.Size(800, 560).Resizable();
+        var settings = Ui.Window("Builder options").Size(800, 560).Resizable();
         var button = Ui.Current.Button("Save").BusyText("Saving");
         var size = Unsafe.SizeOf<ButtonBuilder>();
         // Three managed references, one packed palette and four one-byte switches.
         var budget = 3 * IntPtr.Size + Unsafe.SizeOf<ButtonColors>() + 4 * sizeof(bool);
         Require(size <= budget, "button value grew past its payload budget");
 
+        // Title reference and two 8-byte words of sizing and flags, or a child extent and key/flags.
+        Require(Unsafe.SizeOf<WindowBuilder>() <= IntPtr.Size + 2 * sizeof(long), "window builder copy budget");
+        Require(Unsafe.SizeOf<ChildBuilder>() <= 2 * sizeof(long), "child builder copy budget");
         Require(Unsafe.SizeOf<Layout>() <= IntPtr.Size + sizeof(long), "layout contains only the shared lease");
         Require(Unsafe.SizeOf<WindowScope>() <= 2 * sizeof(long), "native scope stays small");
         var open = true;
@@ -31,11 +34,11 @@ internal static class BuilderChecks
             {
                 ImGui.SetNextWindowPos(Vector2.Zero);
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                using (var window = Ui.Window("Builder options", ref open, in options))
-                using (var child = window.Child(ChildOptions.Default.Border().HorizontalScroll()))
+                using (var window = settings.Draw(ref open))
+                using (var child = window.Child().Border().HorizontalScroll().Draw())
                 {
                     Require(child.Visible, "window and child entered");
-                    var nested = child.Child(ChildOptions.Default.Height(child.LineHeight));
+                    var nested = child.Child().Height(child.LineHeight).Draw();
                     var alias = nested;
                     nested.Dispose();
                     alias.Dispose();
@@ -84,7 +87,7 @@ internal static class BuilderChecks
         var first = grid.Button("Small");
         var second = grid.Button("Large");
         grid.Submit(Width);
-        Require(second.Max.X - second.Min.X == 2 * (first.Max.X - first.Min.X), "Draw consumed weights once");
+        Require(second.Max.X - second.Min.X == 2 * (first.Max.X - first.Min.X), "Weights consumed the span once");
     }
 
     private static void Require(bool condition, string message)

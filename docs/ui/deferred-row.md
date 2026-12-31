@@ -28,8 +28,9 @@ See [cached actions and dynamic captions](functions.md#several-actions-at-the-ri
 
 ## Simplicity and consistency
 
-Keep ordinary declarations short. All containers enter through a factory
-and close through `using`. Fluent options configure that same scope.
+Keep ordinary declarations short. Close containers with `using`. Enter
+windows and children with `Draw()` after configuration. Enter layouts
+directly and configure their shared state before requesting results.
 Every callback uses an `On...` name. Keep a synchronous query only when
 the next statement needs its answer. Never require a response snapshot
 to handle an event. See the [API principles](fluent.md#design-principles).

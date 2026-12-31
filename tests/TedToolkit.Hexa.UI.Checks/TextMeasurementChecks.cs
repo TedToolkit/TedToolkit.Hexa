@@ -94,7 +94,7 @@ internal static class TextMeasurementChecks
             ImGui.NewFrame();
             try
             {
-                using var window = Ui.Window("Measurements", WindowOptions.Default.FillViewport().Borderless());
+                using var window = Ui.Window("Measurements").FillViewport().Borderless().Draw();
                 var row = window.Row();
                 var first = row.Button("Open");
                 first.OnClick(static () => _activations++);
@@ -115,7 +115,7 @@ internal static class TextMeasurementChecks
         ImGui.NewFrame();
         try
         {
-            using var window = Ui.Window("Measurements", WindowOptions.Default.FillViewport().Borderless());
+            using var window = Ui.Window("Measurements").FillViewport().Borderless().Draw();
             using var active = ImGuiRaii.Font(font, FontSize);
             var origin = ImGui.GetCursorScreenPos();
             var padding = style.FramePadding;

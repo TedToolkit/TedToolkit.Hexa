@@ -38,7 +38,7 @@ internal sealed class Composer(bool styled)
                 _draft = "Could we review the layout together?";
         }
 
-        using var preview = ui.Child(ChildOptions.Default.Height(ui.LineHeight * PreviewLines));
+        using var preview = ui.Child().Height(ui.LineHeight * PreviewLines).Draw();
         preview.WrappedText(_last ?? "No messages yet");
     }
 }

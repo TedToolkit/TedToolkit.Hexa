@@ -8,9 +8,14 @@ namespace TedToolkit.Hexa.UI.Benchmark;
 // The checks compile these same workloads without taking a BenchmarkDotNet dependency.
 internal sealed class CostScenes
 {
-    internal enum Scene { Toolbar, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional }
+    internal enum Scene { Toolbar, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional, Window, Child, ReusedChild }
 
     private const string Title = "Workspace";
+    private const string Settings = "Settings";
+    private const int InitialWidth = 800, InitialHeight = 560, ChildHeight = 180;
+    private static readonly WindowBuilder SettingsWindow = Ui.Window(Settings).Size(InitialWidth, InitialHeight).Resizable(false);
+    private static readonly ChildBuilder SettingsChild = Ui.Current.Child().Height(ChildHeight).Border().HorizontalScroll();
+    private bool _open = true;
     private const int Maximum = 100;
     private readonly string[] _commands = ["New", "Open", "Save", "Undo", "Redo", "Build", "Test", "Publish"];
     private readonly string[] _options = ["Sync", "Alerts", "Backups", "Spell check", "Autosave", "Line numbers", "Word wrap", "Hints"];
@@ -45,6 +50,11 @@ internal sealed class CostScenes
 
     internal void Native(Scene scene, int frame)
     {
+        if (scene is Scene.Window or Scene.Child or Scene.ReusedChild)
+        {
+            NativeSettings(scene);
+            return;
+        }
         var visible = ImGui.Begin(Title);
         try
         {
@@ -110,7 +120,12 @@ internal sealed class CostScenes
 
     internal void Fluent(Scene scene, int frame)
     {
-        using var window = Ui.Window(Title);
+        if (scene is Scene.Window or Scene.Child or Scene.ReusedChild)
+        {
+            FluentSettings(scene);
+            return;
+        }
+        using var window = Ui.Window(Title).Draw();
         if (!window.Visible) throw new InvalidOperationException("Benchmark window is hidden.");
         switch (scene)
         {
@@ -154,6 +169,42 @@ internal sealed class CostScenes
         }
     }
 
+    private void NativeSettings(Scene scene)
+    {
+        ImGui.SetNextWindowSize(new Vector2(InitialWidth, InitialHeight), ImGuiCond.FirstUseEver);
+        var visible = ImGui.Begin(Settings, ref _open, ImGuiWindowFlags.NoResize);
+        try
+        {
+            if (!visible) throw new InvalidOperationException("Settings window is hidden.");
+            if (scene == Scene.Window) return;
+            var shown = ImGui.BeginChild("Options", new Vector2(0, ChildHeight),
+                ImGuiChildFlags.Borders, ImGuiWindowFlags.HorizontalScrollbar);
+            try
+            {
+                if (!shown) throw new InvalidOperationException("Settings child is hidden.");
+                ImGui.Checkbox(_options[0], ref _enabled[0]);
+                ImGui.SliderInt(_levels[0], ref _values[0], 0, Maximum, ImGuiSliderFlags.AlwaysClamp);
+            }
+            finally { ImGui.EndChild(); }
+        }
+        finally { ImGui.End(); }
+    }
+
+    private void FluentSettings(Scene scene)
+    {
+        using var window = scene == Scene.ReusedChild
+            ? SettingsWindow.Draw(ref _open)
+            : Ui.Window(Settings).Size(InitialWidth, InitialHeight).Resizable(false).Draw(ref _open);
+        if (!window.Visible) throw new InvalidOperationException("Settings window is hidden.");
+        if (scene == Scene.Window) return;
+        using var child = scene == Scene.ReusedChild
+            ? SettingsChild.Draw()
+            : window.Child().Height(ChildHeight).Border().HorizontalScroll().Draw();
+        if (!child.Visible) throw new InvalidOperationException("Settings child is hidden.");
+        child.CheckBox(_options[0]).Draw(ref _enabled[0])
+             .Slider(_levels[0]).Range(0, Maximum).Draw(ref _values[0]);
+    }
+
     internal static void Begin()
     {
         ImGui.NewFrame();
@@ -181,24 +232,33 @@ internal sealed class CostScenes
             ImGui.Render();
         }
         var data = ImGui.GetDrawData();
-        if (data.CmdListsCount != 1 || data.TotalVtxCount == 0)
+        if (data.CmdListsCount == 0 || data.TotalVtxCount == 0)
             throw new InvalidOperationException($"Missing {scene} geometry.");
-        var vertices = data.CmdLists[0].VtxBuffer;
-        var expected = new ImDrawVert[vertices.Size];
-        for (var i = 0; i < vertices.Size; i++) expected[i] = vertices[i];
+        var expected = new ImDrawVert[data.CmdListsCount][];
+        for (var list = 0; list < expected.Length; list++)
+        {
+            var vertices = data.CmdLists[list].VtxBuffer;
+            expected[list] = new ImDrawVert[vertices.Size];
+            for (var i = 0; i < vertices.Size; i++) expected[list][i] = vertices[i];
+        }
         var indices = data.TotalIdxCount;
         Begin();
         Fluent(scene, frame);
         ImGui.Render();
         data = ImGui.GetDrawData();
-        if (data.CmdListsCount != 1 || data.TotalVtxCount != expected.Length || data.TotalIdxCount != indices)
+        if (data.CmdListsCount != expected.Length || data.TotalIdxCount != indices)
             throw new InvalidOperationException($"{scene} draw counts differ.");
-        vertices = data.CmdLists[0].VtxBuffer;
-        for (var i = 0; i < expected.Length; i++)
+        for (var list = 0; list < expected.Length; list++)
         {
-            var v = vertices[i];
-            if (v.Pos != expected[i].Pos || v.Uv != expected[i].Uv || v.Col != expected[i].Col)
-                throw new InvalidOperationException($"{scene} vertex {i} differs at {v.Pos} vs {expected[i].Pos}.");
+            var vertices = data.CmdLists[list].VtxBuffer;
+            var reference = expected[list];
+            if (vertices.Size != reference.Length) throw new InvalidOperationException($"{scene} vertex counts differ.");
+            for (var i = 0; i < reference.Length; i++)
+            {
+                var v = vertices[i];
+                if (v.Pos != reference[i].Pos || v.Uv != reference[i].Uv || v.Col != reference[i].Col)
+                    throw new InvalidOperationException($"{scene} list {list} vertex {i} differs at {v.Pos} vs {reference[i].Pos}.");
+            }
         }
     }
 }

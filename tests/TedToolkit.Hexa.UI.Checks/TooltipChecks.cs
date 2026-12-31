@@ -70,7 +70,7 @@ internal static class TooltipChecks
             ImGui.NewFrame();
             try
             {
-                using var window = Ui.Window("Hints", WindowOptions.Default.FillViewport().Borderless());
+                using var window = Ui.Window("Hints").FillViewport().Borderless().Draw();
                 var button = window.Button("Open").Disabled(disabled);
                 _clicked = _right = false;
                 if (capture) button.OnClick(static () => _clicked = true, static () => _right = true);
@@ -88,7 +88,7 @@ internal static class TooltipChecks
         try
         {
             ImGui.SetNextWindowFocus();
-            using var window = Ui.Window("Hints", WindowOptions.Default.FillViewport().Borderless());
+            using var window = Ui.Window("Hints").FillViewport().Borderless().Draw();
             var row = window.Row();
             var button = row.Button("Save").Disabled(disabled);
             if (hint) button.Tooltip("Save preferences");

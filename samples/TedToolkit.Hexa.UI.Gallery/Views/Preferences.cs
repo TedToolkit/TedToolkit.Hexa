@@ -19,7 +19,7 @@ internal sealed partial class Preferences
 
     internal void Draw(bool jade, bool chinese, ImFontPtr bold = default)
     {
-        using var window = Ui.Window("Preferences", WindowOptions.Default.FillViewport().Borderless());
+        using var window = Ui.Window("Preferences").FillViewport().Borderless().Draw();
         const float CardWidthEm = 13;
         using (ImGuiRaii.Font(bold, 0, enable: !bold.IsNull))
         {

@@ -47,7 +47,7 @@ public readonly ref struct WindowScope
     public bool Visible => _window.Succeed || _child.Succeed;
 
     /// <inheritdoc cref="Ui.Child"/>
-    public WindowScope Child(scoped in ChildOptions options = default) => Content.Child(in options);
+    public ChildBuilder Child() => Content.Child();
 
     /// <summary>Restore the parent content and native stack.</summary>
     public void Dispose()
@@ -130,83 +130,4 @@ public readonly ref struct WindowScope
 
     /// <inheritdoc cref="Ui.VisibleRows"/>
     public VisibleRows VisibleRows(int count, float rowHeight) => Content.VisibleRows(count, rowHeight);
-}
-
-/// <summary>Immutable native window options. Build once or inline.</summary>
-public readonly record struct WindowOptions
-{
-    /// <summary>Start with native defaults.</summary>
-    public static WindowOptions Default => default;
-    private ImGuiWindowFlags Flags { get; init; }
-    private Vector2? InitialSize { get; init; }
-    private bool Full { get; init; }
-
-    /// <summary>Set the initial size without overriding later user resizing.</summary>
-    public WindowOptions Size(float width, float height) => this with { InitialSize = new(width, height), Full = false };
-
-    /// <summary>Follow the main viewport on every frame.</summary>
-    public WindowOptions FillViewport() => this with { Full = true };
-
-    /// <summary>Hide the title, resize grip, collapse button and scrollbar.</summary>
-    public WindowOptions Borderless() => this with { Flags = Flags | ImGuiWindowFlags.NoDecoration };
-
-    /// <summary>Allow or prevent manual resizing.</summary>
-    public WindowOptions Resizable(bool enabled = true) => this with
-    {
-        Flags = enabled ? Flags & ~ImGuiWindowFlags.NoResize : Flags | ImGuiWindowFlags.NoResize,
-    };
-
-    internal ImGuiWindowFlags Prepare()
-    {
-        if (Full)
-        {
-            var viewport = ImGui.GetMainViewport();
-            ImGui.SetNextWindowPos(viewport.Pos);
-            ImGui.SetNextWindowSize(viewport.Size);
-            return Flags | ImGuiWindowFlags.NoMove | ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoResize;
-        }
-        if (InitialSize is { } size) ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
-        return Flags;
-    }
-}
-
-/// <summary>Configure a child region. Zero dimensions fill the remaining space.</summary>
-public readonly record struct ChildOptions
-{
-    /// <summary>Start with native defaults.</summary>
-    public static ChildOptions Default => default;
-
-    private Vector2 Extent { get; init; }
-    private bool Bordered { get; init; }
-    private bool ScrollX { get; init; }
-    private int? Identity { get; init; }
-
-    /// <summary>Set both dimensions in pixels.</summary>
-    public ChildOptions Size(float width, float height) => this with { Extent = new(width, height) };
-
-    /// <summary>Set the child width.</summary>
-    public ChildOptions Width(float pixels) => Size(pixels, Extent.Y);
-
-    /// <summary>Set the child height.</summary>
-    public ChildOptions Height(float pixels) => Size(Extent.X, pixels);
-
-    /// <summary>Draw the native child border.</summary>
-    public ChildOptions Border(bool enabled = true) => this with { Bordered = enabled };
-
-    /// <summary>Enable the native horizontal scrollbar.</summary>
-    public ChildOptions HorizontalScroll(bool enabled = true) => this with { ScrollX = enabled };
-
-    /// <summary>Keep the child stable as siblings move.</summary>
-    public ChildOptions Key(int key) => this with { Identity = key };
-
-    /// <summary>Enter the child and inherit parent visibility.</summary>
-    internal WindowScope Open()
-    {
-        if (WindowScope.Hidden) return new WindowScope(default(ImGuiRaii.ChildDisposable0));
-        uint id;
-        using (ImGuiRaii.ID(Identity ?? LayoutStorage.NextScope()))
-            id = ImGui.GetID(Identity.HasValue ? "##HexaKeyedChild" : "##HexaChild");
-        return new WindowScope(ImGuiRaii.Child(id, Extent, Bordered ? ImGuiChildFlags.Borders : default,
-            ScrollX ? ImGuiWindowFlags.HorizontalScrollbar : default));
-    }
 }
