@@ -7,6 +7,9 @@ namespace TedToolkit.Hexa.UI;
 
 public readonly ref partial struct Layout
 {
+    /// <summary>Configure a checkbox before calling Changed(ref value).</summary>
+    public LayoutCheck CheckBox(string label) => new(this, label);
+
     /// <summary>Configure a native slider. Supply its persistent value last.</summary>
     public LayoutSlider Slider(string label) => new(this, label);
 
@@ -60,7 +63,7 @@ public readonly ref partial struct Layout
 }
 
 /// <summary>A deferred single-line text editor.</summary>
-public readonly ref struct LayoutTextInput
+public readonly ref partial struct LayoutTextInput
 {
     private readonly Layout _layout;
     private readonly string _label;
@@ -86,13 +89,7 @@ public readonly ref struct LayoutTextInput
     public LayoutTextInput BufferSize(int bytes) => new(_layout, _label, _editor.BufferSize(bytes));
 
     /// <summary>Submit once and update the string in place.</summary>
-    public bool Changed(ref string value)
-    {
-        var slot = Queue(value);
-        ref readonly var item = ref slot.ReadNow();
-        value = item.Edit.Value;
-        return item.Changed;
-    }
+    public bool Changed(ref string value) => Queue(value).Changed(ref value, Read);
 
     /// <summary>Report the new value once after root submission if the user edited it.</summary>
     public void OnChange(string value, Action<string> action) => Queue(value).OnChange(action, Read);
@@ -100,13 +97,6 @@ public readonly ref struct LayoutTextInput
     /// <summary>Pass the owner and new value to a static handler without a closure.</summary>
     public void OnChange<TState>(string value, TState state, Action<TState, string> action) where TState : class =>
         Queue(value).OnChange(state, action, Read);
-
-    /// <summary>Bind a string snapshot for write-back by the owning Draw.</summary>
-    public LayoutEdit<string> Bind(ref string value)
-    {
-        var slot = Queue(value);
-        return new(slot, ref value, Read);
-    }
 
     private ItemSlot Queue(string value)
     {
@@ -144,7 +134,7 @@ public readonly ref struct LayoutSlider
 }
 
 /// <summary>A typed slider declaration. Configuration and values stay unboxed.</summary>
-public readonly ref struct LayoutRange<T> where T : unmanaged, INumber<T>
+public readonly ref partial struct LayoutRange<T> where T : unmanaged, INumber<T>
 {
     private readonly Layout _layout;
     private readonly string _label;
@@ -164,13 +154,7 @@ public readonly ref struct LayoutRange<T> where T : unmanaged, INumber<T>
     public LayoutRange<T> Disabled(bool disabled = true) => new(_layout, _label, _slider.Disabled(disabled));
 
     /// <summary>Submit once and update the number in place.</summary>
-    public bool Changed(ref T value)
-    {
-        var slot = Queue(value);
-        ref readonly var item = ref slot.ReadNow();
-        value = T.CreateChecked(item.Numeric);
-        return item.Changed;
-    }
+    public bool Changed(ref T value) => Queue(value).Changed(ref value, Read);
 
     /// <summary>Report the new value once after root submission if the user edited it.</summary>
     public void OnChange(T value, Action<T> action) => Queue(value).OnChange(action, Read);
@@ -178,13 +162,6 @@ public readonly ref struct LayoutRange<T> where T : unmanaged, INumber<T>
     /// <summary>Pass the owner and new value to a static handler without a closure.</summary>
     public void OnChange<TState>(T value, TState state, Action<TState, T> action) where TState : class =>
         Queue(value).OnChange(state, action, Read);
-
-    /// <summary>Bind a numeric snapshot for write-back by the owning Draw.</summary>
-    public LayoutEdit<T> Bind(ref T value)
-    {
-        var slot = Queue(value);
-        return new(slot, ref value, Read);
-    }
 
     private ItemSlot Queue(T value) => _layout.Queue(new RowItem
     {
@@ -241,4 +218,39 @@ internal readonly record struct SliderSpec(double Min, double Max, double Step, 
             slider = slider.Step(T.CreateChecked(Step));
         return slider;
     }
+}
+
+/// <summary>Configure a checkbox and pass the current value last.</summary>
+public readonly ref partial struct LayoutCheck
+{
+    private readonly Layout _layout;
+    private readonly string _label;
+    private readonly bool _disabled;
+
+    internal LayoutCheck(Layout layout, string label, bool disabled = false)
+    {
+        _layout = layout;
+        _label = label;
+        _disabled = disabled;
+    }
+
+    /// <summary>Disable input for this checkbox.</summary>
+    public LayoutCheck Disabled(bool disabled = true) => new(_layout, _label, disabled);
+
+    /// <summary>Submit once and update the caller's value before returning.</summary>
+    public bool Changed(ref bool value) => Queue(value).Changed(ref value, Read);
+
+    /// <summary>Report the new value once after root submission if the user edited it.</summary>
+    public void OnChange(bool value, Action<bool> action) => Queue(value).OnChange(action, Read);
+
+    /// <summary>Pass the owner and new value to a static handler without a closure.</summary>
+    public void OnChange<TState>(bool value, TState state, Action<TState, bool> action) where TState : class =>
+        Queue(value).OnChange(state, action, Read);
+
+    private ItemSlot Queue(bool value) => _layout.Queue(new RowItem
+    {
+        Kind = ItemKind.CheckBox, Label = _label, Checked = value, Disabled = _disabled,
+    });
+
+    private static bool Read(in RowItem item) => item.Checked;
 }

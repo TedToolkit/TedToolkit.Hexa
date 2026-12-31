@@ -13,7 +13,7 @@ public abstract class DesktopWindow
     private const int CaretPollMs = 100;
     private const int WakeFallbackMs = 1000;
     private const int ActiveFrameDelayMs = 12;
-    private readonly Lock _gate = new();
+    private readonly object _gate = new();
     private uint _wake;
     private volatile bool _pending;
 
@@ -43,8 +43,8 @@ public abstract class DesktopWindow
     /// <summary>Runs the desktop session or captures a hidden software-rendered snapshot.</summary>
     public unsafe void Run(string title, int width, int height, string? snapshot = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        if (width <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+        if (height <= 0) throw new ArgumentOutOfRangeException(nameof(height));
         Check(SDL.Init((uint)SDLInitFlags.Video));
         var flags = SDLWindowFlags.Resizable | SDLWindowFlags.HighPixelDensity | SDLWindowFlags.Hidden;
         var window = SDL.CreateWindow(title, width, height, (ulong)flags);

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFrameworks>net7.0;net8.0;net9.0</TargetFrameworks>
     <Title>TedToolkit.Hexa.UI.SDL3</Title>
     <Description>An optional SDL3 desktop window and demand-driven event loop for Hexa.NET.ImGui.</Description>
     <PackageTags>hexa;imgui;sdl3</PackageTags>

@@ -13,8 +13,8 @@ public static class LayoutStorage
     /// <summary>Optionally reserve a minimum number of lists and slots before the first frame.</summary>
     public static void Reserve(int containers, int itemsPerContainer)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(containers);
-        ArgumentOutOfRangeException.ThrowIfNegative(itemsPerContainer);
+        if (containers < 0) throw new ArgumentOutOfRangeException(nameof(containers));
+        if (itemsPerContainer < 0) throw new ArgumentOutOfRangeException(nameof(itemsPerContainer));
         var frame = _current ??= new();
         frame.Scopes.EnsureCapacity(containers);
         for (var i = 0; i < containers; i++)
@@ -186,10 +186,10 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
     internal void OnClick<TState>(TState state, Action<TState> action) where TState : class =>
         Register(action, state, null, static c => ((Action<TState>)c.Handler)((TState)c.State!));
 
-    internal void OnChange<T>(Action<T> action, LayoutEdit<T>.Read read) =>
+    internal void OnChange<T>(Action<T> action, ReadValue<T> read) =>
         Register(action, null, read, static c => ((Action<T>)c.Handler)(c.Value<T>()));
 
-    internal void OnChange<TState, T>(TState state, Action<TState, T> action, LayoutEdit<T>.Read read)
+    internal void OnChange<TState, T>(TState state, Action<TState, T> action, ReadValue<T> read)
         where TState : class =>
         Register(action, state, read, static c => ((Action<TState, T>)c.Handler)((TState)c.State!, c.Value<T>()));
 
@@ -229,6 +229,13 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
     internal ref readonly RowItem Result => ref Read(false);
 
     internal ref readonly RowItem ReadNow() => ref Read(true);
+
+    internal bool Changed<T>(ref T value, ReadValue<T> read)
+    {
+        ref readonly var item = ref ReadNow();
+        value = read(in item);
+        return item.Changed;
+    }
 
     private ref readonly RowItem Read(bool request)
     {

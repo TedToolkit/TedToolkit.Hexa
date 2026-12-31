@@ -62,7 +62,7 @@ public readonly ref partial struct Layout
         long total = 0;
         foreach (var weight in weights)
         {
-            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(weight);
+            if (weight <= 0) throw new ArgumentOutOfRangeException(nameof(weight));
             total += weight;
             data.PrefixWeights.Add(total);
         }
@@ -75,14 +75,14 @@ public readonly ref partial struct Layout
     /// <summary>Adds a fixed grid to this container.</summary>
     public Layout GridColumns(int columns, float? gap = null, int? key = null, int span = 1, Anchor anchor = default)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
+        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
         return Nest(LayoutMode.Grid, gap, key, span, anchor, columns: columns);
     }
 
     /// <summary>Adds a grid of weighted columns.</summary>
     public Layout GridColumns(scoped ReadOnlySpan<int> weights, float? gap = null, int? key = null, int span = 1, Anchor anchor = default)
     {
-        ArgumentOutOfRangeException.ThrowIfZero(weights.Length);
+        if (weights.IsEmpty) throw new ArgumentOutOfRangeException(nameof(weights));
         return Nest(LayoutMode.Grid, gap, key, span, anchor, columns: weights.Length, weights: weights);
     }
 
@@ -240,23 +240,31 @@ public readonly ref partial struct Layout
             Draw();
     }
 
-    /// <summary>Recursively measures the tree and submits each control once.</summary>
-    public Vector2 Draw(float? width = null) => Draw(default(Edits.None), width);
+    /// <summary>Measure and submit once, then dispatch registered actions.</summary>
+    public Vector2 Draw(float? width = null)
+    {
+        var root = GetRoot();
+        if (root.EditCount != 0)
+            throw new InvalidOperationException("Pass every bound edit to the root Draw call.");
+        var size = Present(root, width);
+        root.State = RowState.Complete;
+        Dispatch(root);
+        return size;
+    }
 
-    /// <summary>Submit the root, apply explicit edits, dispatch callbacks and notify components.</summary>
-    public Vector2 Draw<T>(scoped T edits, float? width = null) where T : ILayoutEdits, allows ref struct
+    private LayoutData GetRoot()
     {
         var data = _lease.Get(RowState.Collecting);
         if (data != data.Root)
             throw new InvalidOperationException("Only the root layout can draw.");
-        Edits.Validate(data, edits);
-        var size = Present(data, width);
-        data.State = RowState.Complete;
-        edits.Apply();
-        LayoutCallback.Dispatch(data.Callbacks);
-        if (data.HasComponents)
-            Notify(data);
-        return size;
+        return data;
+    }
+
+    private static void Dispatch(LayoutData root)
+    {
+        LayoutCallback.Dispatch(root.Callbacks);
+        if (root.HasComponents)
+            Notify(root);
     }
 
     internal static void Notify(LayoutData data)

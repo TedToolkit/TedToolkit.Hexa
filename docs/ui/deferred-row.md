@@ -67,9 +67,9 @@ layout, or use a measured native component for custom content.
 ## Run the offscreen checks
 
 From the repository root with the .NET 11 SDK, generate the ignored RAII
-sources first, as required by the existing solution. The UI library targets
-net9.0 for this experiment. The check executable follows the net11.0 console
-sample. Neither choice commits the public package to a support matrix.
+sources first, as required by the existing solution. The check executable
+targets net11.0. See the [package contract](verification.md#package-contract)
+for the library targets.
 
 ```powershell
 dotnet run --project build/TedToolkit.Hexa.Raii.Generator -c Release

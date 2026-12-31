@@ -13,7 +13,7 @@ public readonly ref partial struct Ui
     /// <summary>Start an equal-column native table. Check visibility before drawing cells.</summary>
     public ImmediateLayout BeginGrid(int columns)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
+        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
         return new(LayoutMode.Grid, columns: columns);
     }
 
@@ -27,7 +27,7 @@ public readonly ref partial struct Ui
     /// <summary>Start a stack with known layers. For content-dependent sizes use Stack instead.</summary>
     public ImmediateLayout BeginStack(ReadOnlySpan<StackLayer> layers)
     {
-        ArgumentOutOfRangeException.ThrowIfZero(layers.Length);
+        if (layers.IsEmpty) throw new ArgumentOutOfRangeException(nameof(layers));
         return new(LayoutMode.Stack, layers: layers);
     }
 }

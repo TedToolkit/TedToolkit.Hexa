@@ -1,7 +1,8 @@
 # TedToolkit.Hexa.UI
 
 Fluent controls for an existing Hexa.NET.ImGui context. The package targets
-.NET 9 and depends on Hexa.NET.ImGui and TedToolkit.Hexa.Raii.ImGui.
+.NET 7, 8 and 9 and depends on Hexa.NET.ImGui and TedToolkit.Hexa.Raii.ImGui.
+The optional stack-only binding overloads require .NET 9 or newer.
 The application owns its window, event loop, fonts, styling and state.
 
 ```csharp

@@ -6,6 +6,18 @@ the active ImGui palette. Themes depends on Styles and supplies Jade and
 Indigo presets plus a card surface. Hosts choose fonts, glyph coverage and
 DPI. No preset is installed by importing a namespace or composing a view.
 
+## Gallery fonts
+
+The default gallery keeps ImGui's default font. The `--styled` example
+requests Segoe UI at 17 from [GalleryTheme.json](../../samples/TedToolkit.Hexa.UI.Gallery/GalleryTheme.json).
+The [Jade and Indigo sample window](../../samples/TedToolkit.Hexa.UI.Gallery/Program.cs)
+looks for Microsoft YaHei (`msyh.ttc`) and its bold face (`msyhbd.ttc`) in the
+system fonts folder. The default base size is 16 before DPI scaling. Without
+the regular face the sample uses English. The icons in Preferences are drawn
+with ImGui primitives. No font files are shipped with the UI packages.
+
+## Applying a theme
+
 Apply a preset to the current ImGui context at initialization or between
 frames. A theme change replaces the base palette and sets absolute metrics.
 The caller owns when to redraw. Creating components, changing presets and

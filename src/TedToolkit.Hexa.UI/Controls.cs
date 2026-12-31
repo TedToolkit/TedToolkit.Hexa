@@ -10,7 +10,7 @@ public readonly ref partial struct Ui
     /// <summary>Opens a native table. Guard the scope before drawing cells.</summary>
     public ImGuiRaii.TableDisposable0 Table(string id, int columns, ImGuiTableFlags flags = default)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
+        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
         return ImGuiRaii.Table(id, columns, flags);
     }
 

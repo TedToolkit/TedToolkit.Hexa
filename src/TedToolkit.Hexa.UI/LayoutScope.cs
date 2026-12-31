@@ -14,7 +14,7 @@ public readonly ref partial struct Layout
     /// <summary>Share row width. Use OnClick for a group of trailing actions in source order.</summary>
     public void Spacer(int weight = 1)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(weight);
+        if (weight <= 0) throw new ArgumentOutOfRangeException(nameof(weight));
         if (_lease.Get(RowState.Collecting).Mode != LayoutMode.Row)
             throw new InvalidOperationException("Spacers need a row.");
         Append(new RowItem { Kind = ItemKind.Spacer, Weight = weight }, 1, default);

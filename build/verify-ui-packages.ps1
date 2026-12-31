@@ -10,7 +10,10 @@ function Test-HexaPackage([string] $Id, [string[]] $Dependencies) {
 
     $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
     try {
-        $required = @("$Id.nuspec", "lib/net9.0/$Id.dll", 'README.md', 'Icon.jpg')
+        $targets = @('net8.0', 'net9.0')
+        if ($Id -ne 'TedToolkit.Hexa.UI.Markdown') { $targets += 'net7.0' }
+        $required = @("$Id.nuspec", 'README.md', 'Icon.jpg')
+        foreach ($target in $targets) { $required += "lib/$target/$Id.dll" }
         if ($Id -eq 'TedToolkit.Hexa.UI') {
             foreach ($assembly in 'TedToolkit.Hexa.UI.Generator', 'TedToolkit.RoslynHelper', 'ZString') {
                 $required += "analyzers/dotnet/roslyn5.0/cs/$assembly.dll"
@@ -35,16 +38,22 @@ function Test-HexaPackage([string] $Id, [string[]] $Dependencies) {
         if ($metadata.id -cne $Id -or $metadata.repository.url -cne 'https://github.com/TedToolkit/TedToolkit.Hexa') {
             throw "Incorrect package identity or repository in $Id"
         }
-        $references = @($metadata.dependencies.group.dependency)
-        if (Compare-Object $Dependencies @($references.id)) {
-            throw "Unexpected dependencies in $Id ($($references.id -join ', '))"
+        $groups = @($metadata.dependencies.group)
+        if (Compare-Object $targets @($groups.targetFramework)) {
+            throw "Unexpected target frameworks in $Id ($($groups.targetFramework -join ', '))"
         }
-        foreach ($reference in $references) {
-            if ($reference.id -like 'TedToolkit.Hexa.*' -and $reference.version -ne $metadata.version) {
-                throw "$Id references a different release of $($reference.id)"
+        foreach ($group in $groups) {
+            $references = @($group.dependency)
+            if (Compare-Object $Dependencies @($references.id)) {
+                throw "Unexpected dependencies in $Id for $($group.targetFramework)"
+            }
+            foreach ($reference in $references) {
+                if ($reference.id -like 'TedToolkit.Hexa.*' -and $reference.version -ne $metadata.version) {
+                    throw "$Id references a different release of $($reference.id)"
+                }
             }
         }
-        Write-Output "$($package.Name) -> $($references.id -join ', ')"
+        Write-Output "$($package.Name) [$($groups.targetFramework -join ', ')] -> $($Dependencies -join ', ')"
     }
     finally { $zip.Dispose() }
 }

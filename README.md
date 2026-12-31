@@ -211,7 +211,11 @@ See each package's README for its full scope list.
 
 ## Target Frameworks
 
-- UI and UI.Styles target .NET 9.
+- UI, Styles, Themes, Motion, RichText and SDL3 ship .NET 7, 8 and 9 assets.
+  Markdown starts at .NET 8. .NET 10 and 11 consumers use the .NET 9 assets.
+- Inline edits and callbacks work across all UI targets. The optional
+  stack-only `Bind` and `Edits.Combine` APIs require .NET 9 or newer.
+  Generating cached delegates with `[UiAction]` requires Roslyn 5.0+ at build time.
 - RAII libraries target .NET 6 through .NET 11 and .NET Standard 2.0 and 2.1.
 
 ## License

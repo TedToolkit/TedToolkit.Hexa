@@ -29,8 +29,8 @@ public struct Transition
     /// <summary>Starts or restarts the animation. Zero duration completes immediately.</summary>
     public void Start(TimeSpan duration, Easing easing = Easing.Linear, TimeSpan delay = default, bool reverse = false)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(duration.Ticks);
-        ArgumentOutOfRangeException.ThrowIfNegative(delay.Ticks);
+        if (duration.Ticks < 0) throw new ArgumentOutOfRangeException(nameof(duration));
+        if (delay.Ticks < 0) throw new ArgumentOutOfRangeException(nameof(delay));
         _start = ImGui.GetTime() + delay.TotalSeconds;
         _seconds = duration.TotalSeconds;
         _easing = easing;
@@ -82,7 +82,14 @@ public struct AnimatedFloat(float initial)
     private Transition _transition;
 
     /// <summary>The value to display at the current ImGui time.</summary>
-    public readonly float Value => float.Lerp(_from, _target, _transition.Progress);
+    public readonly float Value
+    {
+        get
+        {
+            var t = _transition.Progress;
+            return (1 - t) * _from + t * _target;
+        }
+    }
 
     /// <summary>Whether more frames are needed.</summary>
     public readonly bool Running => _transition.Running;
@@ -90,7 +97,7 @@ public struct AnimatedFloat(float initial)
     /// <summary>Call every frame. A changed target starts a new interpolation.</summary>
     public float MoveTo(float target, TimeSpan duration, Easing easing = Easing.EaseOut)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(duration.Ticks);
+        if (duration.Ticks < 0) throw new ArgumentOutOfRangeException(nameof(duration));
         if (!float.IsFinite(target))
             throw new ArgumentOutOfRangeException(nameof(target));
         if (duration == TimeSpan.Zero)

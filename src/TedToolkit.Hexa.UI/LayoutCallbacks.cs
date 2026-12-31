@@ -4,11 +4,13 @@ namespace TedToolkit.Hexa.UI;
 [AttributeUsage(AttributeTargets.Method, Inherited = false)]
 public sealed class UiActionAttribute : Attribute;
 
+internal delegate T ReadValue<T>(in RowItem item);
+
 // Store indices, never spans or caller refs. A list belongs to one root and survives frame resets.
 internal readonly record struct LayoutCallback(
     LayoutData Owner, int Index, Delegate Handler, object? State, Delegate? Reader, Action<LayoutCallback> Invoke)
 {
-    internal T Value<T>() => ((LayoutEdit<T>.Read)Reader!)(in Owner.Span[Index]);
+    internal T Value<T>() => ((ReadValue<T>)Reader!)(in Owner.Span[Index]);
 
     internal static void Dispatch(List<LayoutCallback>? pending)
     {

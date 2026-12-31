@@ -87,8 +87,12 @@ inline policy. This is independent of the allocation budget.
 
 Release builds use the same NuGet props as the RAII packages. Each UI package
 has its own README, icon, description and assembly. The package check reads
-the archive and verifies its ID, repository URL, net9.0 assembly, content,
-dependency list and matching internal release versions.
+the archive and verifies its ID, repository URL, content, assemblies,
+dependency groups and matching internal versions for every target.
+The packages include net7.0, net8.0 and net9.0 assets except Markdown,
+whose ktsu dependencies start at net8.0. Later runtimes can consume the
+net9.0 assets. Generic math in the sliders requires .NET 7. Only the
+optional stack-only bindings need .NET 9 support for by-ref-like generics.
 
 | Install | Direct dependencies |
 | --- | --- |

@@ -165,7 +165,7 @@ can still allocate.
 ### Generator requirements
 
 Use Roslyn 5.0 or newer (for example .NET SDK 10 or newer) to compile
-annotated code. The library targets .NET 9. Direct project consumers in
+annotated code, even when targeting .NET 7 or 8. Direct project consumers in
 this repository import `src/TedToolkit.Hexa.UI.Generator/UseGenerator.props`.
 NuGet consumers get the analyzer automatically. The generator uses
 TedToolkit.RoslynHelper to emit a nullable field and a lazy property.
@@ -199,7 +199,7 @@ static bool Project(Ui ui, float width, ref bool pinned)
 - Use the native `BeginGrid`, `BeginRow`, `BeginWrap` and `BeginStack`
   helpers when a function works directly with ImGui's cursor. A wrap
   function needs a known width. A native stack needs its layer rectangles.
-- The original explicit `Draw` APIs remain available. For a fixed set of
+- On .NET 9 and later the optional stack-only bindings remain available. For a fixed set of
   edits requiring layout of all siblings before write-back, collect
   `var edit = form.CheckBox("Sync").Bind(ref value)` and pass it to
   `form.Draw(edit)`. Finish all explicit edits together. Avoid inline

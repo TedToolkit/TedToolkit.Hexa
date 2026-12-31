@@ -18,14 +18,14 @@ public readonly ref partial struct Ui
     /// <summary>Starts a fixed count of equal columns.</summary>
     public Layout GridColumns(int columns, float? gap = null)
     {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
+        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
         return new(LayoutMode.Grid, gap, columns: columns);
     }
 
     /// <summary>Records positive column weights for this grid.</summary>
     public Layout GridColumns(scoped ReadOnlySpan<int> weights, float? gap = null)
     {
-        ArgumentOutOfRangeException.ThrowIfZero(weights.Length);
+        if (weights.IsEmpty) throw new ArgumentOutOfRangeException(nameof(weights));
         return new(LayoutMode.Grid, gap, columns: weights.Length, weights: weights);
     }
 
@@ -69,7 +69,7 @@ public readonly ref partial struct Ui
     /// <summary>Creates a multiline editor with native newline handling.</summary>
     public TextInputBuilder TextArea(string label, int rows = DefaultTextAreaRows)
     {
-        ArgumentOutOfRangeException.ThrowIfLessThan(rows, 2);
+        if (rows < 2) throw new ArgumentOutOfRangeException(nameof(rows));
         return new(label, rows);
     }
 

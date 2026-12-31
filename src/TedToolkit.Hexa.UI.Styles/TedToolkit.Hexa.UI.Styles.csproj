@@ -2,7 +2,7 @@
   <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
 
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFrameworks>net7.0;net8.0;net9.0</TargetFrameworks>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Title>TedToolkit.Hexa.UI.Styles</Title>
     <Description>Optional semantic buttons, headings and captions for TedToolkit.Hexa.UI controls and deferred rows.</Description>

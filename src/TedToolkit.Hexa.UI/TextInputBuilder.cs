@@ -28,7 +28,7 @@ public readonly record struct TextInputBuilder
     internal TextInputBuilder(string label, int rows = 1)
     {
         ArgumentException.ThrowIfNullOrEmpty(label);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(rows);
+        if (rows <= 0) throw new ArgumentOutOfRangeException(nameof(rows));
         _label = label;
         _rows = rows;
         Capacity = DefaultBufferBytes;

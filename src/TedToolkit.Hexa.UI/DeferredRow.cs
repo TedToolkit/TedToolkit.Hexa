@@ -51,19 +51,22 @@ public readonly ref partial struct DeferredRow
     public RowButton Button(string label) => Content.Button(label);
 
     /// <summary>Queues a flexible single-line input with a hidden ## ID and a value snapshot.</summary>
-    public RowInput Edit(TextInputBuilder editor, string value)
+    public RowInput Edit(TextInputBuilder editor, string value) => new(QueueInput(editor, value));
+
+    private ItemSlot QueueInput(TextInputBuilder editor, string value)
     {
         editor.Validate(value, true);
-        var slot = Append(new RowItem { Kind = ItemKind.Editor, Editor = editor, Label = value, Weight = 1, Inline = true });
-        return new RowInput(slot);
+        return Content.Append(new RowItem { Kind = ItemKind.Editor, Editor = editor, Label = value, Weight = 1, Inline = true }, 1, default);
     }
 
     /// <summary>Measures and submits the row once, stacking items if the row is too narrow.</summary>
-    public void Draw(float? width = null) => Draw(default(Edits.None), width);
+    public void Draw(float? width = null) => Content.Draw(width);
 
-    /// <summary>Submit the row, apply edits and notify nested components.</summary>
-    public void Draw<T>(scoped T edits, float? width = null) where T : ILayoutEdits, allows ref struct =>
-        Content.Draw(edits, width);
+    /// <summary>Return a measured cell for a reusable layout function.</summary>
+    public Layout Cell(int? key = null) => Content.Cell(key: key);
+
+    /// <summary>Configure a checkbox before calling Changed(ref value).</summary>
+    public LayoutCheck CheckBox(string label) => Content.CheckBox(label);
 
     internal static void ValidateLabel(string label)
     {
@@ -71,6 +74,4 @@ public readonly ref partial struct DeferredRow
         if (label.AsSpan().IndexOfAny('\0', '\r', '\n') >= 0)
             throw new ArgumentException("Expected a single line without embedded NUL.", nameof(label));
     }
-
-    private ItemSlot Append(RowItem item) => Content.Append(item, 1, default);
 }

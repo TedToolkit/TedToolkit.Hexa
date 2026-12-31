@@ -1,6 +1,6 @@
 # TedToolkit.Hexa.UI.Styles
 
-Optional semantic colors for TedToolkit.Hexa.UI on .NET 9. This package brings
+Optional semantic colors for TedToolkit.Hexa.UI on .NET 7 and newer. This package brings
 in the core UI package transitively. Use the core alone for native defaults.
 
 ```csharp

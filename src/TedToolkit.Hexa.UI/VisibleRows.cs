@@ -10,7 +10,7 @@ public readonly ref struct VisibleRows
 
     internal VisibleRows(int count, float height)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (!float.IsFinite(height) || height <= 0)
             throw new ArgumentOutOfRangeException(nameof(height));
         _count = count;

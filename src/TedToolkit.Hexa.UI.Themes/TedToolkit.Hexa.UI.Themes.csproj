@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFrameworks>net7.0;net8.0;net9.0</TargetFrameworks>
     <Title>TedToolkit.Hexa.UI.Themes</Title>
     <Description>Optional Jade and Indigo presets, light and dark palettes, density and responsive card surfaces for TedToolkit.Hexa.UI.</Description>
     <PackageTags>hexa;imgui;themes;styles</PackageTags>
