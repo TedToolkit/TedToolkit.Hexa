@@ -114,7 +114,74 @@ of view preserves framing as a window becomes narrow. Set
 for a smaller panel or `.Supersample()` for twice the physical size on
 both axes. The latter quadruples the pixel count. The gallery enables it
 initially and exposes an AA checkbox. Base rendering uses one sample.
-Surface shading uses a directional light and opaque RGB tint.
+Switch PBR off for the original fixed directional shading. With PBR on,
+the roughness slider affects the gold sleeve and washers. Fill controls
+a cool point light. Neither slider rebuilds the mesh buffers.
+
+## Scene data
+
+Keep a scene across frames when a model editor or simulation needs to
+change individual occurrences. Both the scene and direct API feed the same
+ordered stream. A scene owns lists of values and borrows its meshes.
+Use `view.Draw(scene)` to submit a group, `view.Draw(span)` for a slice
+of contiguous mesh draws, or mix them with individual Fluent declarations.
+
+```csharp
+var scene = new Scene();
+scene.Objects.Add(new MeshDraw(part, Matrix4x4.Identity, coating));
+scene.Lights.Add(Light.Directional(new Vector3(-1, 2, 1), Vector3.One, 2));
+scene.Lights.Add(Light.Point(new Vector3(2, 2, 1), new Vector3(1, 0.7f, 0.4f), 6, 8));
+
+// In the frame loop
+using var view = window.Viewport(_panel).Lighting(Lighting.Custom).Draw();
+view.Draw(scene);
+```
+
+Objects are contiguous values containing one mesh reference, a transform
+and surface factors. Replace a value to edit it, for example
+`scene.Objects[i] = scene.Objects[i] with { Transform = pose };`.
+Lights are shared by the whole panel regardless of declaration order.
+Custom starts with environment fill only. Studio and Soft add a default
+directional light. Additional lights can be submitted with `view.Light(light)`.
+The forward shader uses two float4 values per light and supports up to
+64 lights per pass including any preset key. Exceeding the budget throws
+before the extra light is recorded. The light list has no impact on mesh
+upload count. Point lights use inverse square falloff with a smooth range
+cutoff. Directional lights point from the surface toward the source.
+
+## Materials and lighting
+
+A surface is per draw and a light rig is per viewport. Both are small
+value descriptions. Changing either invalidates the image on the current
+frame. The same uploaded mesh can be painted metal in one panel and
+rendered with simple shading elsewhere.
+
+```csharp
+var brass = Material.Metal(new Vector3(0.95f, 0.72f, 0.36f), roughness: 0.3f);
+var paint = Material.Paint(new Vector3(0.02f, 0.34f, 0.32f), roughness: 0.4f);
+using var view = window.Viewport(_panel).Lighting(Lighting.Studio).Draw();
+view.Mesh(_body).Material(paint).Draw();
+view.Mesh(_sleeve).Material(brass).Draw();
+```
+
+Use linear RGB factors for materials. The metallic-roughness model uses a
+GGX specular lobe, Schlick Fresnel, diffuse energy sharing, a directional
+key light and an approximate procedural studio reflection. The preview
+uses a display curve and sRGB output. It needs only positions and normals.
+It does not implement HDR environment maps, texture maps, shadows,
+transmission or a complete glTF renderer. Keep the original
+`.Color()` path for simple shaded inspection with its fixed light.
+Physical materials take values in [0, 1]. Perceptual roughness has a
+shader floor of 0.09 to keep the highlight finite. Set
+`Lighting.Custom with { Environment = 0, Exposure = 1 }` for direct
+lighting only. Exposure is a linear multiplier. All surfaces are opaque.
+
+The same [lighting functions](../../src/TedToolkit.Hexa.Rendering.SDL3/Shaders/Lighting.hlsli)
+are compiled with HLSL and embedded into Metal source. The CPU sends the
+active light count, environment, exposure and packed emitters as a fragment
+uniform block once per changed pass. Per-occurrence constants are separate
+from the immutable vertex and index streams. These small uniform updates
+are expected even when `UploadCount` stays unchanged.
 
 ## Device and shaders
 
@@ -146,14 +213,17 @@ dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -
 
 CI runs the first command on a recording target. It checks malformed
 geometry, identity, repeated instances, insertion, removal, reordering,
+scene reuse, light capacity, light and material changes,
 background, camera, resize, device ownership, stale builders and copied
 scopes. It measures each of 1,024 warmed frames with 128 instances.
 
 The optional GPU checks overwrite both input arrays immediately after
 upload. They read back the center pixel for depth order, clearing, resize
-and the first ImGui frame. They test orbit, zoom and switching supersampling.
-They verify 1,024 warmed frames with a moving
-camera through the real backend. They require one initial upload and 0 B
+and the first ImGui frame. Further pixel checks change a red directional
+source to a green point source, change roughness and finally remove every
+light. They test orbit, zoom and switching supersampling.
+They verify 1,024 warmed frames with a moving camera and a metal surface
+through the real backend. They require one initial upload and 0 B
 of rendering-thread managed allocations per warmed frame. The readbacks
 are outside the allocation window. On macOS pass `--gpu metal` on a
 supported device. So far only Windows x64 D3D12 and Vulkan have been tested.
@@ -169,11 +239,22 @@ Each workload warms for at least a second, then measures nine batches.
 
 | Mean per frame | D3D12 | Vulkan |
 | --- | ---: | ---: |
-| Static, one occurrence | 0.064 µs | 0.078 µs |
-| Static, 18 occurrences | 0.177 µs | 0.248 µs |
-| Orbit, one occurrence | 117.475 µs | 98.430 µs |
-| Orbit, 18 occurrences | 444.043 µs | 340.833 µs |
-| Toggle the last occurrence | 414.571 µs | 359.241 µs |
+| Simple shading, static, one occurrence | 0.076 µs | 0.066 µs |
+| PBR scene, static, one occurrence | 0.080 µs | 0.061 µs |
+| Simple shading, static, 18 occurrences | 0.221 µs | 0.208 µs |
+| PBR scene, static, 18 occurrences | 0.272 µs | 0.186 µs |
+| Simple shading, orbit, one occurrence | 108.306 µs | 53.997 µs |
+| PBR, orbit, one occurrence | 130.068 µs | 67.248 µs |
+| Simple shading, orbit, 18 occurrences | 438.392 µs | 342.207 µs |
+| PBR, orbit, 18 occurrences | 601.965 µs | 553.739 µs |
+| Simple shading, toggle the last occurrence | 373.171 µs | 311.736 µs |
+| PBR, change roughness, 18 occurrences | 593.401 µs | 546.115 µs |
+
+The PBR scene uses a metallic surface, a directional key, a point light
+and the procedural studio. The static scene uses `view.Draw(scene)`.
+The physical orbit case declares each occurrence directly. The material
+case alternates roughness between 0.30 and 0.65 without moving the camera.
+The final run was taken after the separate package-consumer build ended.
 
 Static batches time 8,192 CPU declarations of the entire frame and assert
 zero scene passes. Dynamic batches render 128 frames, wait for GPU idle

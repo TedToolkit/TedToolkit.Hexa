@@ -14,10 +14,15 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
     private static readonly Vector4 Enamel = new(0.18f, 0.72f, 0.7f, 1);
     private static readonly Vector4 Canvas = new(0.103f, 0.136f, 0.19f, 1);
     private static readonly OrbitCamera Home = new() { Target = new(0, -0.21f, 0), Distance = 3.9f, Pitch = 0.62f, Yaw = 0.38f };
-    private readonly Matrix4x4[] _placements = new Matrix4x4[Fasteners];
     private Mesh _body = null!, _sleeve = null!, _bolt = null!, _washer = null!;
     private Viewport _panel = null!;
     private string _status = null!;
+    private static readonly Material Coating = Material.Paint(new(0.016f, 0.31f, 0.29f), 0.32f);
+    private static readonly Material Stainless = Material.Metal(new(0.64f, 0.71f, 0.81f), 0.32f);
+    private bool _physical = true;
+    private float _roughness = 0.27f;
+    private float _fill = 4;
+    private readonly Scene _fasteners = new();
     private bool _showFasteners = true;
     private bool _exploded;
     private bool _smooth = true;
@@ -46,8 +51,12 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
             new(0.165f, 0.1f), new(0.165f, 0.13f), new(0.155f, 0.14f),
             new(0.08f, 0.14f), new(0.08f, 0.1f)]);
         for (var i = 0; i < Fasteners; i++)
-            _placements[i] = Matrix4x4.CreateTranslation(BoltCircle, 0, 0)
+        {
+            var placement = Matrix4x4.CreateTranslation(BoltCircle, 0, 0)
                 * Matrix4x4.CreateRotationY(i * MathF.Tau / Fasteners);
+            _fasteners.Objects.Add(new(_washer, placement, default));
+            _fasteners.Objects.Add(new(_bolt, placement, Stainless));
+        }
         _status = $"HEXA    /    3D       Flange assembly    /    {Device.Driver}    /    {Device.UploadCount} mesh uploads";
     }
 
@@ -58,25 +67,43 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
         using (var row = window.Row())
         {
             row.CheckBox("Bolts", ref _showFasteners);
-            row.CheckBox("Explode", ref _exploded);
+            row.CheckBox("Lift", ref _exploded);
             row.CheckBox("Ortho", ref _panel.Camera.Orthographic);
             row.CheckBox("AA", ref _smooth);
-            if (row.Button("Reset").Clicked()) _panel.Camera = Home;
+            row.CheckBox("PBR", ref _physical);
+            if (row.Button("Reset").Clicked())
+            {
+                _panel.Camera = Home;
+                _roughness = 0.27f;
+                _fill = 4;
+                _exploded = false;
+                _showFasteners = true;
+            }
+        }
+        using (var grid = window.Grid(2))
+        {
+            using (grid.Cell()) window.Slider("Roughness").Range(0f, 1f).Disabled(!_physical).Draw(ref _roughness);
+            using (grid.Cell()) window.Slider("Fill").Range(0f, 20f).Disabled(!_physical).Draw(ref _fill);
         }
         window.Text("Drag to orbit     /     Scroll to zoom");
-        using var view = window.Viewport(_panel).Background(Canvas).Supersample(_smooth).Draw();
-        view.Mesh(_body).Color(Enamel).Draw();
+        using var view = window.Viewport(_panel).Lighting(Lighting.Studio).Background(Canvas).Supersample(_smooth).Draw();
+        if (_physical) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));
+        var bronze = _physical ? Material.Metal(new(0.96f, 0.59f, 0.19f), _roughness) : Material.Simple(Brass);
+        var steel = _physical ? Stainless : Material.Simple(Steel);
         var lift = _exploded ? 0.21f : 0;
-        view.Mesh(_sleeve).Transform(Matrix4x4.CreateTranslation(0, lift, 0)).Color(Brass).Draw();
+        view.Mesh(_body).Material(_physical ? Coating : Material.Simple(Enamel)).Draw();
+        view.Mesh(_sleeve).Transform(Matrix4x4.CreateTranslation(0, lift, 0)).Material(bronze).Draw();
         if (_showFasteners)
         {
-            foreach (var placement in _placements)
+            for (var i = 0; i < _fasteners.Objects.Count; i += 2)
             {
-                view.Mesh(_washer).Transform(placement).Color(Brass).Draw();
-                var bolt = placement;
+                var washer = _fasteners.Objects[i];
+                _fasteners.Objects[i] = washer with { Surface = bronze };
+                var bolt = washer.Transform;
                 bolt.M42 += lift;
-                view.Mesh(_bolt).Transform(bolt).Color(Steel).Draw();
+                _fasteners.Objects[i + 1] = new(_bolt, bolt, steel);
             }
+            view.Draw(_fasteners);
         }
         return false;
     }

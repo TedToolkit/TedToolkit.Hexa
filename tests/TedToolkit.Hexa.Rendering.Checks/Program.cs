@@ -62,6 +62,35 @@ Reject<ObjectDisposedException>(() => Submit(foreign, body));
 Check(foreign.Releases == 1);
 default(RenderFrame).Mesh(foreign).Draw();
 
+Check(Unsafe.SizeOf<Light>() == 32);
+Reject<ArgumentOutOfRangeException>(() => Material.Metal(Vector3.One, float.NaN));
+Reject<ArgumentOutOfRangeException>(() => Light.Directional(Vector3.Zero, Vector3.One, 1));
+Reject<ArgumentOutOfRangeException>(() => Light.Point(Vector3.Zero, Vector3.One, 1, 0));
+var emitter = Light.Point(Vector3.One, Vector3.One, 1, 2);
+var group = new Scene();
+group.Objects.Add(new(body, transform, Material.Paint(Vector3.One)));
+group.Lights.Add(emitter);
+var startPasses = panel.PassCount;
+for (var i = -128; i < 1024; i++)
+{
+    var before = GC.GetAllocatedBytesForCurrentThread();
+    using (var frame = panel.Begin(256, 256, identity, Vector4.Zero, Lighting.Custom))
+        frame.Draw(group);
+    if (i >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == before);
+}
+Check(panel.PassCount == startPasses + 1);
+group.Lights[0] = Light.Directional(Vector3.UnitY, Vector3.UnitX, 1);
+using (var frame = panel.Begin(256, 256, identity, Vector4.Zero, Lighting.Custom))
+    frame.Draw(group);
+group.Objects[0] = group.Objects[0] with { Surface = Material.Metal(Vector3.One) };
+using (var frame = panel.Begin(256, 256, identity, Vector4.Zero, Lighting.Custom))
+    frame.Draw(group);
+Check(panel.PassCount == startPasses + 3);
+Reject<InvalidOperationException>(() =>
+{
+    using var frame = panel.Begin(256, 256, identity, Vector4.Zero, Lighting.Custom);
+    for (var i = 0; i <= RenderTarget.MaxLights; i++) frame.Light(emitter);
+});
 var camera = new OrbitCamera();
 var previous = camera.Project(1);
 Check(MathF.Abs(camera.Project(0.5f).M11 - previous.M11) < 1e-5f);

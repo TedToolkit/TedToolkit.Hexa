@@ -28,12 +28,20 @@ try
     Console.WriteLine($"{device.Driver} {Width}x{Height}, {2 * Sides * ProfileSegments} triangles per part, " +
         $"{device.UploadCount} initial upload, {device.UploadedBytes} bytes.");
     foreach (var count in new[] { 1, instances.Length })
-    foreach (var mode in new[] { Motion.Static, Motion.Camera, Motion.Visibility })
+    foreach (var mode in Enum.GetValues<Motion>())
     {
-        if (count == 1 && mode == Motion.Visibility) continue;
+        if (count == 1 && mode is Motion.Visibility or Motion.Material) continue;
+        var physical = mode is Motion.Physical or Motion.Material;
+        var cached = mode is Motion.Static or Motion.Scene;
+        var metal = Material.Metal(new Vector3(0.9f, 0.6f, 0.3f));
+        var matte = Material.Metal(metal.BaseColor, 0.65f);
+        var fill = Light.Point(new Vector3(2, 1, 2), new Vector3(0.7f, 0.8f, 1), 4, 6);
+        var scene = new Scene();
+        scene.Lights.Add(fill);
+        for (var i = 0; i < count; i++) scene.Objects.Add(new(body, instances[i], metal));
         var camera = new OrbitCamera { Distance = 5 };
         var timings = new double[Samples];
-        var iterations = mode == Motion.Static ? Frames * 64 : Frames;
+        var iterations = cached ? Frames * 64 : Frames;
         var warmup = Stopwatch.StartNew();
         for (var batch = -1; batch < Samples;)
         {
@@ -42,13 +50,24 @@ try
             var start = Stopwatch.GetTimestamp();
             for (var frame = 0; frame < iterations; frame++)
             {
-                if (mode == Motion.Camera) camera.Yaw = MathF.Sin(frame * MathF.Tau / iterations) * 0.25f;
+                if (mode is Motion.Camera or Motion.Physical) camera.Yaw = MathF.Sin(frame * MathF.Tau / iterations) * 0.25f;
                 var visible = mode == Motion.Visibility ? count - frame % 2 : count;
                 using var view = target.Begin(Width, Height, camera.Project((float)Width / Height), Vector4.UnitW);
+                if (mode == Motion.Scene)
+                {
+                    view.Draw(scene);
+                    continue;
+                }
+                if (physical) view.Light(fill);
+                var surface = mode == Motion.Material && (frame & 1) != 0 ? matte : metal;
                 for (var i = 0; i < visible; i++)
-                    view.Mesh(body).Transform(instances[i]).Color(Vector4.One).Draw();
+                {
+                    var part = view.Mesh(body).Transform(instances[i]);
+                    if (physical) part.Material(surface).Draw();
+                    else part.Color(Vector4.One).Draw();
+                }
             }
-            if (mode != Motion.Static) device.WaitIdle();
+            if (!cached) device.WaitIdle();
             var ticks = Stopwatch.GetTimestamp() - start;
             var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             if (batch < 0)
@@ -57,7 +76,7 @@ try
                 if (warmup.Elapsed >= TimeSpan.FromSeconds(1)) batch = 0;
                 continue;
             }
-            var expected = mode == Motion.Static ? 0 : iterations;
+            var expected = cached ? 0 : iterations;
             if (target.PassCount - passes != expected || device.UploadCount != 1 || bytes != 0)
                 throw new InvalidOperationException($"Unexpected passes, uploads or allocation in {mode}.");
             timings[batch++] = ticks * 1e6 / Stopwatch.Frequency / iterations;
@@ -68,4 +87,4 @@ try
 }
 finally { SDL.Quit(); }
 
-enum Motion { Static, Camera, Visibility }
+enum Motion { Static, Scene, Camera, Visibility, Physical, Material }

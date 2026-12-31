@@ -45,12 +45,45 @@ internal static unsafe class GpuChecks
                 Pixel(device.Renderer, extent / 2, i != 2);
                 Require(SDL.SetRenderTarget(device.Renderer, default(SDLTexturePtr)));
             }
+            VerifyLighting(device, mesh);
             VerifyWindow(device, mesh);
             var expectedBytes = vertices.Length * sizeof(Vertex) + indices.Length * sizeof(uint);
             Require(device.UploadCount == 1 && device.UploadedBytes == expectedBytes);
             Console.WriteLine($"{driver} depth, clear, resize, first-frame image, orbit, zoom, AA and 1024 UI frames passed. 1 upload, 0 B/frame.");
         }
         finally { SDL.Quit(); }
+    }
+
+    private static void VerifyLighting(GpuDevice device, Mesh mesh)
+    {
+        using var target = device.CreateTarget();
+        var camera = new OrbitCamera();
+        var scene = new Scene();
+        var material = Material.Paint(Vector3.One);
+        scene.Objects.Add(new(mesh, Matrix4x4.Identity, material));
+        scene.Lights.Add(Light.Directional(Vector3.UnitZ, Vector3.UnitX, 1));
+        var dark = Lighting.Custom with { Environment = 0 };
+
+        int Draw()
+        {
+            using (var frame = target.Begin(128, 128, camera.Project(1), Vector4.UnitW, dark))
+                frame.Draw(scene);
+            Require(SDL.SetRenderTarget(device.Renderer, target.Texture));
+            var pixel = Read(device.Renderer, 64);
+            Require(SDL.SetRenderTarget(device.Renderer, default(SDLTexturePtr)));
+            return pixel;
+        }
+
+        int red = Draw();
+        Require(red > 0 && (red & 0xffff) == 0);
+        Require(Draw() == red && target.PassCount == 1);
+        scene.Lights[0] = Light.Point(new(0, 0, 2), Vector3.UnitY, 2, 6);
+        int green = Draw();
+        Require((green & 0xff00) != 0 && (green & 0xff00ff) == 0);
+        scene.Objects[0] = scene.Objects[0] with { Surface = Material.Paint(Vector3.One, 0.9f) };
+        Require(Draw() != green && target.PassCount == 3);
+        scene.Lights.Clear();
+        Require(Draw() == 0 && target.PassCount == 4);
     }
 
     private static void VerifyWindow(GpuDevice device, Mesh mesh)
@@ -72,12 +105,12 @@ internal static unsafe class GpuChecks
             {
                 var before = GC.GetAllocatedBytesForCurrentThread();
                 if (i >= 0) panel.Camera.Yaw = (i & 1) * 0.02f;
-                SubmitInputFrame();
+                SubmitInputFrame(physical: i >= 0);
                 if (i >= 0) Require(GC.GetAllocatedBytesForCurrentThread() == before);
                 if (i == -128) Pixel(device.Renderer, size / 2, true);
                 if (i == -1) Require(panel.PassCount == 1);
             }
-            Require(panel.PassCount == 1024);
+            Require(panel.PassCount == 1025);
             var initial = panel.Camera;
             io.AddMousePosEvent(size / 2, size / 2);
             SubmitInputFrame();
@@ -97,14 +130,19 @@ internal static unsafe class GpuChecks
             Require(panel.PassCount == beforeResize + 1);
             device.WaitIdle();
 
-            void SubmitInputFrame(bool smooth = false)
+            void SubmitInputFrame(bool smooth = false, bool physical = true)
             {
                 Backend.ImGuiImplSDL3.SDLRenderer3NewFrame();
                 ImGui.NewFrame();
                 using (var window = Ui.Window("Mesh").FillViewport().Borderless().Draw())
                 {
                     using var view = window.Viewport(panel).Supersample(smooth).Draw();
-                    view.Mesh(mesh).Color(Vector4.UnitX).Draw();
+                    if (physical)
+                    {
+                        view.Light(Light.Point(new(1, 1, 2), Vector3.One, 2, 5));
+                        view.Mesh(mesh).Material(Material.Metal(Vector3.One)).Draw();
+                    }
+                    else view.Mesh(mesh).Color(Vector4.UnitX).Draw();
                 }
                 ImGui.Render();
                 Backend.ImGuiImplSDL3.SDLRenderer3RenderDrawData(ImGui.GetDrawData(), renderer);
@@ -120,14 +158,20 @@ internal static unsafe class GpuChecks
 
     private static void Pixel(SDLRendererPtr renderer, int center, bool red)
     {
+        var rgb = Read(renderer, center);
+        if (red ? rgb >> 16 <= (rgb >> 8 & 255) || rgb >> 16 <= (rgb & 255) : rgb != 0)
+            throw new InvalidOperationException($"Unexpected center pixel {rgb:X6}.");
+    }
+
+    private static int Read(SDLRendererPtr renderer, int center)
+    {
         var surface = SDL.RenderReadPixels(renderer, default);
         Require(!surface.IsNull);
         try
         {
             byte r, g, b, a;
             Require(SDL.ReadSurfacePixel(surface, center, center, &r, &g, &b, &a));
-            if (red ? r <= g || r <= b : r + g + b != 0)
-                throw new InvalidOperationException($"Unexpected center pixel {r} {g} {b} {a}.");
+            return r << 16 | g << 8 | b;
         }
         finally { SDL.DestroySurface(surface); }
     }

@@ -1,19 +1,20 @@
 #include <metal_stdlib>
 using namespace metal;
+#define lerp mix
+#include "Lighting.hlsli"
 
-struct Instance { float4x4 clip; float4x4 normal; float4 tint; };
+struct Instance { float4x4 clip; float4x4 normal; float4x4 world; float4 eye, tint, factors; };
 struct VertexIn { float3 position [[attribute(0)]]; float3 normal [[attribute(1)]]; };
-struct Surface { float4 position [[position]]; float3 normal; float4 color; };
+struct Surface { float4 position [[position]]; float3 normal; float4 color; float3 toEye; float3 world; float4 factors; };
 
 vertex Surface VertexMain(VertexIn v [[stage_in]], constant Instance& u [[buffer(0)]])
 {
-    return { u.clip * float4(v.position, 1), (u.normal * float4(v.normal, 0)).xyz, u.tint };
+    float3 world = (u.world * float4(v.position, 1)).xyz;
+    return { u.clip * float4(v.position, 1), (u.normal * float4(v.normal, 0)).xyz, u.tint,
+        u.eye.xyz - world * u.eye.w, world, u.factors };
 }
 
-fragment float4 FragmentMain(Surface input [[stage_in]])
+fragment float4 FragmentMain(Surface input [[stage_in]], constant LightBlock& lights [[buffer(0)]])
 {
-    float3 n = normalize(input.normal);
-    float3 key = normalize(float3(-0.45, 0.85, 0.65));
-    float brightness = 0.35 + 0.6 * saturate(dot(n, key)) + 0.1 * n.y;
-    return float4(input.color.rgb * brightness, 1);
+    return float4(shade(input.normal, input.toEye, input.color, input.world, input.factors, lights), 1);
 }

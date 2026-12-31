@@ -11,6 +11,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/TedToolkit.Hexa.Rendering/TedToolkit.Hexa.Rendering.csproj" />
     <PackageReference Include="Hexa.NET.SDL3" />
-    <EmbeddedResource Include="Shaders/*.spv;Shaders/*.dxil;Shaders/*.metal" />
+    <EmbeddedResource Include="Shaders/*.spv;Shaders/*.dxil;Shaders/*.metal;Shaders/*.hlsli" />
   </ItemGroup>
 </Project>

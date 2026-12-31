@@ -47,4 +47,4 @@ public abstract class Mesh : IDisposable
 }
 
 /// <summary>One occurrence of an uploaded mesh in a frame.</summary>
-public readonly record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Vector4 Color);
+public readonly record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Material Surface);

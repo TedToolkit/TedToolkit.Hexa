@@ -50,8 +50,8 @@ public sealed unsafe class GpuTarget : RenderTarget
     [StructLayout(LayoutKind.Sequential)]
     private struct Instance
     {
-        public Matrix4x4 Clip, Normal;
-        public Vector4 Tint;
+        public Matrix4x4 Clip, Normal, World;
+        public Vector4 Eye, Tint, Factors;
     }
 
     /// <inheritdoc/>
@@ -76,6 +76,18 @@ public sealed unsafe class GpuTarget : RenderTarget
             Check(false);
         }
         SDL.BindGPUGraphicsPipeline(pass, _device.Pipeline);
+        // The inverse projection maps the negative clip Z direction to the
+        // homogeneous eye point (perspective) or eye direction (orthographic).
+        Matrix4x4.Invert(camera, out var unproject);
+        var eye = -new Vector4(unproject.M31, unproject.M32, unproject.M33, unproject.M34);
+        // Slot 0 contains the active count, fill and exposure, followed by packed lights.
+        const int headerSize = 16;
+        var bytes = headerSize + MaxLights * sizeof(Light);
+        var block = stackalloc byte[bytes];
+        new Span<byte>(block, bytes).Clear();
+        *(Vector4*)block = new(Emitters.Length, Lights.Environment, Lights.Exposure, 0);
+        Emitters.CopyTo(new Span<Light>(block + headerSize, Emitters.Length));
+        SDL.PushGPUFragmentUniformData(commands, 0, block, (uint)bytes);
         foreach (ref readonly var draw in draws)
         {
             var mesh = (GpuMesh)draw.Mesh;
@@ -88,7 +100,10 @@ public sealed unsafe class GpuTarget : RenderTarget
                 Clip = draw.Transform * camera,
                 Normal = Matrix4x4.Invert(draw.Transform, out var inverse)
                     ? Matrix4x4.Transpose(inverse) : Matrix4x4.Identity,
-                Tint = draw.Color,
+                World = draw.Transform,
+                Eye = eye,
+                Tint = new(draw.Surface.BaseColor, draw.Surface.IsPhysical ? 1 : 0),
+                Factors = new(draw.Surface.Metallic, draw.Surface.Roughness, 0, 0),
             };
             SDL.PushGPUVertexUniformData(commands, 0, &instance, (uint)sizeof(Instance));
             SDL.DrawGPUIndexedPrimitives(pass, mesh.Count, 1, 0, 0, 0);

@@ -67,16 +67,29 @@ public sealed unsafe partial class GpuDevice
         var type = typeof(GpuDevice);
         using var stream = type.Assembly.GetManifestResourceStream(type, $"Shaders.{name}")
             ?? throw new InvalidOperationException($"Missing shader {name}.");
-        var code = new byte[stream.Length + 1];
-        stream.ReadExactly(code.AsSpan(0, (int)stream.Length));
+        byte[] code;
+        if (format == SDLGPUShaderFormat.Msl)
+        {
+            using var include = type.Assembly.GetManifestResourceStream(type, "Shaders.Lighting.hlsli")
+                ?? throw new InvalidOperationException("Missing shared lighting source.");
+            using var functions = new StreamReader(include);
+            using var source = new StreamReader(stream);
+            var metal = source.ReadToEnd().Replace("#include \"Lighting.hlsli\"", functions.ReadToEnd());
+            code = System.Text.Encoding.UTF8.GetBytes(metal + '\0');
+        }
+        else
+        {
+            code = new byte[stream.Length];
+            stream.ReadExactly(code);
+        }
         var vertex = stage == SDLGPUShaderStage.Vertex;
         fixed (byte* entry = vertex ? "VertexMain"u8 : "FragmentMain"u8)
         fixed (byte* data = code)
         {
             var info = new SDLGPUShaderCreateInfo
             {
-                Code = data, CodeSize = (nuint)stream.Length, Format = (uint)format,
-                Entrypoint = entry, Stage = stage, NumUniformBuffers = vertex ? 1u : 0u,
+                Code = data, CodeSize = (nuint)code.Length, Format = (uint)format,
+                Entrypoint = entry, Stage = stage, NumUniformBuffers = 1,
             };
             var shader = SDL.CreateGPUShader(Handle, &info);
             Check(!shader.IsNull);
