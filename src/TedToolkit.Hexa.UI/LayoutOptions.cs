@@ -13,34 +13,44 @@ public enum Alignment
 
 public readonly ref partial struct Layout
 {
-    internal static Layout Open(LayoutMode mode, LayoutLease? owner = null,
+    // Opening a root never needs the parent item or its append machinery.
+    internal static Layout Open(LayoutMode mode, Alignment alignment = default, int columns = 1)
+    {
+        ValidateOptions(columns, alignment);
+        return WindowScope.Hidden ? default : new Layout(Create(mode, null, alignment, columns));
+    }
+
+    internal static Layout Open(LayoutMode mode, LayoutLease owner,
         int? key = null, int span = 1, Anchor anchor = default, Alignment alignment = default, int columns = 1)
+    {
+        ValidateOptions(columns, alignment);
+        if (WindowScope.Hidden || owner.Data is null) return default;
+        var parent = owner.Get(RowState.Collecting);
+        parent.EnsureOpen();
+        var data = Create(mode, parent, alignment, columns);
+        data.ParentIndex = parent.Items.Count;
+        new Layout(parent).Append(new RowItem
+        {
+            Kind = ItemKind.Container, Key = key ?? data.ParentIndex, Child = data,
+        }, span, anchor);
+        return new Layout(data);
+    }
+
+    private static void ValidateOptions(int columns, Alignment alignment)
     {
         if (columns < 1) throw new ArgumentOutOfRangeException(nameof(columns));
         if ((uint)alignment > (uint)Alignment.End) throw new ArgumentOutOfRangeException(nameof(alignment));
-        if (WindowScope.Hidden) return default;
-        LayoutData? parent = null;
-        if (owner is { } lease)
-        {
-            if (lease.Data is null) return default;
-            parent = lease.Get(RowState.Collecting);
-            parent.EnsureOpen();
-        }
+    }
+
+    private static LayoutData Create(LayoutMode mode, LayoutData? parent, Alignment alignment, int columns)
+    {
         var data = LayoutStorage.Rent(mode, parent);
         data.Columns = mode == LayoutMode.Grid ? columns : 0;
         data.MinWidth = 1;
         data.MaxColumns = int.MaxValue;
         data.Alignment = alignment;
         data.HorizontalGap = data.VerticalGap = null;
-        if (parent is not null)
-        {
-            data.ParentIndex = parent.Items.Count;
-            new Layout(parent).Append(new RowItem
-            {
-                Kind = ItemKind.Container, Key = key ?? data.ParentIndex, Child = data,
-            }, span, anchor);
-        }
-        return new Layout(data);
+        return data;
     }
 
     private LayoutData Configure(LayoutMode? mode = null)

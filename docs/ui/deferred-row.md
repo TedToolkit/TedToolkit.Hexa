@@ -60,10 +60,26 @@ to opt out when a spacer, conditional sibling or width change appears.
 
 ## Text measurement lifetime
 
-Each reusable layout slot remembers one label, its literal or hidden-ID mode
-and its measured size. Changing the label, including a busy caption, remeasures
-that slot immediately. A different context, font, bake, effective size, density,
-DPI scale, fallback character or atlas texture generation invalidates reuse.
+Each position keeps up to four measured captions. The active entry
+matches by string value. The other entries match by string identity to
+keep a stream of new captions from scanning every previous string. Use
+cached resource strings for repeated translations. An equal string in a
+new object can miss the history and is safely measured on that draw.
+Matching includes the complete ID suffix and whether the label is literal.
+The native button uses the selected entry, including on a return to an
+earlier language. A miss measures immediately and overwrites the next
+entry in circular order.
+
+The base capacity covers one entry per reserved position. The extra entry
+storage is bounded by **4 KiB per layout** beyond that base array, excluding
+the strings themselves. A small group can reuse spare capacity. When the
+item count needs more of that storage, the cache reduces the number of
+entries per position and invalidates the old offsets. A large list can
+use just one entry per position. This affects reuse and leaves the item
+count unrestricted.
+
+A different context, font, bake, effective size, density, DPI scale,
+fallback character or atlas texture generation invalidates all entries.
 Text with a local font size override is always measured under that override.
 The layout recomputes padding, gaps, widths, positions and visibility each time.
 
@@ -71,8 +87,7 @@ Each measurement entry reserves 64 inline bytes for a zero-terminated UTF-8
 caption. For an ordinary button with at most 63 encoded bytes, measurement
 and native submission reuse that encoding. The budget includes the hidden
 ID after `##` or `###`. Longer captions use the complete string through the
-standard Hexa.NET overload. No native pointer survives either call. Reusing
-a slot for another language or a longer label replaces its cached contents.
+standard Hexa.NET overload. No native pointer survives either call.
 Clipped text contributes the assigned width to the native group even when
 the full text would extend past the right edge.
 

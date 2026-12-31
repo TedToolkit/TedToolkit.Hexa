@@ -36,6 +36,8 @@ internal static class CostRunner
             {
                 "--windows" => [CostScenes.Scene.Window, CostScenes.Scene.Child, CostScenes.Scene.ReusedChild],
                 "--events" => [CostScenes.Scene.DirectEvents, CostScenes.Scene.Actions, CostScenes.Scene.OneRight, CostScenes.Scene.AllRight],
+                "--dynamic" => [CostScenes.Scene.Translated, CostScenes.Scene.Conditional,
+                    CostScenes.Scene.Combined, CostScenes.Scene.Rotating, CostScenes.Scene.Churn],
                 "--layout" => [CostScenes.Scene.Actions, CostScenes.Scene.KnownWidth, CostScenes.Scene.Translated, CostScenes.Scene.Conditional],
                 _ => [CostScenes.Scene.Toolbar, CostScenes.Scene.Preferences, CostScenes.Scene.Documents, CostScenes.Scene.Actions],
             };

@@ -19,12 +19,13 @@ internal static class CostChecks
                 scenes.Verify(scene);
                 for (var i = -AllocationCheck.Warmup; i < AllocationCheck.Samples; i++)
                 {
+                    var frame = i < 0 ? i + AllocationCheck.Warmup : i;
                     var before = GC.GetAllocatedBytesForCurrentThread();
                     CostScenes.Begin();
-                    scenes.Native(scene, i);
+                    scenes.Native(scene, frame);
                     ImGui.Render();
                     CostScenes.Begin();
-                    scenes.Fluent(scene, i);
+                    scenes.Fluent(scene, frame);
                     ImGui.Render();
                     if (i >= 0 && GC.GetAllocatedBytesForCurrentThread() != before)
                         throw new InvalidOperationException($"{scene} allocated in pair {i}.");

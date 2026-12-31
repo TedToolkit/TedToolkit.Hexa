@@ -8,7 +8,7 @@ namespace TedToolkit.Hexa.UI.Benchmark;
 // The checks compile these same workloads without taking a BenchmarkDotNet dependency.
 internal sealed partial class CostScenes
 {
-    internal enum Scene { Toolbar, DirectEvents, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional, Window, Child, ReusedChild }
+    internal enum Scene { Toolbar, DirectEvents, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional, Combined, Rotating, Churn, Window, Child, ReusedChild }
 
     private const string Title = "Workspace";
     private const string Settings = "Settings";
@@ -24,6 +24,12 @@ internal sealed partial class CostScenes
     private readonly string[] _actions = ["Reset", "Cancel", "Apply", "Save changes"];
     private readonly string[] _translated = ["Zurücksetzen", "Abbrechen", "Anwenden", "Änderungen speichern"];
     private readonly string[] _fewer = ["Cancel", "Save changes"];
+    private readonly string[] _fewerTranslated = ["Abbrechen", "Änderungen speichern"];
+    private readonly string[] _french = ["Rétablir", "Annuler", "Appliquer", "Enregistrer les modifications"];
+    // Beyond the caption history, each return is a cache miss.
+    private const int ChurnCycle = 8;
+    private readonly string[][] _changing = Enumerable.Range(0, ChurnCycle)
+        .Select(i => new[] { $"Reset {i}", $"Cancel {i}", $"Apply {i}", $"Save changes {i}" }).ToArray();
     private float _knownWidth;
     private readonly bool[] _enabled;
     private readonly int[] _values;
@@ -41,10 +47,20 @@ internal sealed partial class CostScenes
 
     private void Activate() => _activations++;
 
-    private string[] Labels(Scene scene, int frame) => (frame & 1) == 0 ? _actions : scene switch
+    // Inputs are prebuilt, so these timings exclude application string construction.
+    private string[] Labels(Scene scene, int frame) => scene switch
     {
-        Scene.Translated => _translated,
-        Scene.Conditional => _fewer,
+        Scene.Translated when (frame & 1) != 0 => _translated,
+        Scene.Conditional when (frame & 1) != 0 => _fewer,
+        Scene.Combined => (frame % 4) switch
+        {
+            1 => _fewerTranslated,
+            2 => _translated,
+            3 => _fewer,
+            _ => _actions,
+        },
+        Scene.Churn => _changing[frame % ChurnCycle],
+        Scene.Rotating => (frame % 3) switch { 1 => _translated, 2 => _french, _ => _actions },
         _ => _actions,
     };
 
@@ -103,6 +119,9 @@ internal sealed partial class CostScenes
                 case Scene.KnownWidth:
                 case Scene.Translated:
                 case Scene.Conditional:
+                case Scene.Combined:
+                case Scene.Rotating:
+                case Scene.Churn:
                     var labels = Labels(scene, frame);
                     var width = _knownWidth;
                     if (scene != Scene.KnownWidth || width == 0)
@@ -167,6 +186,9 @@ internal sealed partial class CostScenes
             case Scene.KnownWidth:
             case Scene.Translated:
             case Scene.Conditional:
+            case Scene.Combined:
+            case Scene.Rotating:
+            case Scene.Churn:
                 using (var row = window.Row(Alignment.End))
                     foreach (var label in Labels(scene, frame))
                         row.Button(label).OnClick(_activate).Draw();
@@ -232,12 +254,16 @@ internal sealed partial class CostScenes
     // Only the untimed preflight copies vertices. Keep the native and fluent inputs identical.
     internal void Verify(Scene scene)
     {
-        VerifyFrame(scene, 0);
-        if (scene is Scene.Translated or Scene.Conditional)
+        var cycle = scene switch
         {
-            VerifyFrame(scene, 1);
-            VerifyFrame(scene, 2);
-        }
+            Scene.Translated or Scene.Conditional => 2,
+            Scene.Combined => 4,
+            Scene.Rotating => 3,
+            Scene.Churn => ChurnCycle,
+            _ => 0,
+        };
+        // Check the very first frame of each transition and the return to the initial state.
+        for (var frame = 0; frame <= cycle; frame++) VerifyFrame(scene, frame);
     }
 
     private void VerifyFrame(Scene scene, int frame)

@@ -70,6 +70,7 @@ internal static class WindowBuilderChecks
             Require(!open, "native close writes through to the caller");
             io.AddMousePosEvent(io.DisplaySize.X, io.DisplaySize.Y);
 
+            CheckParentScopes();
             for (var i = -AllocationCheck.Warmup; i < AllocationCheck.Samples; i++)
             {
                 var before = GC.GetAllocatedBytesForCurrentThread();
@@ -93,6 +94,35 @@ internal static class WindowBuilderChecks
             LayoutStorage.Release();
             ImGui.DestroyContext(context);
         }
+    }
+
+    private static void CheckParentScopes()
+    {
+        static uint Child(int parent)
+        {
+            using var key = Ui.Current.Key(parent);
+            using var child = Ui.Current.Child().Height(ChildHeight).Draw();
+            return ImGui.GetID("child probe");
+        }
+
+        static (uint First, uint Second, uint Other) Frame(bool reverse)
+        {
+            ImGui.NewFrame();
+            try
+            {
+                using var window = Ui.Window("Automatic IDs").FillViewport().Borderless().Draw();
+                var other = reverse ? Child(2) : 0;
+                var first = Child(1);
+                if (!reverse) other = Child(2);
+                var second = Child(1);
+                Require(first != second && first != other && second != other, "independent child ordinals");
+                return (first, second, other);
+            }
+            finally { ImGui.EndFrame(); }
+        }
+
+        var expected = Frame(false);
+        Require(Frame(true) == expected && Frame(false) == expected, "parent order cannot renumber children");
     }
 
     // This signature also verifies at compile time that the returned scope borrows neither argument.

@@ -105,10 +105,10 @@ processor 12. Each mode compares its own paired native and Fluent frames.
 
 | Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Toolbar, 8 buttons | 1.740 µs | 1.764 µs | +25 ns | +1.4% | −0.1% |
-| Toolbar, 8 buttons with both events | 1.752 µs | 1.854 µs | +102 ns | +5.6% | +3.3% |
-| Preferences, 8 checkboxes and 4 sliders | 2.901 µs | 2.848 µs | −43 ns | −1.4% | −0.9% |
-| Documents, 10,000 selectable rows with clipping | 7.417 µs | 7.490 µs | +72 ns | +1.0% | +0.9% |
+| Toolbar, 8 buttons | 1.967 µs | 2.036 µs | +46 ns | +2.5% | +1.5% |
+| Toolbar, 8 buttons with both events | 2.065 µs | 2.182 µs | +117 ns | +5.6% | +3.2% |
+| Preferences, 8 checkboxes and 4 sliders | 3.238 µs | 3.224 µs | −39 ns | −1.2% | −0.9% |
+| Documents, 10,000 selectable rows with clipping | 8.565 µs | 8.568 µs | +29 ns | +0.4% | +0.9% |
 
 Each column is the median of five runs. Deltas are computed **within each
 run** before taking the median, so subtracting the displayed medians can
@@ -124,9 +124,9 @@ both builders across frames.
 
 | Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Empty window with close flag | 610 ns | 620 ns | +12 ns | +2.0% | +0.4% |
-| Window and child, inline configuration | 1,494 ns | 1,527 ns | +40 ns | +2.7% | +1.5% |
-| Window and child, reused builders | 1,498 ns | 1,533 ns | +43 ns | +2.9% | +1.3% |
+| Empty window with close flag | 711 ns | 705 ns | +8 ns | +1.1% | +0.0% |
+| Window and child, inline configuration | 1,688 ns | 1,726 ns | +38 ns | +2.3% | +0.9% |
+| Window and child, reused builders | 1,687 ns | 1,725 ns | +43 ns | +2.7% | +1.5% |
 
 On x64, `WindowBuilder` is 24 B and `ChildBuilder` is 16 B. Both paths
 measured **0 B of managed allocation** in each warmed frame. There was
@@ -151,31 +151,39 @@ The row cases below use four buttons with varying subscriptions.
 
 | Four actions | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: |
-| `OnClick` only | +138 ns | +9.0% | +4.9% |
-| One secondary handler | +124 ns | +8.4% | +4.7% |
-| Four secondary handlers | +144 ns | +9.4% | +5.1% |
-| Fixed captions, native remeasures | +134 ns | +8.6% | +4.4% |
-| Fixed captions, native knows total width | +281 ns | +20.4% | +10.3% |
-| Switch English and German every frame | +264 ns | +15.8% | +8.6% |
-| Alternate two and four actions | +192 ns | +14.0% | +7.3% |
+| `OnClick` only | +161 ns | +9.3% | +5.2% |
+| One secondary handler | +152 ns | +8.7% | +5.0% |
+| Four secondary handlers | +183 ns | +10.7% | +5.7% |
+| Fixed captions, native remeasures | +171 ns | +9.6% | +5.2% |
+| Fixed captions, native knows total width | +316 ns | +20.1% | +10.1% |
 
-**Why the reported cost changed.** The earlier +18.2% was for four
-primary-only buttons. The later +26.2% included four secondary handlers.
-The old secondary comparison also omitted the native right-button queries.
-We reran all three implementations against matching native subscriptions
-on the same machine.
+See the [earlier four-button comparison and stage timings](docs/ui/verification.md#four-button-regression-check)
+for the effect of changing event subscriptions and the native baseline.
 
-| Four-button UI delta | Before Fluent events | Fluent events with Draw | Optimized |
-| --- | ---: | ---: | ---: |
-| Primary only | +19.1% | +22.7% | +9.0% |
-| Both events on every button | +22.1% | +26.8% | +9.4% |
+### Dynamic rows
 
-With both events, the extra median UI time fell from 396 ns to 144 ns.
-The largest saving came from declaring the row. Each button used to write
-two callback records, then recheck its lease at `Draw()`. The new path
-keeps the guards, initializes slots in place and reads the frame number
-from the live ImGui context. See the [stage timings and baseline details](docs/ui/verification.md#four-button-regression-check).
-Small differences between subscription counts fall within measurement noise.
+The old single-entry cache lost every measurement on an English/German
+switch. Hiding Reset and Apply also moved Cancel and Save into different
+slots. Each position now keeps up to four measurements and short UTF-8
+captions. Reuse the same resource strings when switching languages. History
+adds at most 4 KiB of entry storage per layout, excluding referenced strings.
+A new caption is measured on its first draw. Positions and visibility are
+always calculated from the current frame.
+
+`--dynamic 12` compares the same benchmark executable with two UI builds.
+Each percentage is relative to direct ImGui measuring the current labels.
+
+| Change every frame | UI delta at `ffb8ffa` | UI delta now | Extra UI time now | CPU frame delta now |
+| --- | ---: | ---: | ---: | ---: |
+| English ↔ German | +15.9% | +6.0% | +104 ns | +3.2% |
+| Four ↔ two actions | +14.3% | +9.4% | +154 ns | +4.9% |
+| Language and action count vary | +16.0% | +6.3% | +108 ns | +3.3% |
+| English → German → French | +15.4% | +4.1% | +77 ns | +1.5% |
+| Eight sets, every lookup misses | +17.1% | +17.0% | +314 ns | +9.3% |
+
+The first four medians are below 10%. Individual runs reached 10.8%.
+Frequent eviction still requires encoding and measuring each caption.
+See [run ranges and first-frame checks](docs/ui/verification.md#dynamic-row-comparison).
 
 Direct controls with `SameLine()` remain cheaper for fixed groups with
 known geometry. Layout caches text sizes per slot and recomputes positions
@@ -198,6 +206,7 @@ dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --cos
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --windows
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --events
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --layout
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --dynamic
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --row-stages
 ```
 

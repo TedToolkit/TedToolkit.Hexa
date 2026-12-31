@@ -143,9 +143,9 @@ geometry across all parent and child draw lists.
 
 | Scene | Median extra UI time | UI delta | UI range | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: |
-| Window | +12 ns | +2.0% | +1.5% to +2.2% | +0.4% |
-| Child, inline | +40 ns | +2.7% | +1.9% to +4.1% | +1.5% |
-| Child, reused | +43 ns | +2.9% | +2.2% to +2.9% | +1.3% |
+| Window | +8 ns | +1.1% | −0.8% to +1.8% | +0.0% |
+| Child, inline | +38 ns | +2.3% | +2.3% to +3.3% | +0.9% |
+| Child, reused | +43 ns | +2.7% | +2.3% to +4.7% | +1.5% |
 
 The runner uses the same short pairs as the event benchmark below.
 [Builder checks](../../tests/TedToolkit.Hexa.UI.Checks/BuilderChecks.cs)
@@ -169,7 +169,7 @@ handles each measured 16 B. The previous option values measured 80 B
 and 104 B. The native window owner is 16 B including its copy guard.
 These are value sizes, not allocation counts or bytes copied by the JIT.
 
-The table reports five runs per mode, interleaving windows, events, layout and cost.
+The table reports five runs per mode, interleaving windows, events, layout, dynamic and cost.
 The event and layout modes use 160 alternating pairs of 256 frames per run.
 The event benchmark compares eight direct buttons and four right-aligned
 buttons. Both sides check right presses on the same items. This replaces
@@ -179,14 +179,14 @@ outside, so the handlers do not execute during timing.
 
 | Mode and scene | Median extra UI time | UI delta | UI range | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: |
-| Events, direct toolbar | +102 ns | +5.6% | +5.1% to +5.8% | +3.3% |
-| Events, primary only | +138 ns | +9.0% | +8.5% to +16.9% | +4.9% |
-| Events, one secondary | +124 ns | +8.4% | +7.5% to +10.4% | +4.7% |
-| Events, four secondary | +144 ns | +9.4% | +9.4% to +10.2% | +5.1% |
-| Layout, remeasured | +134 ns | +8.6% | +8.1% to +9.7% | +4.4% |
-| Layout, known native width | +281 ns | +20.4% | +20.1% to +21.4% | +10.3% |
-| Layout, alternating translations | +264 ns | +15.8% | +15.2% to +17.2% | +8.6% |
-| Layout, alternating sibling count | +192 ns | +14.0% | +13.9% to +14.8% | +7.3% |
+| Events, direct toolbar | +117 ns | +5.6% | +3.6% to +10.2% | +3.2% |
+| Events, primary only | +161 ns | +9.3% | +8.6% to +14.3% | +5.2% |
+| Events, one secondary | +152 ns | +8.7% | +8.6% to +9.9% | +5.0% |
+| Events, four secondary | +183 ns | +10.7% | +10.4% to +13.3% | +5.7% |
+| Layout, remeasured | +171 ns | +9.6% | +7.8% to +12.9% | +5.2% |
+| Layout, known native width | +316 ns | +20.1% | +19.7% to +22.1% | +10.1% |
+| Layout, alternating translations | +113 ns | +5.8% | +5.0% to +6.4% | +3.3% |
+| Layout, alternating sibling count | +159 ns | +9.3% | +8.5% to +10.3% | +4.8% |
 
 [Event checks](../../tests/TedToolkit.Hexa.UI.Checks/ButtonEventChecks.cs)
 exercise real presses on two predeclared buttons and in the gap between
@@ -197,6 +197,50 @@ A further 1,024 warmed frames alternate press and release
 and check zero managed bytes on each frame. Busy and hidden scopes have
 separate coverage. Direct controls and layout submission are compared
 in the [README](../../README.md#cost-compared-with-direct-imgui).
+
+### Dynamic row comparison
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --dynamic 12
+```
+
+On Windows x64, .NET 11.0.1 Release, logical processor 12, run the same
+benchmark binary with the UI assemblies from `ffb8ffa` and this revision.
+Alternate build order across five passes. Each run compares 160 pairs
+of 256 frames per scene after warmup. Direct ImGui measures the visible
+labels each frame. Both paths use the same prebuilt strings and primary
+actions. Percentages are medians of within-run deltas. The two overlapping
+scenes in `--layout` above were timed separately.
+
+| Scene | UI delta at `ffb8ffa` | UI delta now | Current UI range | Extra UI time now | CPU frame delta now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Translated | +15.9% | +6.0% | +4.5% to +10.1% | +104 ns | +3.2% |
+| Conditional | +14.3% | +9.4% | +8.2% to +10.8% | +154 ns | +4.9% |
+| Combined | +16.0% | +6.3% | +5.4% to +7.3% | +108 ns | +3.3% |
+| Rotating | +15.4% | +4.1% | +0.2% to +4.4% | +77 ns | +1.5% |
+| Churn | +17.1% | +17.0% | +15.5% to +18.1% | +314 ns | +9.3% |
+
+- Translated alternates four English and four German labels.
+- Conditional hides Reset and Apply every other frame. Cancel and Save
+  changes move to the first two slots, replacing the previous measurements
+  in a single-entry cache. The fixed layout work also accounts for a larger
+  fraction of the two-button frame.
+- Combined cycles through four English, two German, four German and two
+  English actions. Four entries per position cover this sequence.
+- Rotating changes all four labels between English, German and French.
+- Churn cycles eight distinct sets of four labels. Every return is a miss.
+  The near-identical medians show the limit of caching in this workload.
+
+The [cache](deferred-row.md#text-measurement-lifetime) checks the active
+caption by value and earlier translations by reference. A miss measures
+the current label before submission. The first parent in each frame also
+uses an inline ordinal, and root layouts skip the nested append path.
+
+Before timing, each scene compares the first draw of every transition and
+the return to its initial state against native counts, vertex positions,
+UVs and colors. The allocation gate covers 1,024 warmed frame pairs per
+scene, including Churn. Building new strings in the application is outside
+this measurement. Timing ratios are diagnostic and depend on the host.
 
 ### Four-button regression check
 
@@ -210,7 +254,7 @@ button. In the older report even the dual-event row (+23.0%) used
 a primary-only native baseline. Comparing those percentages directly
 mixes a workload change with a regression.
 
-To compare equivalent work, use the current `--events` runner, the same
+To compare equivalent work, use the `ffb8ffa` `--events` runner, the same
 labels, native width calculation and click queries for each revision.
 For `8db799d`, register the secondary event first on the row handle and
 finish with its original terminal `OnClick`. The direct toolbar uses the old
@@ -223,7 +267,7 @@ of five within-run differences against that run's own native control.
 | --- | ---: | ---: | ---: |
 | `8db799d` | +284 ns (+19.1%) | +329 ns (+22.1%) | +12.1% |
 | `21f1c84` | +359 ns (+22.7%) | +396 ns (+26.8%) | +14.4% |
-| Optimized | +138 ns (+9.0%) | +144 ns (+9.4%) | +5.1% |
+| `ffb8ffa` | +138 ns (+9.0%) | +144 ns (+9.4%) | +5.1% |
 
 [RowStages](../../benchmarks/TedToolkit.Hexa.UI.Benchmark/RowStages.cs)
 keeps timestamps outside the paired runner. It measures inside an open

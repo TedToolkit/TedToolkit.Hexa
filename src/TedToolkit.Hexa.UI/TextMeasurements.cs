@@ -1,16 +1,20 @@
 using System.Numerics;
-using System.Text;
 using System.Runtime.CompilerServices;
+using System.Text;
 using Hexa.NET.ImGui;
 using TedToolkit.Hexa.Raii;
 
 namespace TedToolkit.Hexa.UI;
 
-// One entry per reusable declaration position, never a dictionary of past translations.
+// Keep recent measurements per position, independent of layout geometry.
 internal struct TextMeasurements
 {
     // Keep short native captions in the same slot as the measured size.
     private const int CaptionBytes = 64;
+    // Four entries cover two languages combined with two visibility states.
+    // Limit the extra storage for large lists to a fixed per-container budget.
+    private const int MaxHistory = 4;
+    private const int HistoryBudgetBytes = 4 * 1024;
 
     private unsafe struct Entry
     {
@@ -18,10 +22,13 @@ internal struct TextMeasurements
         internal Vector2 Size;
         internal bool HideId;
         internal bool Encoded;
+        // Only the first entry at each position uses these offsets.
+        internal byte Active, Next;
         internal fixed byte Caption[CaptionBytes];
     }
 
     private Entry[]? _entries;
+    private int _history, _capacity;
     private ImFontBakedPtr _baked;
     private uint _fontId, _bakedId, _fallback;
     private int _atlasRevision;
@@ -29,8 +36,11 @@ internal struct TextMeasurements
 
     internal void Reserve(int count)
     {
-        if (count > (_entries?.Length ?? 0))
-            Array.Resize(ref _entries, count);
+        if (count <= _capacity) return;
+        var extra = Math.Min((long)count * (MaxHistory - 1), HistoryBudgetBytes / Unsafe.SizeOf<Entry>());
+        _entries = new Entry[checked(count + (int)extra)];
+        _capacity = count;
+        _history = MaxHistory;
     }
 
     internal void Clear()
@@ -41,8 +51,16 @@ internal struct TextMeasurements
 
     internal void Prepare(LayoutData data, ImGuiStylePtr style)
     {
-        if ((_entries?.Length ?? 0) < data.Items.Count)
-            Reserve(data.Items.Capacity);
+        var count = data.Items.Count;
+        if (count == 0) return;
+        if (_capacity < count) Reserve(data.Items.Capacity);
+        // Reserve() can preallocate a large list for a small toolbar. Only shrink
+        // the history when the actual declarations need that space.
+        if (count * _history > _entries!.Length)
+        {
+            _history = _entries.Length / count;
+            _baked = default; // The new stride invalidates every old index.
+        }
 
         var baked = ImGui.GetFontBaked();
         var font = baked.ContainerFont;
@@ -67,19 +85,37 @@ internal struct TextMeasurements
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal readonly Vector2 Measure(int index, string text, bool hideId)
     {
-        ref var entry = ref _entries![index];
-        if (entry.Text != text || entry.HideId != hideId)
+        var start = index * _history;
+        ref var head = ref _entries![start];
+        ref var current = ref _entries[start + head.Active];
+        if (current.Text == text && current.HideId == hideId) return current.Size;
+
+        // The current caption matches by value. Probe older translations by
+        // identity so a new label never requires several full string comparisons.
+        for (byte i = 0; i < _history; i++)
         {
-            entry.Size = MeasureChanged(ref entry, text, hideId);
-            entry.Text = text;
-            entry.HideId = hideId;
+            ref var entry = ref _entries[start + i];
+            if (!ReferenceEquals(entry.Text, text) || entry.HideId != hideId) continue;
+            head.Active = i;
+            return entry.Size;
         }
-        return entry.Size;
+
+        head.Active = head.Next;
+        if (++head.Next == _history) head.Next = 0;
+        ref var target = ref _entries[start + head.Active];
+        target.Size = MeasureChanged(ref target, text, hideId);
+        target.Text = text;
+        target.HideId = hideId;
+        return target.Size;
     }
 
     private static unsafe Vector2 MeasureChanged(ref Entry entry, string text, bool hideId)
     {
-        entry.Encoded = hideId && text.Length < CaptionBytes && Encoding.UTF8.GetByteCount(text) < CaptionBytes;
+        // Each UTF-16 code unit needs at most three UTF-8 bytes, even with
+        // replacement fallback. Leave room for the terminating zero.
+        const int maxBytesPerCodeUnit = 3;
+        entry.Encoded = hideId && (text.Length <= (CaptionBytes - 1) / maxBytesPerCodeUnit ||
+            text.Length < CaptionBytes && Encoding.UTF8.GetByteCount(text) < CaptionBytes);
         if (!entry.Encoded) return ImGui.CalcTextSize(text, hideId);
 
         fixed (byte* caption = entry.Caption)
@@ -93,7 +129,8 @@ internal struct TextMeasurements
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal readonly unsafe bool Button(int index, string label, float width)
     {
-        ref var entry = ref _entries![index];
+        var start = index * _history;
+        ref var entry = ref _entries![start + _entries[start].Active];
         var size = new Vector2(width, 0);
         if (!entry.Encoded) return ImGui.Button(label, size);
         fixed (byte* caption = entry.Caption)

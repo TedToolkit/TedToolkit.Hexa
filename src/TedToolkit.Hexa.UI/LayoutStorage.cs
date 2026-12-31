@@ -64,6 +64,10 @@ public static class LayoutStorage
     private static int NextScope(Frame frame)
     {
         var parent = ImGui.GetID("##HexaCells\0"u8);
+        // Most frames use a single window and ID stack. Its ordinal lives
+        // directly on the frame, including after a visit to another parent.
+        if (frame.FirstCount == 0) frame.FirstParent = parent;
+        if (parent == frame.FirstParent) return frame.FirstCount++;
         return CollectionsMarshal.GetValueRefOrAddDefault(frame.Scopes, parent, out _)++;
     }
 
@@ -96,6 +100,8 @@ public static class LayoutStorage
         internal ImGuiContextPtr Context;
         internal int Number;
         internal int Used;
+        internal uint FirstParent;
+        internal int FirstCount;
 
         internal LayoutData At(int index)
         {
@@ -113,7 +119,7 @@ public static class LayoutStorage
         {
             for (var i = 0; i < Used; i++)
                 _containers[i].Reset();
-            Used = 0;
+            Used = FirstCount = 0;
             Scopes.Clear();
         }
     }

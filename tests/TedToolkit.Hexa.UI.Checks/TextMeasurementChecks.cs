@@ -70,12 +70,46 @@ internal static class TextMeasurementChecks
                     (i & 4) == 0 ? Save : (i & 64) == 0 ? Localized : longId, (i & 8) != 0, (i & 16) != 0, (i & 32) != 0);
                 Require(i < 0 || GC.GetAllocatedBytesForCurrentThread() == before, "measurement allocation");
             }
+            CheckCaptionHistory(normal);
             Console.WriteLine($"Font, DPI, localization, overflow and spacer transitions passed. {AllocationCheck.Samples} frames allocated 0 managed bytes.");
         }
         finally
         {
             LayoutStorage.Release();
             ImGui.DestroyContext(context);
+        }
+    }
+
+    private static void CheckCaptionHistory(ImFontPtr font)
+    {
+        // Start with spare capacity, then force a smaller history without a list allocation.
+        const int capacity = 96;
+        LayoutStorage.Release();
+        LayoutStorage.Reserve(1, capacity);
+        string[] labels = [Save, Localized, "Änderungen speichern###save", "OK###save", "Apply###save"];
+        int[] counts = [4, 2, 4, 2, 4, 2, capacity / 2, capacity, 2, 4];
+        for (var i = -AllocationCheck.Warmup; i < AllocationCheck.Samples; i++)
+        {
+            var step = (i + AllocationCheck.Warmup) % counts.Length;
+            var label = labels[step % labels.Length];
+            var count = counts[step];
+            ImGui.NewFrame();
+            try
+            {
+                using var window = Ui.Window("Measurements").FillViewport().Borderless().Draw();
+                using var active = ImGuiRaii.Font(font, FontSize);
+                var padding = 2 * ImGui.GetStyle().FramePadding.X;
+                var expected = MathF.Ceiling(ImGui.CalcTextSize(label, true).X + padding);
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                using var row = window.Row(Alignment.End);
+                var first = row.Button(label);
+                first.Draw();
+                for (var j = 1; j < count; j++) row.Button("X").Draw();
+                row.Submit(Wide);
+                Require(first.Max.X - first.Min.X == expected, "correct width after eviction or stride change");
+                Require(i < 0 || GC.GetAllocatedBytesForCurrentThread() == before, "caption history allocated");
+            }
+            finally { ImGui.EndFrame(); }
         }
     }
 

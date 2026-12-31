@@ -57,8 +57,10 @@ a new string.
   the answer. This fixes the pending positions. Use callbacks to preserve
   source order for several buttons after a `Spacer()`.
 
-Layout measures changed labels with the current font and DPI. The cache
-retains one label per reusable slot. Call `LayoutStorage.InvalidateTextMeasurements()`
+Layout measures new labels on the current draw. It keeps up to four
+measurements per position with bounded extra storage. Reuse resource
+strings across language switches. Font and DPI changes invalidate cached
+measurements. Call `LayoutStorage.InvalidateTextMeasurements()`
 after editing glyph advances or remapping glyphs in place. Call
 `LayoutStorage.Release()` before destroying the context.
 
