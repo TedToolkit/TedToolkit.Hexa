@@ -58,12 +58,18 @@ public static class LayoutStorage
     // cannot renumber a later sibling of their parent.
     internal static int NextScope() => NextScope(CurrentFrame());
 
-    // Present has just validated the root lease and cannot change frames here.
+    // Internal submission only. The lease checks the live context and frame
+    // before entering the measurement and positioning pass.
+    internal static ImGuiContextPtr ActiveContext => _current!.Context;
+
     internal static int NextLayoutScope() => NextScope(_current!);
 
     private static int NextScope(Frame frame)
     {
-        var parent = ImGui.GetID("##HexaCells\0"u8);
+        // The current ID seed already distinguishes windows and pushed IDs.
+        // The ordinal is local to that seed. Native widget IDs still use PushID.
+        ref var ids = ref frame.Context.CurrentWindow.IDStack;
+        var parent = ids[ids.Size - 1];
         // Most frames use a single window and ID stack. Its ordinal lives
         // directly on the frame, including after a visit to another parent.
         if (frame.FirstCount == 0) frame.FirstParent = parent;

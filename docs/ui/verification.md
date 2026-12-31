@@ -87,7 +87,7 @@ text may produce a new string. The checks do not measure idle CPU, GC
 collections or frame times.
 
 The generator already hints inlining for small RAII operations. UI hints
-short builder factories, ID forwarding and palette lookup. The JIT decides
+short builder factories, row event registration, ID forwarding and palette lookup. The JIT decides
 what to inline. Large layout, editing and rendering routines have no forced
 inline policy. This is independent of the allocation budget.
 
@@ -143,9 +143,9 @@ geometry across all parent and child draw lists.
 
 | Scene | Median extra UI time | UI delta | UI range | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: |
-| Window | +8 ns | +1.1% | −0.8% to +1.8% | +0.0% |
-| Child, inline | +38 ns | +2.3% | +2.3% to +3.3% | +0.9% |
-| Child, reused | +43 ns | +2.7% | +2.3% to +4.7% | +1.5% |
+| Window | +10 ns | +1.8% | +1.5% to +2.4% | +0.8% |
+| Child, inline | −4 ns | −0.3% | −0.7% to +0.9% | −0.2% |
+| Child, reused | −3 ns | −0.2% | −1.1% to +1.0% | −0.5% |
 
 The runner uses the same short pairs as the event benchmark below.
 [Builder checks](../../tests/TedToolkit.Hexa.UI.Checks/BuilderChecks.cs)
@@ -179,14 +179,14 @@ outside, so the handlers do not execute during timing.
 
 | Mode and scene | Median extra UI time | UI delta | UI range | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: |
-| Events, direct toolbar | +117 ns | +5.6% | +3.6% to +10.2% | +3.2% |
-| Events, primary only | +161 ns | +9.3% | +8.6% to +14.3% | +5.2% |
-| Events, one secondary | +152 ns | +8.7% | +8.6% to +9.9% | +5.0% |
-| Events, four secondary | +183 ns | +10.7% | +10.4% to +13.3% | +5.7% |
-| Layout, remeasured | +171 ns | +9.6% | +7.8% to +12.9% | +5.2% |
-| Layout, known native width | +316 ns | +20.1% | +19.7% to +22.1% | +10.1% |
-| Layout, alternating translations | +113 ns | +5.8% | +5.0% to +6.4% | +3.3% |
-| Layout, alternating sibling count | +159 ns | +9.3% | +8.5% to +10.3% | +4.8% |
+| Events, direct toolbar | +94 ns | +6.1% | +5.3% to +6.3% | +2.8% |
+| Events, primary only | +103 ns | +7.7% | +6.6% to +9.1% | +4.1% |
+| Events, one secondary | +100 ns | +7.5% | +6.4% to +8.1% | +4.0% |
+| Events, four secondary | +120 ns | +9.0% | +7.5% to +9.9% | +4.6% |
+| Layout, remeasured | +80 ns | +6.1% | +5.5% to +7.3% | +3.3% |
+| Layout, known native width | +213 ns | +18.3% | +16.9% to +19.4% | +9.1% |
+| Layout, alternating translations | +40 ns | +2.8% | +2.6% to +4.1% | +1.6% |
+| Layout, alternating sibling count | +81 ns | +6.9% | +6.3% to +8.1% | +3.5% |
 
 [Event checks](../../tests/TedToolkit.Hexa.UI.Checks/ButtonEventChecks.cs)
 exercise real presses on two predeclared buttons and in the gap between
@@ -202,45 +202,77 @@ in the [README](../../README.md#cost-compared-with-direct-imgui).
 
 ```powershell
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --dynamic 12
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --row-stages 12
 ```
 
-On Windows x64, .NET 11.0.1 Release, logical processor 12, run the same
-benchmark binary with the UI assemblies from `ffb8ffa` and this revision.
-Alternate build order across five passes. Each run compares 160 pairs
-of 256 frames per scene after warmup. Direct ImGui measures the visible
-labels each frame. Both paths use the same prebuilt strings and primary
-actions. Percentages are medians of within-run deltas. The two overlapping
-scenes in `--layout` above were timed separately.
+On Windows x64, .NET 11.0.1 Release, logical processor 12, we used the
+same benchmark executable with the UI assemblies from `f3a8965` and this
+revision. The builds alternated order across five passes. Each run compares
+160 pairs of 256 frames per scene after warmup. Direct ImGui measures the
+visible labels each frame. Both paths use the same prebuilt strings and
+primary actions. Percentages are medians of within-run deltas. The two
+overlapping scenes in `--layout` above were timed separately.
 
-| Scene | UI delta at `ffb8ffa` | UI delta now | Current UI range | Extra UI time now | CPU frame delta now |
+| Scene | UI delta at `f3a8965` | UI delta now | Current UI range | Extra UI time now | CPU frame delta now |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Translated | +15.9% | +6.0% | +4.5% to +10.1% | +104 ns | +3.2% |
-| Conditional | +14.3% | +9.4% | +8.2% to +10.8% | +154 ns | +4.9% |
-| Combined | +16.0% | +6.3% | +5.4% to +7.3% | +108 ns | +3.3% |
-| Rotating | +15.4% | +4.1% | +0.2% to +4.4% | +77 ns | +1.5% |
-| Churn | +17.1% | +17.0% | +15.5% to +18.1% | +314 ns | +9.3% |
+| Translated | +6.1% | +3.4% | +1.1% to +4.1% | +49 ns | +1.7% |
+| Conditional | +9.6% | +6.9% | +5.3% to +7.6% | +82 ns | +3.6% |
+| Combined | +6.6% | +3.8% | +2.0% to +4.5% | +49 ns | +1.9% |
+| Rotating | +5.0% | +2.3% | +0.9% to +3.1% | +35 ns | +1.3% |
+| Churn | +18.6% | +8.2% | +7.3% to +10.2% | +113 ns | +4.4% |
+| Accented | +14.7% | +5.2% | +4.2% to +7.2% | +79 ns | +3.0% |
+| HiddenId | +16.9% | +8.7% | +6.6% to +10.3% | +122 ns | +4.8% |
 
 - Translated alternates four English and four German labels.
-- Conditional hides Reset and Apply every other frame. Cancel and Save
-  changes move to the first two slots, replacing the previous measurements
-  in a single-entry cache. The fixed layout work also accounts for a larger
-  fraction of the two-button frame.
+- Conditional hides Reset and Apply every other frame. The other two
+  buttons move to the first two positions.
 - Combined cycles through four English, two German, four German and two
-  English actions. Four entries per position cover this sequence.
-- Rotating changes all four labels between English, German and French.
-- Churn cycles eight distinct sets of four labels. Every return is a miss.
-  The near-identical medians show the limit of caching in this workload.
+  English actions. Rotating cycles through English, German and French.
+- Churn, Accented and HiddenId each rotate eight sets of four labels,
+  exceeding the four-entry history on every lookup. Churn uses ASCII,
+  Accented uses French labels and HiddenId preserves each `###` suffix
+  while changing the visible caption. The font is warm during timing.
 
-The [cache](deferred-row.md#text-measurement-lifetime) checks the active
-caption by value and earlier translations by reference. A miss measures
-the current label before submission. The first parent in each frame also
-uses an inline ordinal, and root layouts skip the nested append path.
+The [earlier five-scene comparison](https://github.com/TedToolkit/TedToolkit.Hexa/blob/f3a8965/docs/ui/verification.md#dynamic-row-comparison)
+measured +17.0% for Churn. The expanded benchmark reran both builds.
+The new paired baseline is +18.6%. Median extra UI time dropped from
+256 ns to 113 ns, and CPU frame overhead fell from +10.0% to +4.4%.
 
-Before timing, each scene compares the first draw of every transition and
+#### What changed on a miss
+
+The row stage probe times work inside an open window. The following values
+are medians of five 32,768-frame means per build, in ns per row. Each
+column includes timer overhead. Use the paired comparison for total cost.
+
+| Four primary handlers | Rent | Declare | Close |
+| --- | ---: | ---: | ---: |
+| Fixed at `f3a8965` | 54 | 97 | 648 |
+| Churn at `f3a8965` | 58 | 100 | 838 |
+| Fixed now | 59 | 98 | 641 |
+| Churn now | 61 | 101 | 742 |
+
+The gap between fixed and changing labels was concentrated in Close,
+which measures, places and submits the row. The [measurement path](deferred-row.md#text-measurement-lifetime)
+now reads live advances for short captions and compares string references.
+A four-button row with all glyphs available avoids four explicit native
+`CalcTextSize` calls on a full miss. ImGui still measures text internally
+when drawing each button.
+
+The flat row also avoids six native queries for the parent ID, cursor,
+style, font bake, font size and frame height. It reads the current ID seed,
+cursor and font state after validating the frame. Native ID scopes, groups,
+cursor placement, button submission and event checks remain in place.
+These call counts describe the managed call sites. They exclude work
+inside ImGui and the native fallback for unavailable glyphs.
+
+Before timing, each scene checks the first draw of every transition and
 the return to its initial state against native counts, vertex positions,
-UVs and colors. The allocation gate covers 1,024 warmed frame pairs per
-scene, including Churn. Building new strings in the application is outside
-this measurement. Timing ratios are diagnostic and depend on the host.
+UVs and colors. [First-use tests](../../tests/TedToolkit.Hexa.UI.Checks/TextMeasurementChecks.cs)
+also submit the Fluent row **before** asking ImGui for a reference width.
+They cover cold and loaded glyphs, fractional sizes, single and double
+hashes, CJK, accents, surrogate pairs and control characters. Each paired
+scene requires zero managed bytes in each of 1,024 warmed iterations.
+Creating new application strings is outside this measurement.
 
 ### Four-button regression check
 

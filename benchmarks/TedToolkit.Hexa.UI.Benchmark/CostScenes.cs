@@ -8,7 +8,7 @@ namespace TedToolkit.Hexa.UI.Benchmark;
 // The checks compile these same workloads without taking a BenchmarkDotNet dependency.
 internal sealed partial class CostScenes
 {
-    internal enum Scene { Toolbar, DirectEvents, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional, Combined, Rotating, Churn, Window, Child, ReusedChild }
+    internal enum Scene { Toolbar, DirectEvents, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional, Combined, Rotating, Churn, Accented, HiddenId, Window, Child, ReusedChild }
 
     private const string Title = "Workspace";
     private const string Settings = "Settings";
@@ -30,6 +30,10 @@ internal sealed partial class CostScenes
     private const int ChurnCycle = 8;
     private readonly string[][] _changing = Enumerable.Range(0, ChurnCycle)
         .Select(i => new[] { $"Reset {i}", $"Cancel {i}", $"Apply {i}", $"Save changes {i}" }).ToArray();
+    private readonly string[][] _accented = Enumerable.Range(0, ChurnCycle)
+        .Select(i => new[] { $"Rétablir {i}", $"Précédent {i}", $"Définir {i}", $"Appliqué {i}" }).ToArray();
+    private readonly string[][] _hidden = Enumerable.Range(0, ChurnCycle)
+        .Select(i => new[] { $"Reset {i}###reset", $"Cancel {i}###cancel", $"Apply {i}###apply", $"Save changes {i}###save" }).ToArray();
     private float _knownWidth;
     private readonly bool[] _enabled;
     private readonly int[] _values;
@@ -60,6 +64,8 @@ internal sealed partial class CostScenes
             _ => _actions,
         },
         Scene.Churn => _changing[frame % ChurnCycle],
+        Scene.Accented => _accented[frame % ChurnCycle],
+        Scene.HiddenId => _hidden[frame % ChurnCycle],
         Scene.Rotating => (frame % 3) switch { 1 => _translated, 2 => _french, _ => _actions },
         _ => _actions,
     };
@@ -122,6 +128,8 @@ internal sealed partial class CostScenes
                 case Scene.Combined:
                 case Scene.Rotating:
                 case Scene.Churn:
+                case Scene.Accented:
+                case Scene.HiddenId:
                     var labels = Labels(scene, frame);
                     var width = _knownWidth;
                     if (scene != Scene.KnownWidth || width == 0)
@@ -189,6 +197,8 @@ internal sealed partial class CostScenes
             case Scene.Combined:
             case Scene.Rotating:
             case Scene.Churn:
+            case Scene.Accented:
+            case Scene.HiddenId:
                 using (var row = window.Row(Alignment.End))
                     foreach (var label in Labels(scene, frame))
                         row.Button(label).OnClick(_activate).Draw();
@@ -259,7 +269,7 @@ internal sealed partial class CostScenes
             Scene.Translated or Scene.Conditional => 2,
             Scene.Combined => 4,
             Scene.Rotating => 3,
-            Scene.Churn => ChurnCycle,
+            Scene.Churn or Scene.Accented or Scene.HiddenId => ChurnCycle,
             _ => 0,
         };
         // Check the very first frame of each transition and the return to the initial state.

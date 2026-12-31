@@ -6,7 +6,7 @@ namespace TedToolkit.Hexa.UI.Benchmark;
 
 internal sealed partial class CostScenes
 {
-    private enum Registration { None, Primary, Both }
+    private enum Registration { None, Primary, Both, Churn }
 
     // Keep the stage timers out of the paired end-to-end measurements.
     internal void ProfileRows()
@@ -30,7 +30,7 @@ internal sealed partial class CostScenes
                         var start = Stopwatch.GetTimestamp();
                         var row = window.Row(Alignment.End);
                         var opened = Stopwatch.GetTimestamp();
-                        foreach (var label in _actions)
+                        foreach (var label in mode == Registration.Churn ? Labels(Scene.Churn, i) : _actions)
                         {
                             var button = row.Button(label);
                             if (mode == Registration.Both) button = button.OnRightClick(_activate);

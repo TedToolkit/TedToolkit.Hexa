@@ -60,15 +60,13 @@ to opt out when a spacer, conditional sibling or width change appears.
 
 ## Text measurement lifetime
 
-Each position keeps up to four measured captions. The active entry
-matches by string value. The other entries match by string identity to
-keep a stream of new captions from scanning every previous string. Use
-cached resource strings for repeated translations. An equal string in a
-new object can miss the history and is safely measured on that draw.
-Matching includes the complete ID suffix and whether the label is literal.
-The native button uses the selected entry, including on a return to an
-earlier language. A miss measures immediately and overwrites the next
-entry in circular order.
+Each position keeps up to four measured captions. All entries compare
+string references and the literal or hidden-ID mode. Reuse resource
+strings across frames. A new string instance with identical characters
+is a miss and is measured on that draw. No string hashing or content
+comparison is needed to reject a new caption. A miss replaces the next
+entry in circular order. The native button uses the selected entry,
+including on a return to an earlier language.
 
 The base capacity covers one entry per reserved position. The extra entry
 storage is bounded by **4 KiB per layout** beyond that base array, excluding
@@ -87,7 +85,23 @@ Each measurement entry reserves 64 inline bytes for a zero-terminated UTF-8
 caption. For an ordinary button with at most 63 encoded bytes, measurement
 and native submission reuse that encoding. The budget includes the hidden
 ID after `##` or `###`. Longer captions use the complete string through the
-standard Hexa.NET overload. No native pointer survives either call.
+standard Hexa.NET overload. The UTF-8 buffer is pinned only during use.
+
+For an inline button or checkbox label, a miss reads the current baked
+font's glyph advances. The scan stops measuring at the first `##`.
+Plain ASCII bytes are copied during the same scan. Non-ASCII text and
+labels with hidden suffixes use the full UTF-8 encoder. Submission always
+sees the complete label. Missing advances, control characters and UTF-16
+surrogates delegate measurement to ImGui. Loading a glyph can grow the
+native table, so the scan never retains a table pointer across calls.
+Literal text still uses native measurement.
+
+When updating Hexa.NET.ImGui, check the pinned Dear ImGui 1.92.2b
+[advance calculation](https://github.com/ocornut/imgui/blob/v1.92.2b/imgui_draw.cpp#L5019-L5095),
+[hidden labels and rounding](https://github.com/ocornut/imgui/blob/v1.92.2b/imgui.cpp#L5522-L5544)
+and [font scale](https://github.com/ocornut/imgui/blob/v1.92.2b/imgui.cpp#L8188-L8191).
+Run the first-use checks with native geometry before accepting an upgrade.
+
 Clipped text contributes the assigned width to the native group even when
 the full text would extend past the right edge.
 

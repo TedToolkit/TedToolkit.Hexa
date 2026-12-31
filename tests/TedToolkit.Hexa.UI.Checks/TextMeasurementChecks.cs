@@ -35,6 +35,7 @@ internal static class TextMeasurementChecks
             {
                 var chinese = io.Fonts.AddFontFromFileTTF(path, FontSize);
                 Require(chinese != null, "load the Gallery CJK font");
+                CheckFirstUse(chinese);
                 var localized = Frame(chinese, label: Localized);
                 Require(Frame(chinese) != localized, "CJK to English on the same font");
                 Require(Frame(chinese, label: Localized) == localized, "return to CJK on the first frame");
@@ -50,6 +51,7 @@ internal static class TextMeasurementChecks
             var expectedWidth = Frame(normal, label: boundary);
             Require(Frame(normal, label: longer) == expectedWidth && Frame(normal, label: longId) == expectedWidth
                 && Frame(normal, label: prefix + "x") == expectedWidth, "caption cache boundary");
+            CheckFirstUse(normal);
             CheckPathSwitch(io);
             var original = Frame(normal);
             Require(Frame(wide) != original, "different typeface metrics at identical size");
@@ -77,6 +79,36 @@ internal static class TextMeasurementChecks
         {
             LayoutStorage.Release();
             ImGui.DestroyContext(context);
+        }
+    }
+
+    private static void CheckFirstUse(ImFontPtr font)
+    {
+        string[] labels = ["A#B", "Save#", "###hidden", "保存设置###save", "Réinitialiser##é",
+            "音量 #1", "Menu\tOpen", "Next \U0001F680", "Apply###保存", "OK##a", "OK##b"];
+        // Draw first so the reference cannot load a missing glyph before the layout.
+        // Run again with the glyphs available but the caption history cleared.
+        foreach (var size in new[] { 13.25f, 17.5f, 23f })
+        for (var pass = 0; pass < 2; pass++)
+        {
+            LayoutStorage.InvalidateTextMeasurements();
+            ImGui.NewFrame();
+            try
+            {
+                using var window = Ui.Window("Measurements").FillViewport().Borderless().Draw();
+                using var active = ImGuiRaii.Font(font, size);
+                var padding = 2 * ImGui.GetStyle().FramePadding.X;
+                foreach (var label in labels)
+                {
+                    var row = window.Row(Alignment.End);
+                    var button = row.Button(label);
+                    button.Draw();
+                    row.Submit(Wide);
+                    var expected = MathF.Ceiling(ImGui.CalcTextSize(label, true).X + padding);
+                    Require(button.Max.X - button.Min.X == expected, "first-use glyph or hidden ID");
+                }
+            }
+            finally { ImGui.EndFrame(); }
         }
     }
 

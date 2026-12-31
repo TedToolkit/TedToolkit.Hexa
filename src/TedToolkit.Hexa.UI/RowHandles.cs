@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace TedToolkit.Hexa.UI;
 
@@ -48,6 +49,7 @@ public readonly ref struct RowButton
     }
 
     /// <summary>Register a native right press without submitting the row.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public RowButton OnRightClick(Action action)
     {
         _slot.OnRightClick(action);
@@ -55,6 +57,7 @@ public readonly ref struct RowButton
     }
 
     /// <summary>Disable this button while its secondary command runs.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public RowButton OnRightClick(AsyncAction action)
     {
         _slot.OnRightClick(action);
@@ -72,9 +75,11 @@ public readonly ref struct RowButton
     }
 
     /// <summary>Finish this declaration and continue in its parent. The root submits it once.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public Layout Draw() => _slot.FinishButton();
 
     /// <summary>Measure the current caption and submit a disabled button while busy.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public RowButton OnClick(AsyncAction action)
     {
         _slot.OnClick(action);
@@ -82,6 +87,7 @@ public readonly ref struct RowButton
     }
 
     /// <summary>Run once on activation after the root has submitted every control.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public RowButton OnClick(Action action)
     {
         _slot.OnClick(action);

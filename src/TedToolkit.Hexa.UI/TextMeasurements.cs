@@ -49,7 +49,7 @@ internal struct TextMeasurements
         _baked = default;
     }
 
-    internal void Prepare(LayoutData data, ImGuiStylePtr style)
+    internal void Prepare(LayoutData data, ImGuiContextPtr context)
     {
         var count = data.Items.Count;
         if (count == 0) return;
@@ -62,11 +62,11 @@ internal struct TextMeasurements
             _baked = default; // The new stride invalidates every old index.
         }
 
-        var baked = ImGui.GetFontBaked();
+        var baked = context.FontBaked;
         var font = baked.ContainerFont;
-        var size = ImGui.GetFontSize();
+        var size = context.FontSize;
         if (_baked == baked && _fontId == font.FontId && _bakedId == baked.BakedId &&
-            _size == size && _density == baked.RasterizerDensity && _dpi == style.FontScaleDpi &&
+            _size == size && _density == baked.RasterizerDensity && _dpi == context.Style.FontScaleDpi &&
             _fallback == font.FallbackChar && _atlasRevision == font.ContainerAtlas.TexNextUniqueID)
             return;
 
@@ -77,7 +77,7 @@ internal struct TextMeasurements
         _bakedId = baked.BakedId;
         _size = size;
         _density = baked.RasterizerDensity;
-        _dpi = style.FontScaleDpi;
+        _dpi = context.Style.FontScaleDpi;
         _fallback = font.FallbackChar;
         _atlasRevision = font.ContainerAtlas.TexNextUniqueID;
     }
@@ -87,16 +87,13 @@ internal struct TextMeasurements
     {
         var start = index * _history;
         ref var head = ref _entries![start];
-        ref var current = ref _entries[start + head.Active];
-        if (current.Text == text && current.HideId == hideId) return current.Size;
-
-        // The current caption matches by value. Probe older translations by
-        // identity so a new label never requires several full string comparisons.
-        for (byte i = 0; i < _history; i++)
+        // Captions are immutable. A different instance is always safe to
+        // measure, even when its visible text happens to be identical.
+        for (var i = 0; i < _history; i++)
         {
             ref var entry = ref _entries[start + i];
             if (!ReferenceEquals(entry.Text, text) || entry.HideId != hideId) continue;
-            head.Active = i;
+            head.Active = (byte)i;
             return entry.Size;
         }
 
@@ -109,7 +106,7 @@ internal struct TextMeasurements
         return target.Size;
     }
 
-    private static unsafe Vector2 MeasureChanged(ref Entry entry, string text, bool hideId)
+    private readonly unsafe Vector2 MeasureChanged(ref Entry entry, string text, bool hideId)
     {
         // Each UTF-16 code unit needs at most three UTF-8 bytes, even with
         // replacement fallback. Leave room for the terminating zero.
@@ -120,10 +117,51 @@ internal struct TextMeasurements
 
         fixed (byte* caption = entry.Caption)
         {
-            var count = Encoding.UTF8.GetBytes(text, new Span<byte>(caption, CaptionBytes));
-            caption[count] = 0;
-            return ImGui.CalcTextSize(caption, hideId);
+            // Only read the live table during this scan. The native fallback
+            // may load missing glyphs and grow the table.
+            var context = LayoutStorage.ActiveContext;
+            ref var advances = ref context.FontBaked.IndexAdvanceX;
+            var scale = context.FontBakedScale;
+            var width = 0f;
+            // ASCII is its own UTF-8 encoding. Accumulate the high bits
+            // while copying so ordinary captions need only one pass.
+            const int asciiMax = 0x7f;
+            var combined = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (c == '#' && i + 1 < text.Length && text[i + 1] == '#')
+                {
+                    // Stop measuring, but encode the entire label for the native ID.
+                    combined = int.MaxValue;
+                    break;
+                }
+                if (c >= advances.Size || advances.Data[c] < 0 || c < ' ' || char.IsSurrogate(c))
+                    return MeasureNative(caption, text);
+                width += advances.Data[c] * scale;
+                combined |= c;
+                caption[i] = unchecked((byte)c);
+            }
+            if (combined > asciiMax) Encode(caption, text);
+            else caption[text.Length] = 0;
+
+            // Match Dear ImGui 1.92.2b CalcTextSize, including fractional scales.
+            // https://github.com/ocornut/imgui/blob/v1.92.2b/imgui.cpp#L5522-L5544
+            const float roundingBias = 0.99999f;
+            return new(MathF.Truncate(width + roundingBias), _size);
         }
+    }
+
+    private static unsafe void Encode(byte* caption, string text)
+    {
+        var count = Encoding.UTF8.GetBytes(text, new Span<byte>(caption, CaptionBytes));
+        caption[count] = 0;
+    }
+
+    private static unsafe Vector2 MeasureNative(byte* caption, string text)
+    {
+        Encode(caption, text);
+        return ImGui.CalcTextSize(caption, true);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

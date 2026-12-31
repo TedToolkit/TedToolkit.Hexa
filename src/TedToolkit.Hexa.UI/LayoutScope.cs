@@ -59,7 +59,7 @@ public readonly ref partial struct Layout
         if (root.Width == 0)
         {
             root.Width = AvailableWidth(width);
-            root.Origin = ImGui.GetCursorScreenPos();
+            root.Origin = LayoutStorage.ActiveContext.CurrentWindow.DC.CursorPos;
             root.Scope = LayoutStorage.NextLayoutScope();
         }
         else if (width.HasValue && AvailableWidth(width) != root.Width)
@@ -94,11 +94,12 @@ public readonly ref partial struct Layout
     private static bool TrySubmitButtonRow(LayoutData root)
     {
         var items = root.Span;
-        var style = ImGui.GetStyle();
-        root.Measurements.Prepare(root, style);
+        var context = LayoutStorage.ActiveContext;
+        ref var style = ref context.Style;
+        root.Measurements.Prepare(root, context);
         var gap = root.HorizontalGap ?? style.ItemSpacing.X;
         var padding = style.FramePadding.X;
-        var height = ImGui.GetFrameHeight();
+        var height = context.FontSize + 2 * style.FramePadding.Y;
         var remaining = root.Width - gap * (items.Length - 1);
         for (var i = 0; i < items.Length; i++)
         {

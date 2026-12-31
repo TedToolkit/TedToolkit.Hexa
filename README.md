@@ -105,10 +105,10 @@ processor 12. Each mode compares its own paired native and Fluent frames.
 
 | Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Toolbar, 8 buttons | 1.967 µs | 2.036 µs | +46 ns | +2.5% | +1.5% |
-| Toolbar, 8 buttons with both events | 2.065 µs | 2.182 µs | +117 ns | +5.6% | +3.2% |
-| Preferences, 8 checkboxes and 4 sliders | 3.238 µs | 3.224 µs | −39 ns | −1.2% | −0.9% |
-| Documents, 10,000 selectable rows with clipping | 8.565 µs | 8.568 µs | +29 ns | +0.4% | +0.9% |
+| Toolbar, 8 buttons | 1.537 µs | 1.565 µs | +23 ns | +1.5% | +1.4% |
+| Toolbar, 8 buttons with both events | 1.579 µs | 1.677 µs | +94 ns | +6.1% | +2.8% |
+| Preferences, 8 checkboxes and 4 sliders | 2.542 µs | 2.528 µs | −11 ns | −0.4% | −0.3% |
+| Documents, 10,000 selectable rows with clipping | 6.659 µs | 6.691 µs | +24 ns | +0.4% | +0.3% |
 
 Each column is the median of five runs. Deltas are computed **within each
 run** before taking the median, so subtracting the displayed medians can
@@ -124,9 +124,9 @@ both builders across frames.
 
 | Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Empty window with close flag | 711 ns | 705 ns | +8 ns | +1.1% | +0.0% |
-| Window and child, inline configuration | 1,688 ns | 1,726 ns | +38 ns | +2.3% | +0.9% |
-| Window and child, reused builders | 1,687 ns | 1,725 ns | +43 ns | +2.7% | +1.5% |
+| Empty window with close flag | 542 ns | 551 ns | +10 ns | +1.8% | +0.8% |
+| Window and child, inline configuration | 1,340 ns | 1,336 ns | −4 ns | −0.3% | −0.2% |
+| Window and child, reused builders | 1,336 ns | 1,327 ns | −3 ns | −0.2% | −0.5% |
 
 On x64, `WindowBuilder` is 24 B and `ChildBuilder` is 16 B. Both paths
 measured **0 B of managed allocation** in each warmed frame. There was
@@ -151,39 +151,47 @@ The row cases below use four buttons with varying subscriptions.
 
 | Four actions | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: |
-| `OnClick` only | +161 ns | +9.3% | +5.2% |
-| One secondary handler | +152 ns | +8.7% | +5.0% |
-| Four secondary handlers | +183 ns | +10.7% | +5.7% |
-| Fixed captions, native remeasures | +171 ns | +9.6% | +5.2% |
-| Fixed captions, native knows total width | +316 ns | +20.1% | +10.1% |
+| `OnClick` only | +103 ns | +7.7% | +4.1% |
+| One secondary handler | +100 ns | +7.5% | +4.0% |
+| Four secondary handlers | +120 ns | +9.0% | +4.6% |
+| Fixed captions, native remeasures | +80 ns | +6.1% | +3.3% |
+| Fixed captions, native knows total width | +213 ns | +18.3% | +9.1% |
 
 See the [earlier four-button comparison and stage timings](docs/ui/verification.md#four-button-regression-check)
 for the effect of changing event subscriptions and the native baseline.
 
 ### Dynamic rows
 
-The old single-entry cache lost every measurement on an English/German
-switch. Hiding Reset and Apply also moved Cancel and Save into different
-slots. Each position now keeps up to four measurements and short UTF-8
-captions. Reuse the same resource strings when switching languages. History
-adds at most 4 KiB of entry storage per layout, excluding referenced strings.
-A new caption is measured on its first draw. Positions and visibility are
-always calculated from the current frame.
+The four buttons in the last three scenes change every frame. Each
+position cycles through eight strings, twice the maximum history, so
+**every caption lookup misses**. For the ASCII case, median extra UI
+time fell from 256 ns to 113 ns. The storage budget is unchanged.
 
-`--dynamic 12` compares the same benchmark executable with two UI builds.
+`--dynamic 12` uses the same benchmark executable with two UI builds.
 Each percentage is relative to direct ImGui measuring the current labels.
 
-| Change every frame | UI delta at `ffb8ffa` | UI delta now | Extra UI time now | CPU frame delta now |
+| Change every frame | UI delta at `f3a8965` | UI delta now | Extra UI time now | CPU frame delta now |
 | --- | ---: | ---: | ---: | ---: |
-| English ↔ German | +15.9% | +6.0% | +104 ns | +3.2% |
-| Four ↔ two actions | +14.3% | +9.4% | +154 ns | +4.9% |
-| Language and action count vary | +16.0% | +6.3% | +108 ns | +3.3% |
-| English → German → French | +15.4% | +4.1% | +77 ns | +1.5% |
-| Eight sets, every lookup misses | +17.1% | +17.0% | +314 ns | +9.3% |
+| English ↔ German | +6.1% | +3.4% | +49 ns | +1.7% |
+| Four ↔ two actions | +9.6% | +6.9% | +82 ns | +3.6% |
+| Language and action count vary | +6.6% | +3.8% | +49 ns | +1.9% |
+| English → German → French | +5.0% | +2.3% | +35 ns | +1.3% |
+| Eight sets, ASCII | +18.6% | +8.2% | +113 ns | +4.4% |
+| Eight sets, accents | +14.7% | +5.2% | +79 ns | +3.0% |
+| Eight sets, stable `###` IDs | +16.9% | +8.7% | +122 ns | +4.8% |
 
-The first four medians are below 10%. Individual runs reached 10.8%.
-Frequent eviction still requires encoding and measuring each caption.
+All seven medians were below 10%. Individual runs reached 10.3%.
 See [run ranges and first-frame checks](docs/ui/verification.md#dynamic-row-comparison).
+
+A new short label uses glyph advances from the current ImGui font when
+available. For plain ASCII, the same pass writes the button's UTF-8 bytes.
+Missing glyphs and longer captions still use native measurement on that
+draw. ImGui handles every button, including its ID, keyboard and mouse input.
+
+Reuse the same string instances across frames. A new instance with equal
+text is a miss. Each position keeps up to four measurements, with at most
+4 KiB of extra entry storage per layout, excluding referenced strings.
+Positions and visibility are always calculated from the current frame.
 
 Direct controls with `SameLine()` remain cheaper for fixed groups with
 known geometry. Layout caches text sizes per slot and recomputes positions

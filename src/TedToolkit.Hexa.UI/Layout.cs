@@ -50,6 +50,7 @@ public readonly ref partial struct Layout
 {
     private readonly LayoutLease _lease;
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Layout(LayoutData data) => _lease = new(data, data.Generation);
 
     /// <summary>Configure a row in the current scope.</summary>
@@ -291,7 +292,7 @@ public readonly ref partial struct Layout
             GrowChild(data, width, gap);
         if (items.IsEmpty)
             return data.Extent;
-        if (data.HasLabels) data.Measurements.Prepare(data, style);
+        if (data.HasLabels) data.Measurements.Prepare(data, LayoutStorage.ActiveContext);
         if (data.Mode == LayoutMode.Row)
         {
             var rowSize = RowLayout.Place(data, items, width, gap, style);

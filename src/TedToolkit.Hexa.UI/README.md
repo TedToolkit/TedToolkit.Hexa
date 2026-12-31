@@ -58,10 +58,12 @@ a new string.
   source order for several buttons after a `Spacer()`.
 
 Layout measures new labels on the current draw. It keeps up to four
-measurements per position with bounded extra storage. Reuse resource
-strings across language switches. Font and DPI changes invalidate cached
-measurements. Call `LayoutStorage.InvalidateTextMeasurements()`
-after editing glyph advances or remapping glyphs in place. Call
+measurements per position with bounded extra storage. Reuse the same
+string instances across frames and language switches. A miss uses current
+glyph advances for short labels and falls back to native measurement for
+missing glyphs. Font and DPI changes invalidate cached measurements.
+Call `LayoutStorage.InvalidateTextMeasurements()` after editing glyph
+advances or remapping glyphs in place. Call
 `LayoutStorage.Release()` before destroying the context.
 
 Use `VisibleRows` to clip long lists. See the
