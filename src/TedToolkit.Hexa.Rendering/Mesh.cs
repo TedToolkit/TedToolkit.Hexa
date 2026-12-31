@@ -3,6 +3,14 @@ using System.Runtime.InteropServices;
 
 namespace TedToolkit.Hexa.Rendering;
 
+// Retiring an asset invalidates validation shortcuts, including on dormant panels.
+internal static class ResourceEpoch
+{
+    private static long _current;
+    internal static long Current => Volatile.Read(ref _current);
+    internal static void Retire() => Interlocked.Increment(ref _current);
+}
+
 /// <summary>Interleaved object-space position and normal. Split vertices at hard edges.</summary>
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct Vertex(Vector3 Position, Vector3 Normal);
@@ -50,6 +58,7 @@ public abstract class Mesh : IDisposable
     {
         if (IsDisposed) return;
         IsDisposed = true;
+        ResourceEpoch.Retire();
         PickData = null;
         Release();
         GC.SuppressFinalize(this);
@@ -60,8 +69,8 @@ public abstract class Mesh : IDisposable
 }
 
 /// <summary>One occurrence of an uploaded mesh in a frame.</summary>
-public readonly record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Material Surface)
+public readonly record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Material Material)
 {
     /// <summary>Optional persistent identity. Anonymous draws leave this empty.</summary>
-    public SceneNode Node { get; init; }
+    public SceneNode Node { get; internal init; }
 }

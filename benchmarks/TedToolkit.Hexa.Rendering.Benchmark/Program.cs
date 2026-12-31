@@ -41,33 +41,33 @@ try
     foreach (var count in new[] { 1, instances.Length })
     foreach (var mode in Enum.GetValues<Motion>())
     {
-        if (count == 1 && mode is Motion.Visibility or Motion.Material or Motion.Selection or Motion.Joint or Motion.Hover or Motion.Textured) continue;
+        if (count == 1 && mode is Motion.Visibility or Motion.Material or Motion.Selection or Motion.Joint or Motion.Hover or Motion.Textured or Motion.Sparse) continue;
         var physical = mode is Motion.Physical or Motion.Material;
         var cached = mode is Motion.Static or Motion.Scene or Motion.Hover;
         var metal = Material.Metal(new Vector3(0.9f, 0.6f, 0.3f));
         var matte = Material.Metal(metal.BaseColor, 0.65f);
         var fill = Light.Point(new Vector3(2, 1, 2), new Vector3(0.7f, 0.8f, 1), 4, 6);
-        var scene = new Scene();
-        scene.Lights.Add(fill);
-        for (var i = 0; i < count; i++) scene.Objects.Add(new(body, instances[i], metal));
         var tracked = new Scene();
+        if (mode == Motion.Scene) tracked.Lights.Add(fill);
         var nodes = new SceneNode[count];
         var joint = tracked.Group();
         var useMaps = mode == Motion.Textured;
-        var lights = Lighting.Studio with { Map = useMaps ? environment : null };
+        var lights = Lighting.Studio with { EnvironmentMap = useMaps ? environment : null };
         for (int i = 0; i < count; i++)
         {
             nodes[i] = (i == 0 ? joint.Add(useMaps ? textured : body) : tracked.Add(useMaps ? textured : body))
                 .Material(useMaps ? metal.WithMaps(maps) : metal);
-            nodes[i].Local = Transform.Identity.RotateX(MathF.PI / 4) with { Position = instances[i].Translation };
+            nodes[i].Transform = Transform.Identity.RotateX(MathF.PI / 4) with { Position = instances[i].Translation };
         }
-        long update = 0, uniforms = 0;
+        double update = 0, uniforms = 0, encodes = 0, ranges = 0;
         var camera = new OrbitCamera { Distance = 5 };
         var timings = new double[Samples];
         var iterations = cached ? Frames * 64 : Frames;
         var warmup = Stopwatch.StartNew();
         for (var batch = -1; batch < Samples;)
         {
+            var startEncodes = target.InstancesEncoded;
+            var startRanges = target.InstanceRanges;
             var uploaded = target.InstanceBytes;
             var constants = target.UniformBytes;
             var composites = target.CompositeCount;
@@ -80,17 +80,16 @@ try
                 var visible = mode == Motion.Visibility ? count - frame % 2 : count;
                 using var view = target.Begin(Width, Height, camera.Project((float)Width / Height), Vector4.UnitW,
                     lights, new PanelPointer(new((float)frame / iterations, 0.5f), false));
-                if (mode is Motion.Selection or Motion.Hover or Motion.Joint or Motion.Textured)
+                if (mode is Motion.Scene or Motion.Selection or Motion.Hover or Motion.Joint or Motion.Textured or Motion.Sparse)
                 {
                     if (mode == Motion.Hover) _ = view.Pick(tracked);
-                    if (mode == Motion.Joint) joint.At(0, 0, (frame & 1) * 0.2f);
+                    if (mode == Motion.Joint) joint.Position(0, 0, (frame & 1) * 0.2f);
+                    if (mode == Motion.Sparse)
+                    {
+                        nodes[0].Material = nodes[^1].Material = (frame & 1) == 0 ? metal : matte;
+                    }
                     view.Draw(tracked);
                     if (mode == Motion.Selection) view.Outline(nodes[frame % count]).Draw();
-                    continue;
-                }
-                if (mode == Motion.Scene)
-                {
-                    view.Draw(scene);
                     continue;
                 }
                 if (physical) view.Light(fill);
@@ -112,10 +111,15 @@ try
                 continue;
             }
             var expected = cached || mode == Motion.Selection ? 0 : iterations;
-            uniforms = (target.UniformBytes - constants) / iterations;
-            update = (target.InstanceBytes - uploaded) / iterations;
+            encodes = (target.InstancesEncoded - startEncodes) / (double)iterations;
+            ranges = (target.InstanceRanges - startRanges) / (double)iterations;
+            uniforms = (target.UniformBytes - constants) / (double)iterations;
+            update = (target.InstanceBytes - uploaded) / (double)iterations;
             if (target.CompositeCount - composites != (cached ? 0 : iterations) || target.DrawCalls != 1 ||
-                (mode == Motion.Joint && update != 128) ||
+                (mode == Motion.Joint && (update != 128 || encodes != 1 || ranges != 1)) ||
+                (mode == Motion.Visibility && (update != 64 || encodes != 0.5 || ranges != 0.5)) ||
+                (mode == Motion.Sparse && (update != 256 || encodes != 2 || ranges != 2)) ||
+                (mode is Motion.Scene or Motion.Selection or Motion.Hover or Motion.Textured && target.CommandsVisited != 0) ||
                 (mode is Motion.Camera or Motion.Physical or Motion.Textured or Motion.Selection && update != 0))
                 throw new InvalidOperationException($"Unexpected batching in {mode} with {update} bytes.");
             if (target.PassCount - passes != expected || device.UploadCount != 2 || bytes != 0)
@@ -123,9 +127,9 @@ try
             timings[batch++] = ticks * 1e6 / Stopwatch.Frequency / iterations;
         }
         Array.Sort(timings);
-        Console.WriteLine($"{mode,-11} {count,2} instances {timings[Samples / 2],8:F3} us/frame, 0 B GC, {update} instance bytes, {uniforms} uniform bytes, {target.DrawCalls} draw/main pass, 0 mesh reuploads");
+        Console.WriteLine($"{mode,-11} {count,2} instances {timings[Samples / 2],8:F3} us/frame, 0 B GC, {update} instance bytes, {uniforms} uniform bytes, {encodes} encodes, {ranges} ranges, {target.DrawCalls} draw/main pass, 0 mesh reuploads");
     }
 }
 finally { SDL.Quit(); }
 
-enum Motion { Static, Scene, Camera, Visibility, Physical, Material, Hover, Selection, Joint, Textured }
+enum Motion { Static, Scene, Camera, Visibility, Physical, Material, Hover, Selection, Joint, Textured, Sparse }

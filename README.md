@@ -377,7 +377,7 @@ _joint = _scene.Group();
 _part = _joint.Add(mesh).Material(Material.Paint(Vector3.One).WithMaps(maps));
 
 // In Draw
-_joint.Local = Transform.Identity.RotateY(angle);
+_joint.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle);
 using var window = Ui.Window("Assembly").FillViewport().Draw();
 using var view = window.Viewport(_panel).Draw();
 if (view.Clicked()) _selected = view.Pick(_scene)?.Node;
@@ -392,20 +392,34 @@ buffers. A node identifies an occurrence without an application-supplied ID.
 A viewport owns its camera, image and input. Resources can be shared
 across viewports on the same device.
 
+Use `node.Position`, `Rotation`, `Scale`, `Transform`, `Material` and
+`Visible` to update the scene. The pose and material setters also work
+in setup chains such as `scene.Add(mesh).Position(1, 0, 0).Scale(2).Material(steel)`.
+Keep the scene first in the frame to use the constant-time static check.
+Independent panel cursors replay only changed occurrences. Direct draws
+can follow the scene. Use `view.Mesh(mesh).Material(paint).Draw(matrix)`
+to pass an existing matrix at submission.
+
 [Materials](docs/ui/viewport.md#materials-and-lighting) take linear factors.
 UVs and texture maps are optional. The procedural studio works with no
 environment files. `.Environment(studio)` selects an optional prefiltered
 environment. For direct light alone use
-`.Lighting(Lighting.Custom with { Environment = 0 })` and add lights.
+`.Lighting(Lighting.Custom with { EnvironmentIntensity = 0 })` and add lights.
 No geometry kernel is required.
 
 At 800 × 480 the [offscreen benchmark](docs/ui/viewport.md#offscreen-cost)
 uses 18 instances of one 1,024-triangle mesh. An orbit uploads **0 instance
 bytes**, moving one part uploads **128 bytes**, and selecting another
-part updates **48 uniform bytes** without redrawing geometry. Both Windows
+part updates **48 uniform bytes** without redrawing geometry.
+A separate 1,024-part check edits the first and last instances. Each frame
+transfers **256 bytes in two ranges** through one copy pass. Both Windows
 backends measured **0 B managed allocation and zero repeat mesh uploads**
-after warmup. See [CPU submission costs](docs/ui/viewport.md#cpu-submission)
-for the cost of Fluent calls, tracked nodes and prebuilt spans.
+after warmup. The [CPU submission benchmark](docs/ui/viewport.md#cpu-submission)
+recorded **0 commands revisited** for a static tracked scene at 18, 1,024
+and 10,000 objects. Moving a joint with one part revisited **one command**.
+On this Windows x64 Release run 1,024 tracked objects took 0.032 µs static
+and 0.101 µs with a moving joint. These CPU figures exclude GPU encoding,
+rendering and presentation.
 
 ## Packages
 

@@ -26,6 +26,15 @@ public sealed class Viewport : IDisposable
     /// <summary>Indexed draws in the last geometry pass.</summary>
     public int DrawCalls => _target.DrawCalls;
 
+    /// <summary>Command records visited on the latest frame.</summary>
+    public int CommandsVisited => _target.CommandsVisited;
+
+    /// <summary>CPU instance encodes since the panel was created.</summary>
+    public long InstancesEncoded => _target.InstancesEncoded;
+
+    /// <summary>Number of contiguous ranges transferred to the GPU.</summary>
+    public long InstanceRanges => _target.InstanceRanges;
+
     /// <summary>Total uploaded instance bytes.</summary>
     public long InstanceBytes => _target.InstanceBytes;
 
@@ -119,5 +128,5 @@ public readonly ref struct ViewportBuilder
 
     /// <summary>Reserve an image and submit any changed geometry at the end of the scope.</summary>
     public RenderFrame Draw() => _panel is null ? default : _panel.Begin(Extent, Clear, Samples,
-        OverrideMap ? (Lights ?? global::TedToolkit.Hexa.Rendering.Lighting.Studio) with { Map = Map } : Lights);
+        OverrideMap ? (Lights ?? global::TedToolkit.Hexa.Rendering.Lighting.Studio) with { EnvironmentMap = Map } : Lights);
 }

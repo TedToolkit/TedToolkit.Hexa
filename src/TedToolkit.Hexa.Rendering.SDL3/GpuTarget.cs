@@ -105,13 +105,13 @@ public sealed unsafe partial class GpuTarget : RenderTarget
         var eye = -new Vector4(unproject.M31, unproject.M32, unproject.M33, unproject.M34);
         var frame = new Camera { Clip = camera, Eye = eye };
         SDL.PushGPUVertexUniformData(commands, 0, &frame, (uint)sizeof(Camera));
-        var env = (GpuEnvironment?)Lights.Map ?? _device.Empty;
+        var env = (GpuEnvironment?)Lights.EnvironmentMap ?? _device.Empty;
         // Slot 0 contains the active count, fill and exposure, followed by packed lights.
         const int headerSize = 16;
         var bytes = headerSize + MaxLights * sizeof(Light);
         var block = stackalloc byte[bytes];
         new Span<byte>(block, bytes).Clear();
-        *(Vector4*)block = new(Emitters.Length, Lights.Environment, Lights.Exposure, env.Levels);
+        *(Vector4*)block = new(Emitters.Length, Lights.EnvironmentIntensity, Lights.Exposure, env.Levels);
         Emitters.CopyTo(new Span<Light>(block + headerSize, Emitters.Length));
         SDL.PushGPUFragmentUniformData(commands, 0, block, (uint)bytes);
         var bindings = stackalloc SDLGPUBufferBinding[2];
@@ -128,7 +128,7 @@ public sealed unsafe partial class GpuTarget : RenderTarget
             images[2] = new() { Texture = batch.Maps.Orm, Sampler = _device.Repeat };
             SDL.BindGPUFragmentSamplers(pass, 0, images, 6);
             bindings[0] = new() { Buffer = mesh.Vertices };
-            bindings[1] = new() { Buffer = _buffer, Offset = (uint)(batch.Start * sizeof(Instance)) };
+            bindings[1] = new() { Buffer = batch.Buffer };
             var index = new SDLGPUBufferBinding { Buffer = mesh.Indices };
             SDL.BindGPUVertexBuffers(pass, 0, bindings, 2);
             SDL.BindGPUIndexBuffer(pass, &index, SDLGPUIndexElementSize.Indexelementsize32);
@@ -180,8 +180,6 @@ public sealed unsafe partial class GpuTarget : RenderTarget
     {
         FreeAttachments();
         FreeStream();
-        _groups.Clear();
-        _batches.Clear();
         Texture = default;
         _device.Untrack(this);
     }

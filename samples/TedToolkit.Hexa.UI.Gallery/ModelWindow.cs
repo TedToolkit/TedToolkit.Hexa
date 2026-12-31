@@ -31,6 +31,7 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
     private bool _showFasteners = true;
     private bool _exploded;
     private bool _smooth = true;
+    private (bool Physical, bool Texture, float Roughness, bool Lift)? _applied;
 
     protected override string? Driver => driver;
 
@@ -65,10 +66,9 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
         for (var i = 0; i < Fasteners; i++)
         {
             var angle = i * MathF.Tau / Fasteners;
-            var station = _fasteners.Group();
-            station.Local = Transform.Identity.RotateY(angle);
-            _washers[i] = station.Add(washer).At(BoltCircle, 0, 0);
-            _bolts[i] = station.Add(bolt).At(BoltCircle, 0, 0);
+            var station = _fasteners.Group().Rotation(Quaternion.CreateFromAxisAngle(Vector3.UnitY, angle));
+            _washers[i] = station.Add(washer).Position(BoltCircle, 0, 0);
+            _bolts[i] = station.Add(bolt).Position(BoltCircle, 0, 0);
         }
         _selected = _bolts[^1];
         _status = $"HEXA    /    3D       Flange assembly    /    {Device.Driver}    /    {Device.UploadCount} mesh uploads";
@@ -109,20 +109,28 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
         using var view = window.Viewport(_panel).Environment(_ibl ? _studio : null)
             .Background(Canvas).Supersample(_smooth).Draw();
         if (_physical) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));
-        var bronze = _physical ? Material.Metal(new(0.96f, 0.59f, 0.19f), _roughness) : Material.Simple(Brass);
-        var steel = _physical ? Stainless : Material.Simple(Steel);
-        var lift = _exploded ? 0.21f : 0;
-        _body.Surface = _physical ? Coating.WithMaps(_texture ? _paint : null) : Material.Simple(Enamel);
-        _sleeve.At(0, lift, 0).Material(bronze);
-        _fasteners.Visible = _showFasteners;
-        for (var i = 0; i < Fasteners; i++)
-        {
-            _washers[i].Surface = bronze;
-            _bolts[i].At(BoltCircle, lift, 0).Material(steel);
-        }
+        UpdateAssembly();
         if (view.Clicked()) _selected = view.Pick(_scene)?.Node;
         view.Draw(_scene);
         if (_selected is { IsVisible: true } node) view.Outline(node).Draw();
         return false;
+    }
+
+    private void UpdateAssembly()
+    {
+        _fasteners.Visible = _showFasteners;
+        var next = (_physical, _texture, _roughness, _exploded);
+        if (_applied == next) return;
+        _applied = next;
+        var bronze = _physical ? Material.Metal(new(0.96f, 0.59f, 0.19f), _roughness) : Material.Simple(Brass);
+        var steel = _physical ? Stainless : Material.Simple(Steel);
+        var lift = _exploded ? 0.21f : 0;
+        _body.Material = _physical ? Coating.WithMaps(_texture ? _paint : null) : Material.Simple(Enamel);
+        _sleeve.Position(0, lift, 0).Material(bronze);
+        for (var i = 0; i < Fasteners; i++)
+        {
+            _washers[i].Material = bronze;
+            _bolts[i].Position(BoltCircle, lift, 0).Material(steel);
+        }
     }
 }

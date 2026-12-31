@@ -18,9 +18,9 @@ public readonly struct SceneNode : IEquatable<SceneNode>
 {
     internal readonly Scene? Owner;
     internal readonly int Index;
-    internal readonly long Generation;
+    internal readonly uint Generation;
 
-    internal SceneNode(Scene scene, int index, long generation)
+    internal SceneNode(Scene scene, int index, uint generation)
     {
         Owner = scene;
         Index = index;
@@ -42,7 +42,7 @@ public readonly struct SceneNode : IEquatable<SceneNode>
     /// <summary>Visibility including ancestors.</summary>
     public bool IsVisible => Scene.Resolved(Index).Shown;
     /// <summary>Local pose. Assigning a new value invalidates the subtree.</summary>
-    public Transform Local
+    public Transform Transform
     {
         get => Scene.Data(Index).Local;
         set => Scene.SetPose(Index, value);
@@ -62,23 +62,30 @@ public readonly struct SceneNode : IEquatable<SceneNode>
         set => Scene.Data(Index).Picking = value;
     }
     /// <summary>Material for this occurrence.</summary>
-    public Material Surface
+    public Material Material
     {
         get => Scene.Data(Index).Surface;
-        set => Scene.Data(Index).Surface = value;
+        set => Scene.SetMaterial(Index, value);
     }
-    /// <summary>Move this object relative to its parent.</summary>
-    public SceneNode At(float x, float y, float z)
+    /// <summary>Translation relative to the parent.</summary>
+    public Vector3 Position
     {
-        Local = Local with { Position = new(x, y, z) };
-        return this;
+        get => Transform.Position;
+        set => Transform = Transform with { Position = value };
     }
-    /// <summary>Set the surface and continue configuring this node.</summary>
-    public SceneNode Material(scoped in Material value)
+    /// <summary>Orientation relative to the parent.</summary>
+    public Quaternion Rotation
     {
-        Surface = value;
-        return this;
+        get => Transform.Rotation;
+        set => Transform = Transform with { Rotation = value };
     }
+    /// <summary>Scale along local axes.</summary>
+    public Vector3 Scale
+    {
+        get => Transform.Scale;
+        set => Transform = Transform with { Scale = value };
+    }
+
     /// <summary>Add a mesh below this node.</summary>
     public SceneNode Add(Mesh mesh) => Scene.Create(Index, mesh ?? throw new ArgumentNullException(nameof(mesh)));
     /// <summary>Add a transform-only child.</summary>
@@ -97,4 +104,23 @@ public readonly struct SceneNode : IEquatable<SceneNode>
     public static bool operator ==(SceneNode a, SceneNode b) => a.Equals(b);
     /// <summary>Compare occurrence identities.</summary>
     public static bool operator !=(SceneNode a, SceneNode b) => !a.Equals(b);
+}
+
+/// <summary>Fluent setup on the same persistent occurrence. Property writes use the same setters.</summary>
+public static class SceneNodeExtensions
+{
+    /// <summary>Set translation.</summary>
+    public static SceneNode Position(this in SceneNode node, float x, float y, float z) => node.Position(new Vector3(x, y, z));
+    /// <summary>Set translation.</summary>
+    public static SceneNode Position(this in SceneNode node, Vector3 value) { node.Position = value; return node; }
+    /// <summary>Set orientation.</summary>
+    public static SceneNode Rotation(this in SceneNode node, Quaternion value) { node.Rotation = value; return node; }
+    /// <summary>Set uniform scale.</summary>
+    public static SceneNode Scale(this in SceneNode node, float value) => node.Scale(new Vector3(value));
+    /// <summary>Set local scale.</summary>
+    public static SceneNode Scale(this in SceneNode node, Vector3 value) { node.Scale = value; return node; }
+    /// <summary>Set a complete local pose.</summary>
+    public static SceneNode Transform(this in SceneNode node, scoped in Transform value) { node.Transform = value; return node; }
+    /// <summary>Set a material.</summary>
+    public static SceneNode Material(this in SceneNode node, scoped in Material value) { node.Material = value; return node; }
 }

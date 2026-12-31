@@ -7,21 +7,27 @@ namespace TedToolkit.Hexa.Rendering.SDL3;
 
 // Eight float4 attributes. Transforms are affine, with translation in W.
 [StructLayout(LayoutKind.Sequential)]
-internal readonly struct Instance
+internal struct Instance
 {
-    private readonly Vector4 _x, _y, _z, _nx, _ny, _nz, _color, _factors;
+    private Vector4 _x, _y, _z, _nx, _ny, _nz, _color, _factors;
 
-    public Instance(in MeshDraw draw, int token)
+    internal void Set(in MeshDraw draw, int token)
     {
         var m = draw.Transform;
-        _x = new(m.M11, m.M21, m.M31, m.M41);
-        _y = new(m.M12, m.M22, m.M32, m.M42);
-        _z = new(m.M13, m.M23, m.M33, m.M43);
-        if (!Matrix4x4.Invert(m, out var inv)) inv = Matrix4x4.Identity;
-        _nx = new(inv.M11, inv.M12, inv.M13, 0);
-        _ny = new(inv.M21, inv.M22, inv.M23, 0);
-        _nz = new(inv.M31, inv.M32, inv.M33, 0);
-        var surface = draw.Surface;
+        var x = new Vector4(m.M11, m.M21, m.M31, m.M41);
+        var y = new Vector4(m.M12, m.M22, m.M32, m.M42);
+        var z = new Vector4(m.M13, m.M23, m.M33, m.M43);
+        if (x != _x || y != _y || z != _z || _factors.Z == 0)
+        {
+            _x = x;
+            _y = y;
+            _z = z;
+            if (!Matrix4x4.Invert(m, out var inv)) inv = Matrix4x4.Identity;
+            _nx = new(inv.M11, inv.M12, inv.M13, 0);
+            _ny = new(inv.M21, inv.M22, inv.M23, 0);
+            _nz = new(inv.M31, inv.M32, inv.M33, 0);
+        }
+        var surface = draw.Material;
         _color = new(surface.BaseColor, surface.IsPhysical ? 1 : 0);
         _factors = new(surface.Metallic, surface.Roughness, token, surface.Maps is null ? 0 : 1);
     }
@@ -29,97 +35,203 @@ internal readonly struct Instance
 
 public sealed unsafe partial class GpuTarget
 {
-    private struct Batch
+    private sealed class Batch
     {
-        internal GpuMesh Mesh;
-        internal GpuMaps Maps;
-        internal int Start, Count;
+        internal GpuMesh Mesh = null!;
+        internal GpuMaps Maps = null!;
+        internal int Index, Count;
+        internal Instance[] Stream = [];
+        internal int[] Commands = [];
+        internal SDLGPUBufferPtr Buffer;
+        internal readonly List<int> Changes = new();
+        internal bool Growing, Unsorted;
     }
 
-    private readonly Dictionary<(Mesh, MaterialMaps?), int> _groups = new();
+    private struct Location
+    {
+        public Batch? Batch;
+        public int Offset;
+        public long Stamp;
+    }
+
+    private readonly record struct Range(Batch Batch, int First, int Count);
+
+    private readonly Dictionary<(GpuMesh, GpuMaps), Batch> _groups = new();
     private readonly List<Batch> _batches = new();
-    private int[] _batchIndices = [];
-    private Instance[] _instances = [];
-    private int _valid;
-    private SDLGPUBufferPtr _buffer;
+    private readonly Stack<Batch> _spares = new();
+    private readonly List<Batch> _pending = new();
+    private readonly List<Range> _ranges = new();
+    private Location[] _locations = [];
+    private int _count, _capacity;
+    private long _stamp;
+    private bool _retry;
     private SDLGPUTransferBufferPtr _transfer;
 
     /// <summary>Indexed draws in the last geometry pass.</summary>
     public int DrawCalls => _batches.Count;
     /// <summary>Total submitted instance stream bytes.</summary>
     public long InstanceBytes { get; private set; }
-    /// <summary>Total instance stream updates.</summary>
+    /// <summary>Total copy passes containing instance uploads.</summary>
     public long InstanceUploads { get; private set; }
+    /// <summary>Total contiguous instance ranges copied to the GPU.</summary>
+    public long InstanceRanges { get; private set; }
+    /// <summary>Total instances encoded, excluding internal moves between slots.</summary>
+    public long InstancesEncoded { get; private set; }
 
     private void Prepare(ReadOnlySpan<MeshDraw> draws)
     {
-        // The float token attachment can exactly represent all integers up to 2^24.
+        // All ordinals through 2^24 are exactly representable by the R32F attachment.
         if (draws.Length > 1 << 24) throw new ArgumentOutOfRangeException(nameof(draws));
-        _groups.Clear();
-        _batches.Clear();
-        if (_instances.Length < draws.Length) Grow(draws.Length);
-        for (int i = 0; i < draws.Length; ++i)
+        bool rebuild = _retry;
+        _retry = true;
+        if (rebuild) FreeStream();
+        if (_locations.Length < draws.Length) Array.Resize(ref _locations, Math.Max(draws.Length, _locations.Length * 2));
+        while (_count > draws.Length) Remove(--_count);
+
+        // A command may move more than once while a frame is being assembled.
+        // Encode its final state just once, after all edits have been applied.
+        ++_stamp;
+        if (rebuild)
         {
-            ref readonly var draw = ref draws[i];
-            var key = (draw.Mesh, draw.Surface.Maps);
-            if (!_groups.TryGetValue(key, out int group))
+            for (int i = 0; i < draws.Length; i++) Encode(i, draws[i]);
+        }
+        else
+        {
+            foreach (int i in ChangedCommands)
+                if (i < draws.Length && _locations[i].Stamp != _stamp) Encode(i, draws[i]);
+        }
+        _count = draws.Length;
+        Flush();
+        _retry = false;
+    }
+
+    private void Encode(int command, in MeshDraw draw)
+    {
+        var mesh = (GpuMesh)draw.Mesh;
+        var maps = (GpuMaps?)draw.Material.Maps ?? _device.White;
+        ref var location = ref _locations[command];
+        var batch = location.Batch;
+        if (batch is null || batch.Mesh != mesh || batch.Maps != maps)
+        {
+            if (batch is not null) Remove(command);
+            if (!_groups.TryGetValue((mesh, maps), out batch))
             {
-                _groups.Add(key, group = _batches.Count);
-                _batches.Add(new Batch { Mesh = (GpuMesh)key.Mesh, Maps = (GpuMaps?)key.Maps ?? _device.White });
+                if (!_spares.TryPop(out batch)) batch = new Batch();
+                batch.Mesh = mesh;
+                batch.Maps = maps;
+                batch.Index = _batches.Count;
+                _groups.Add((mesh, maps), batch);
+                _batches.Add(batch);
             }
-            CollectionsMarshal.AsSpan(_batches)[group].Count++;
-            _batchIndices[i] = group;
+            if (batch.Count == batch.Stream.Length)
+            {
+                int size = Math.Max(4, checked(batch.Count * 2));
+                Array.Resize(ref batch.Stream, size);
+                Array.Resize(ref batch.Commands, size);
+                batch.Growing = true;
+            }
+            location.Batch = batch;
+            location.Offset = batch.Count++;
+            batch.Commands[location.Offset] = command;
         }
-
-        int offset = 0;
-        var batches = CollectionsMarshal.AsSpan(_batches);
-        foreach (ref var batch in batches)
-        {
-            batch.Start = offset;
-            offset += batch.Count;
-            batch.Count = 0;
-        }
-        int first = draws.Length, last = -1;
-        for (int i = 0; i < draws.Length; ++i)
-        {
-            ref var batch = ref batches[_batchIndices[i]];
-            int index = batch.Start + batch.Count++;
-            var next = new Instance(in draws[i], i + 1);
-            ref var current = ref _instances[index];
-            if (index < _valid && MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref current, 1))
-                .SequenceEqual(MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref next, 1)))) continue;
-            current = next;
-            first = Math.Min(index, first);
-            last = Math.Max(index, last);
-        }
-        if (last >= first)
-        {
-            _valid = 0;
-            UploadRange(first, last - first + 1, first == 0 && last + 1 == draws.Length);
-        }
-        _valid = draws.Length;
+        location.Stamp = _stamp;
+        batch.Stream[location.Offset].Set(draw, command + 1);
+        InstancesEncoded++;
+        Mark(batch, location.Offset);
     }
 
-    private void Grow(int count)
+    private void Mark(Batch batch, int offset)
     {
-        int capacity = Math.Max(count, Math.Max(16, _instances.Length * 2));
-        int size = checked(capacity * sizeof(Instance));
-        FreeStream();
-        _valid = 0;
-        _buffer = _device.CreateBuffer(SDLGPUBufferUsageFlags.Vertex, size);
-        var info = new SDLGPUTransferBufferCreateInfo { Size = (uint)size, Usage = SDLGPUTransferBufferUsage.Upload };
-        _transfer = SDL.CreateGPUTransferBuffer(_device.Handle, &info);
-        Check(!_transfer.IsNull);
-        _batchIndices = new int[capacity];
-        _instances = new Instance[capacity];
+        if (batch.Changes.Count == 0) _pending.Add(batch);
+        else if (batch.Changes[^1] > offset) batch.Unsorted = true;
+        batch.Changes.Add(offset);
     }
 
-    private void UploadRange(int start, int count, bool full)
+    private void Remove(int command)
     {
+        ref var location = ref _locations[command];
+        var batch = location.Batch!;
+        int last = --batch.Count;
+        if (last != location.Offset)
+        {
+            int moved = batch.Commands[last];
+            _locations[moved].Offset = location.Offset;
+            batch.Commands[location.Offset] = moved;
+            batch.Stream[location.Offset] = batch.Stream[last];
+            Mark(batch, location.Offset);
+        }
+        location = default;
+        if (last != 0) return;
+        _groups.Remove((batch.Mesh, batch.Maps));
+        var tail = _batches[^1];
+        _batches[batch.Index] = tail;
+        tail.Index = batch.Index;
+        _batches.RemoveAt(_batches.Count - 1);
+        batch.Mesh = null!;
+        batch.Maps = null!;
+        _spares.Push(batch);
+    }
+
+    private void Collect(Batch batch)
+    {
+        var changes = CollectionsMarshal.AsSpan(batch.Changes);
+        if (batch.Count == 0) return;
+        if (batch.Growing)
+        {
+            var next = _device.CreateBuffer(SDLGPUBufferUsageFlags.Vertex, checked(batch.Stream.Length * sizeof(Instance)));
+            if (!batch.Buffer.IsNull) SDL.ReleaseGPUBuffer(_device.Handle, batch.Buffer);
+            batch.Buffer = next;
+            batch.Growing = false;
+            _ranges.Add(new(batch, 0, batch.Count));
+            return;
+        }
+        if (batch.Unsorted) changes.Sort();
+        int start = 0;
+        while (start < changes.Length && changes[start] < batch.Count)
+        {
+            int first = changes[start++], last = first;
+            while (start < changes.Length && changes[start] <= last + 1 && changes[start] < batch.Count)
+                last = changes[start++];
+            _ranges.Add(new(batch, first, last - first + 1));
+        }
+    }
+
+    private void Flush()
+    {
+        foreach (var batch in _pending)
+        {
+            Collect(batch);
+            batch.Changes.Clear();
+            batch.Unsorted = false;
+        }
+        _pending.Clear();
+        if (_ranges.Count == 0) return;
+        int count = 0;
+        foreach (var range in _ranges) count += range.Count;
+        if (count > _capacity)
+        {
+            int capacity = Math.Max(count, _capacity * 2);
+            var info = new SDLGPUTransferBufferCreateInfo
+            {
+                Size = checked((uint)capacity * (uint)sizeof(Instance)), Usage = SDLGPUTransferBufferUsage.Upload,
+            };
+            var next = SDL.CreateGPUTransferBuffer(_device.Handle, &info);
+            Check(!next.IsNull);
+            if (!_transfer.IsNull) SDL.ReleaseGPUTransferBuffer(_device.Handle, _transfer);
+            _transfer = next;
+            _capacity = capacity;
+        }
+
         var mapped = SDL.MapGPUTransferBuffer(_device.Handle, _transfer, true);
         Check(mapped != null);
-        _instances.AsSpan(start, count).CopyTo(new Span<Instance>(mapped, count));
+        int offset = 0;
+        foreach (var range in _ranges)
+        {
+            range.Batch.Stream.AsSpan(range.First, range.Count).CopyTo(new Span<Instance>((Instance*)mapped + offset, range.Count));
+            offset += range.Count;
+        }
         SDL.UnmapGPUTransferBuffer(_device.Handle, _transfer);
+
         var commands = SDL.AcquireGPUCommandBuffer(_device.Handle);
         Check(!commands.IsNull);
         var pass = SDL.BeginGPUCopyPass(commands);
@@ -129,23 +241,41 @@ public sealed unsafe partial class GpuTarget
             Check(false);
         }
         var source = new SDLGPUTransferBufferLocation { TransferBuffer = _transfer };
-        var dest = new SDLGPUBufferRegion
+        foreach (var range in _ranges)
         {
-            Buffer = _buffer, Offset = (uint)(start * sizeof(Instance)), Size = (uint)(count * sizeof(Instance)),
-        };
-        // Cycling a partial destination could discard the unchanged instances.
-        SDL.UploadToGPUBuffer(pass, &source, &dest, full);
+            var dest = new SDLGPUBufferRegion
+            {
+                Buffer = range.Batch.Buffer, Offset = (uint)range.First * (uint)sizeof(Instance),
+                Size = (uint)range.Count * (uint)sizeof(Instance),
+            };
+            SDL.UploadToGPUBuffer(pass, &source, &dest, range.Count == range.Batch.Count);
+            source.Offset += dest.Size;
+        }
         SDL.EndGPUCopyPass(pass);
         Check(SDL.SubmitGPUCommandBuffer(commands));
         InstanceUploads++;
-        InstanceBytes += dest.Size;
+        InstanceRanges += _ranges.Count;
+        InstanceBytes += source.Offset;
+        _ranges.Clear();
     }
 
     private void FreeStream()
     {
-        if (!_buffer.IsNull) SDL.ReleaseGPUBuffer(_device.Handle, _buffer);
+        foreach (var batch in _batches) ReleaseBuffer(batch);
+        foreach (var batch in _spares) ReleaseBuffer(batch);
+        _batches.Clear();
+        _groups.Clear();
+        _spares.Clear();
+        _pending.Clear();
+        _ranges.Clear();
+        _locations = [];
         if (!_transfer.IsNull) SDL.ReleaseGPUTransferBuffer(_device.Handle, _transfer);
-        _buffer = default;
         _transfer = default;
+        _count = _capacity = 0;
+    }
+
+    private void ReleaseBuffer(Batch batch)
+    {
+        if (!batch.Buffer.IsNull) SDL.ReleaseGPUBuffer(_device.Handle, batch.Buffer);
     }
 }

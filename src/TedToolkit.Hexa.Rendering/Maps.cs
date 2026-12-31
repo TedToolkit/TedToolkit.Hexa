@@ -22,6 +22,7 @@ public abstract class ImageSet : IDisposable
     {
         if (IsDisposed) return;
         IsDisposed = true;
+        ResourceEpoch.Retire();
         Release();
         GC.SuppressFinalize(this);
     }

@@ -50,10 +50,73 @@ internal static unsafe class GpuChecks
             var expectedBytes = vertices.Length * sizeof(Vertex) + indices.Length * sizeof(uint);
             Require(device.UploadCount == 1 && device.UploadedBytes == expectedBytes);
             VerifyInstances(device, mesh);
+            VerifySparseUpdates(device, mesh);
             VerifyCube(device, mesh);
             Console.WriteLine($"{driver} depth, clear, resize, first-frame image, orbit, zoom, AA and 1024 UI frames passed. Instancing, selection, UV, IBL and 1024 changing frames at 0 B/frame.");
         }
         finally { SDL.Quit(); }
+    }
+
+    private static void VerifySparseUpdates(GpuDevice device, Mesh mesh)
+    {
+        const int count = 1024;
+        const int stride = 128;
+        using var panel = device.CreateTarget();
+        var scene = new Scene();
+        var nodes = new SceneNode[count];
+        for (int i = 0; i < count; i++)
+            nodes[i] = scene.Add(mesh).Position(i * 2, 0, 0);
+        var red = Material.Simple(Vector4.UnitX);
+        var green = Material.Simple(Vector4.UnitY);
+        void Submit()
+        {
+            using var view = panel.Begin(64, 64, Matrix4x4.Identity, Vector4.UnitW);
+            view.Draw(scene);
+        }
+
+        Submit();
+        Require(panel.InstanceRanges == 1 && panel.InstanceBytes == count * stride);
+        long encoded = panel.InstancesEncoded;
+        nodes[1].Material = red;
+        nodes[2].Material = green;
+        Submit();
+        Require(panel.InstanceRanges == 2 && panel.InstancesEncoded == encoded + 2);
+        for (int i = -128; i < 1024; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long bytes = panel.InstanceBytes, ranges = panel.InstanceRanges, uploads = panel.InstanceUploads;
+            encoded = panel.InstancesEncoded;
+            nodes[0].Material = (i & 1) == 0 ? red : green;
+            nodes[^1].Position = new Vector3(4, i & 1, 0);
+            Submit();
+            if (i >= 0)
+            {
+                Require(GC.GetAllocatedBytesForCurrentThread() == before);
+                Require(panel.CommandsVisited == 2 && panel.InstancesEncoded == encoded + 2);
+                Require(panel.InstanceRanges == ranges + 2 && panel.InstanceBytes == bytes + 2 * stride);
+                Require(panel.InstanceUploads == uploads + 1 && panel.DrawCalls == 1);
+            }
+        }
+        Require(SDL.SetRenderTarget(device.Renderer, panel.Texture));
+        Require((Read(device.Renderer, 32) & 0xff00) != 0);
+        Require(SDL.SetRenderTarget(device.Renderer, default(SDLTexturePtr)));
+        var passes = panel.PassCount;
+        Submit();
+        Require(panel.CommandsVisited == 0 && panel.PassCount == passes);
+        encoded = panel.InstancesEncoded;
+        nodes[0].Visible = false;
+        Submit();
+        Require(panel.InstancesEncoded == encoded + 1 && panel.DrawCalls == 1);
+        nodes[0].Visible = true;
+        nodes[1].Remove();
+        var replacement = scene.Add(mesh).Position(2, 0, 0);
+        Submit();
+        Require(panel.CommandsVisited <= 3 && panel.DrawCalls == 1);
+        replacement.Mesh = null;
+        Submit();
+        Require(panel.CommandsVisited <= 1);
+        device.WaitIdle();
+        Console.WriteLine("1024 sparse GPU frames with 1024 parts, two ranges, 256 B transferred and 0 B GC.");
     }
 
     private static void VerifyCube(GpuDevice device, Mesh mesh)
@@ -90,7 +153,7 @@ internal static unsafe class GpuChecks
             int Color(float roughness)
             {
                 // Use an odd extent to sample exactly along +Z, even for the one-texel cube level.
-                using (var frame = target.Begin(65, 65, camera.Project(1), Vector4.UnitW, Lighting.Custom with { Map = env }))
+                using (var frame = target.Begin(65, 65, camera.Project(1), Vector4.UnitW, Lighting.Custom with { EnvironmentMap = env }))
                     frame.Mesh(mesh).Material(Material.Metal(Vector3.One, roughness)).Draw();
                 Require(SDL.SetRenderTarget(device.Renderer, target.Texture));
                 var rgb = Read(device.Renderer, 32);
@@ -131,11 +194,11 @@ internal static unsafe class GpuChecks
             Require(rejected);
         }
         var scene = new Scene();
-        var front = scene.Add(uv).At(0, 0, -0.1f).Material(Material.Simple(Vector4.One).WithMaps(maps));
+        var front = scene.Add(uv).Position(0, 0, -0.1f).Material(Material.Simple(Vector4.One).WithMaps(maps));
         var behind = scene.Add(mesh);
-        for (int i = 1; i < 8; ++i) scene.Add(mesh).At(i * 2, 0, 0);
+        for (int i = 1; i < 8; ++i) scene.Add(mesh).Position(i * 2, 0, 0);
         var pointer = new PanelPointer(new(0.5f), false);
-        var lights = Lighting.Custom with { Map = env, Environment = 1 };
+        var lights = Lighting.Custom with { EnvironmentMap = env, EnvironmentIntensity = 1 };
 
         void Submit(SceneNode selected)
         {
@@ -175,7 +238,7 @@ internal static unsafe class GpuChecks
         Require(panel.DrawCalls == 2 && panel.InstanceBytes == 9 * 128 && panel.InstanceUploads == 1);
         Require(panel.CompositeCount == 4 && panel.PassCount == 2);
         var physical = Material.Paint(Vector3.One).WithMaps(paint);
-        front.Surface = physical;
+        front.Material = physical;
         Submit(default);
         Require(panel.InstanceBytes == 9 * 128 + 128);
         Require(SDL.SetRenderTarget(device.Renderer, panel.Texture));
@@ -184,10 +247,28 @@ internal static unsafe class GpuChecks
         for (int i = -128; i < 1024; i++)
         {
             var before = GC.GetAllocatedBytesForCurrentThread();
-            front.At((i & 1) * 0.02f, 0, -0.1f);
+            front.Position((i & 1) * 0.02f, 0, -0.1f);
             behind.Visible = (i & 2) != 0;
             Submit((i & 4) == 0 ? front : behind);
             if (i >= 0) Require(GC.GetAllocatedBytesForCurrentThread() == before);
+        }
+        behind.Visible = true;
+        front.Position = new(0, 0, -0.1f);
+        var other = scene.Add(uv).Position(4, 0, 0).Material(physical);
+        Submit(default);
+        Require(panel.DrawCalls == 2);
+        for (int i = -32; i < 1024; ++i)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long encodes = panel.InstancesEncoded;
+            other.Material = (i & 1) == 0 ? physical.WithMaps(maps) : physical;
+            Submit(front);
+            if (i >= 0)
+            {
+                Require(GC.GetAllocatedBytesForCurrentThread() == before);
+                Require(panel.DrawCalls == ((i & 1) == 0 ? 3 : 2));
+                Require(panel.InstancesEncoded == encodes + 1);
+            }
         }
         Require(device.UploadCount == 2);
         device.WaitIdle();
@@ -199,9 +280,9 @@ internal static unsafe class GpuChecks
         var camera = new OrbitCamera();
         var scene = new Scene();
         var material = Material.Paint(Vector3.One);
-        scene.Objects.Add(new(mesh, Matrix4x4.Identity, material));
+        var part = scene.Add(mesh).Material(material);
         scene.Lights.Add(Light.Directional(Vector3.UnitZ, Vector3.UnitX, 1));
-        var dark = Lighting.Custom with { Environment = 0 };
+        var dark = Lighting.Custom with { EnvironmentIntensity = 0 };
 
         int Draw()
         {
@@ -219,7 +300,7 @@ internal static unsafe class GpuChecks
         scene.Lights[0] = Light.Point(new(0, 0, 2), Vector3.UnitY, 2, 6);
         int green = Draw();
         Require((green & 0xff00) != 0 && (green & 0xff00ff) == 0);
-        scene.Objects[0] = scene.Objects[0] with { Surface = Material.Paint(Vector3.One, 0.9f) };
+        part.Material = Material.Paint(Vector3.One, 0.9f);
         Require(Draw() != green && target.PassCount == 3);
         scene.Lights.Clear();
         Require(Draw() == 0 && target.PassCount == 4);

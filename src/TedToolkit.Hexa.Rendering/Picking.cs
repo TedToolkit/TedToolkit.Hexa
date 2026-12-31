@@ -42,7 +42,7 @@ internal readonly record struct Bounds(Vector3 Min, Vector3 Max)
 }
 
 // Preorder BVH with escape links for stackless, allocation-free traversal.
-internal sealed class BoundsTree : IComparer<int>
+internal sealed class BoundsTree
 {
     private struct Branch
     {
@@ -51,6 +51,8 @@ internal sealed class BoundsTree : IComparer<int>
     }
 
     private int _axis, _count;
+    private readonly Comparison<int> _compare;
+    internal int Capacity => _boxes.Length;
     private readonly Branch[] _branches;
     private Bounds[] _boxes;
     private int[] _items;
@@ -66,6 +68,7 @@ internal sealed class BoundsTree : IComparer<int>
 
     internal BoundsTree(int size)
     {
+        _compare = Compare;
         _branches = new Branch[checked(size * 2)];
         _boxes = new Bounds[size];
         _items = new int[size];
@@ -73,16 +76,16 @@ internal sealed class BoundsTree : IComparer<int>
 
     internal Bounds Root => _count == 0 ? Bounds.Empty : _branches[0].Box;
     internal void Set(int item, Bounds box) => _boxes[item] = box;
-    internal void Build()
+    internal void Build(int length)
     {
         _count = 0;
         var size = 0;
-        for (var i = 0; i < _boxes.Length; i++)
+        for (var i = 0; i < length; i++)
             if (_boxes[i] != Bounds.Empty) _items[size++] = i;
         if (size > 0) Build(0, size);
     }
 
-    public int Compare(int x, int y)
+    private int Compare(int x, int y)
     {
         ref readonly var a = ref _boxes[x];
         ref readonly var b = ref _boxes[y];
@@ -101,7 +104,7 @@ internal sealed class BoundsTree : IComparer<int>
             var span = box.Max - box.Min;
             _axis = span.X > span.Y ? 0 : 1;
             if (span.Z > span[_axis]) _axis = 2;
-            Array.Sort(_items, first, count, this);
+            _items.AsSpan(first, count).Sort(_compare);
             var mid = count / 2;
             Build(first, mid);
             Build(first + mid, count - mid);
@@ -113,7 +116,7 @@ internal sealed class BoundsTree : IComparer<int>
     // as an item-to-leaf table once construction has finished.
     internal void Track()
     {
-        _parents = new int[_count];
+        _parents ??= new int[_branches.Length];
         Array.Fill(_items, -1);
         for (int i = 0; i < _count; ++i)
         {
@@ -185,7 +188,7 @@ internal sealed class TriangleIndex
             var c = _points[indices[i + 2]];
             _tree.Set(i / 3, new Bounds(Vector3.Min(a, Vector3.Min(b, c)), Vector3.Max(a, Vector3.Max(b, c))));
         }
-        _tree.Build();
+        _tree.Build(indices.Length / 3);
         _tree.Freeze();
     }
 
@@ -238,7 +241,7 @@ public sealed partial class Scene
     {
         if (_index is null || _structureDirty)
         {
-            _index = new BoundsTree(_end);
+            if (_index is null || _index.Capacity < _end) _index = new BoundsTree(_slots.Length);
             // Keep a leaf for hidden geometry so revealing it only requires a refit.
             for (int i = 0; i < _end; i++)
             {
@@ -246,7 +249,7 @@ public sealed partial class Scene
                 node.Queued = false;
                 _index.Set(i, node.Mesh?.PickData is { } data ? data.Box.World(node.World) : Bounds.Empty);
             }
-            _index.Build();
+            _index.Build(_end);
             _index.Track();
             _structureDirty = false;
             _pendingBounds = _pendingCount = 0;

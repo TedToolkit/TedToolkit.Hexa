@@ -68,6 +68,11 @@ public abstract partial class RenderTarget
     private (int First, int Last, Vector4 Color, float Width) ResolveOutline(ReadOnlySpan<MeshDraw> draws)
     {
         if (_outline.Width <= 0 || !_outline.Node.IsAlive) return default;
+        if (_submitted && _outline.Node.Owner == _scene)
+        {
+            var range = Selection(_outline.Node);
+            return range.First == 0 ? default : (range.First, range.Last, _outline.Color, _outline.Width);
+        }
         int first = 0, last = 0;
         for (var i = 0; i < draws.Length; i++)
         {

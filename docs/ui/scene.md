@@ -1,8 +1,79 @@
 # Scene, resources and GPU submission
 
+## P0 and P1 submission contract
+
+Keep one `Scene` for an assembly. Add parts once, then edit their state
+through node handles. Fluent calls and property assignments edit the same
+occurrence. Reading a transform returns a snapshot. A handle never borrows
+an array element across a resize. Use `view.Mesh` or `view.Draw(span)` for
+one-frame geometry. The bounded light rig is independent of geometry.
+
+```csharp
+// In setup
+_joint = _scene.Group();
+_bolt = _joint.Add(mesh).Position(1, 0, 0).Scale(0.5f).Material(steel);
+
+// In the frame
+_joint.Rotation = rotation;
+_bolt.Visible = showBolt;
+using var view = window.Viewport(_panel).Draw();
+if (view.Clicked()) _selected = view.Pick(_scene)?.Node;
+view.Draw(_scene);
+if (_selected is { IsAlive: true } part) view.Outline(part).Draw();
+```
+
+### Migrating the preview API
+
+| Previous call | Current call |
+| --- | --- |
+| `scene.Objects.Add(...)` | `var part = scene.Add(mesh).Material(paint)` for a persistent part, or `view.Draw(span)` for prepared commands |
+| `part.Local = pose` | `part.Transform = pose` |
+| `part.At(x, y, z)` | `part.Position(x, y, z)` or `part.Position = offset` |
+| `part.Surface = paint` | `part.Material = paint` |
+| `draw.Surface` | `draw.Material` |
+| `Lighting.Environment` | `Lighting.EnvironmentIntensity` |
+| `Lighting.Map` | `Lighting.EnvironmentMap` |
+
+`Position`, `Rotation`, `Scale`, `Transform` and `Material` support fluent
+setup and direct property writes. Use `Quaternion` for rotations and
+`Vector3` for position and scale. `.Scale(2)` applies uniform scale.
+`Visible` changes local visibility and `IsVisible` accounts for parents.
+A matrix submitted through `Draw(in matrix)` is borrowed for that call.
+Calling `.Transform(matrix)` explicitly captures a value for the builder.
+
+### Change propagation
+
+1. Queue changed roots once. Resolve ancestors before descendants and
+   visit only affected subtrees. A material change touches one occurrence.
+   A bounded journal stores slot numbers and a monotonically increasing
+   sequence. Each panel reads independently. A panel that misses the
+   retained history takes a fresh snapshot. Editors can pick before drawing.
+2. Keep a dense visible command list and slot-to-command lookup per panel.
+   Unchanged leading scenes check the journal cursor in constant time with
+   respect to object count. Camera and lighting changes reuse this list.
+   Resource retirement forces validation before reuse. Public commands
+   outside the cached scene keep normal declaration semantics.
+3. Retain the mapping from command to batch and from batch position to
+   command. A swap with the last live element closes holes. Each mesh and
+   texture combination owns its own growable instance buffer. Update only
+   changed records, coalesce adjacent positions and issue separate copies
+   for distant edits. Transfer staging and one copy pass are shared.
+   Never cycle a partially replaced destination.
+4. Measure hierarchy visits, command comparisons, CPU instance encoding,
+   upload ranges and bytes independently. A static frame must revisit zero
+   objects. Moving one leaf must touch one instance regardless of scene
+   size. Check two panels at different rates, empty and mixed submissions,
+   disposal, subtree edits, slot reuse, material migration and sparse edits.
+   Warmed loops must allocate zero managed bytes on the rendering thread.
+
+Initialization, growth, switching scenes, changing an enclosing pose,
+recovering lost journal history and rebuilding pick topology can take
+linear work. GPU rasterization still depends on visible geometry. Timings
+for a recording target exclude actual GPU encoding and transfer.
+
 ## Design and contract
 
-A scene combines a compact list of anonymous draws with a tracked forest.
+A scene combines a tracked forest with panel-wide lights.
 `scene.Add(mesh)` returns a value handle. `scene.Group()` creates a transform
 without geometry. Each handle carries a scene reference, slot and generation.
 The public API exposes no numeric ID. Removing a branch retires all its
@@ -19,11 +90,11 @@ closing brace submits one image. A copy cannot commit a second time.
 ```csharp
 // Setup
 var root = scene.Group();
-var arm = root.Group().At(0, 1, 0);
+var arm = root.Group().Position(0, 1, 0);
 var bolt = arm.Add(boltMesh).Material(steel);
 
 // Update and draw
-arm.Local = Transform.Identity.Translate(0, 1, 0).RotateY(angle);
+arm.Transform = Transform.Identity.Translate(0, 1, 0).RotateY(angle);
 using var view = window.Viewport(panel).Draw();
 if (view.Clicked()) selected = view.Pick(scene)?.Node;
 view.Draw(scene);
@@ -33,18 +104,18 @@ using (view.Transform(previewPose))
     view.Mesh(previewMesh).Material(paint).Draw();
 ```
 
-### P0 and P1
+### Batching
 
 Keep scene edits separate from GPU allocation. Dirty ancestors invalidate
 descendant world matrices. Reuse traversal and command arrays. Batch opaque
 occurrences by mesh and texture set. Per-instance attributes carry affine
 position and normal transforms, material factors and an internal draw token.
 Use a second vertex stream, with zero first-instance and batch-relative
-buffer offsets. Camera and light constants are separate. A static view
+buffers. Camera and light constants are separate. A static view
 reuses its image. Track mesh uploads, instance bytes, main draws and
 composites separately. The flange target is four draws for eighteen parts.
 
-### P2
+### Picking
 
 CPU pick acceleration is shared per mesh. Traverse world bounds, then
 intersect a ray in mesh space while preserving its world parameter.
@@ -55,7 +126,7 @@ the current projection and physical aspect ratio. A separate visible-token
 attachment supports edge compositing without synchronous GPU readback.
 Selection belongs to the panel and is independent of mesh or batch identity.
 
-### P3
+### Surface assets
 
 No environment asset is required. Direct lights describe emitters. An
 optional environment supplies incident light and reflections from the
@@ -116,7 +187,7 @@ point light still has its own position and range. A material's base color,
 normal and ORM maps follow the surface UVs. Environment cubes use the normal
 and reflected view direction. The background is independent. Omit
 `.Environment(...)` to use the analytic studio. For direct lights alone
-choose `.Lighting(Lighting.Custom with { Environment = 0 })` and submit lights.
+choose `.Lighting(Lighting.Custom with { EnvironmentIntensity = 0 })` and submit lights.
 
 The [Gallery bake](../../build/bake-studio.py) uses the Python standard
 library and an analytic HDR studio, cosine-weighted diffuse samples and
@@ -157,7 +228,10 @@ out of selectable geometry since depth ties can depend on batch order.
 One panel can outline one visible subtree at a time. The last outline
 declaration wins. Submit the tracked scene once in that view. The shader
 uses an internal ordinal in an R32F attachment and an eight-neighbor
-inner edge. A selection change reuses depth-tested color and token images.
+inner edge. A leaf selection change reuses depth-tested color and token images.
+A group selection visits its subtree to compute a token interval and caches
+it until membership changes. If a swap split a group across the command
+list, the first group outline can move commands and redraw geometry.
 The composite also runs after each geometry pass. Each panel retains
 four attachments at four bytes per physical sample each, excluding backend
 padding. Supersampling doubles each dimension.
@@ -170,3 +244,26 @@ Warm up both drawing and picking at the intended maximum size.
 Motion, material changes and visibility transitions can reuse capacity.
 Creating resources, growing arrays, loading images, changing scene
 membership and initial picking are outside the steady-state allocation budget.
+A repeated removal and insertion within reserved capacity can reuse the
+scene BVH arrays and sorting delegate. A scene generation counter retires
+after 4,294,967,295 creations to prevent a stale handle from reviving.
+
+## Performance boundaries
+
+The first geometry declaration can be a scene. Keep it in that position
+for the version check. Lights do not count as geometry. Further scenes
+and individual draws are still legal and replay normally. An unchanged
+leading scene visits zero command records. The light check is bounded by
+the 64-light limit. Replacing a material updates its own node. A changed
+local pose walks its parent chain and resolves the affected subtree.
+A first snapshot, a different scene or enclosing transform, and a panel
+that missed more changes than the ring can retain use the full traversal.
+A resource disposal also forces a validation pass before cached reuse.
+
+Use `WorldUpdates`, `CommandsVisited` and `Snapshots` to distinguish world
+updates from panel command work. `InstancesEncoded` counts command
+encodes on the GPU backend. `InstanceRanges` counts contiguous uploads
+including compaction moves. `InstanceUploads` counts copy passes, and
+`InstanceBytes` counts their data. The counters are cumulative except
+`CommandsVisited` and `DrawCalls`. The latter describes the last geometry
+pass. Check `PassCount` and `CompositeCount` to detect image reuse.

@@ -123,18 +123,13 @@ a cool point light. Neither slider rebuilds the mesh buffers.
 ## Scene data
 
 For hierarchical parts use [scene nodes and picking](scene.md).
-The Gallery uses this path. Anonymous objects in the flat list have no
-selection identity.
-
-Keep a scene across frames when a model editor or simulation needs to
-change individual occurrences. Both the scene and direct API feed the same
-ordered stream. A scene owns lists of values and borrows its meshes.
-Use `view.Draw(scene)` to submit a group, `view.Draw(span)` for a slice
-of contiguous mesh draws, or mix them with individual Fluent declarations.
+The Gallery uses this path. Declare the scene before any direct draws for
+constant-time static reuse. Individual draws and spans can follow. An
+anonymous draw has no selection identity.
 
 ```csharp
 var scene = new Scene();
-scene.Objects.Add(new MeshDraw(part, Matrix4x4.Identity, coating));
+var node = scene.Add(part).Position(1, 0, 0).Material(coating);
 scene.Lights.Add(Light.Directional(new Vector3(-1, 2, 1), Vector3.One, 2));
 scene.Lights.Add(Light.Point(new Vector3(2, 2, 1), new Vector3(1, 0.7f, 0.4f), 6, 8));
 
@@ -143,10 +138,9 @@ using var view = window.Viewport(_panel).Lighting(Lighting.Custom).Draw();
 view.Draw(scene);
 ```
 
-Objects are contiguous values containing one mesh reference, a transform
-and surface factors. Replace a value to edit it, for example
-`scene.Objects[i] = scene.Objects[i] with { Transform = pose };`.
-Lights are shared by the whole panel regardless of declaration order.
+Assign `node.Transform = pose` or update its Position, Rotation and Scale.
+Use `node.Material = paint` to change the material. For existing draw arrays
+call `view.Draw(commands.AsSpan())`. Lights are shared by the whole panel regardless of declaration order.
 Custom starts with environment fill only. Studio and Soft add a default
 directional light. Additional lights can be submitted with `view.Light(light)`.
 The forward shader uses two float4 values per light and supports up to
@@ -180,15 +174,16 @@ scene import are outside this preview. Keep the original
 `.Color()` path for simple shaded inspection with its fixed light.
 Physical materials take values in [0, 1]. Perceptual roughness has a
 shader floor of 0.09 to keep the highlight finite. Set
-`Lighting.Custom with { Environment = 0, Exposure = 1 }` for direct
+`Lighting.Custom with { EnvironmentIntensity = 0, Exposure = 1 }` for direct
 lighting only. Exposure is a linear multiplier. All surfaces are opaque.
 
 The same [lighting functions](../../src/TedToolkit.Hexa.Rendering.SDL3/Shaders/Lighting.hlsli)
 are compiled with HLSL and embedded into Metal source. The CPU sends the
 active light count, environment, exposure and packed emitters as a fragment
 uniform block once per changed pass. A second vertex stream holds 128 bytes per instance.
-A camera change reuses that stream. A pose or material edit replaces the
-range between the first and last changed instances. The public counters
+A camera change reuses that stream. A pose or material edit
+updates the affected instances. Adjacent changes merge into one range.
+Distant edits share a copy pass and skip the unchanged gap. The public counters
 separate mesh uploads, instance bytes, uniform bytes, indexed draws and
 composites.
 
@@ -220,7 +215,9 @@ dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -
 dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- vulkan
 ```
 
-CI runs the first command on a recording target. It checks malformed
+CI runs the first command on a recording target. It verifies zero command
+visits on unchanged frames, one changed leaf, independent panel cursors,
+a missed-history snapshot, mixed direct draws and stale resource rejection. It checks malformed
 geometry, identity, repeated instances, insertion, removal, reordering,
 scene reuse, light capacity, light and material changes,
 background, camera, resize, device ownership, stale builders and copied
@@ -250,18 +247,23 @@ the UV version is 77,824 bytes. Each retains 102,400 bytes of CPU picking
 arrays. Each workload uses one of the meshes at one or 18 transforms,
 warms for at least a second, then measures nine batches.
 
-| Mean per frame, 18 occurrences | D3D12 | Vulkan | Instance bytes/frame |
-| --- | ---: | ---: | ---: |
-| Simple shading, static | 0.840 µs | 0.950 µs | 0 |
-| PBR scene, static | 0.169 µs | 0.164 µs | 0 |
-| Simple shading, orbit | 676.170 µs | 565.281 µs | 0 |
-| PBR, orbit | 832.443 µs | 713.302 µs | 0 |
-| Toggle the last occurrence | 612.035 µs | 519.009 µs | 64 average |
-| PBR, change roughness on every occurrence | 921.339 µs | 783.524 µs | 2,304 |
-| Sweep a hover ray and submit tracked objects | 2.033 µs | 4.627 µs | 0 |
-| Change selection, composite only | 127.551 µs | 144.287 µs | 0 |
-| Move one joint | 876.197 µs | 789.302 µs | 128 |
-| UV maps and baked IBL, orbit | 801.737 µs | 743.501 µs | 0 |
+| Mean per frame, 18 occurrences | D3D12 | Vulkan | Encodes | Ranges | Instance bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Simple shading, static | 0.949 µs | 0.970 µs | 0 | 0 | 0 |
+| PBR scene, static | 0.097 µs | 0.083 µs | 0 | 0 | 0 |
+| Simple shading, orbit | 630.473 µs | 518.391 µs | 0 | 0 | 0 |
+| Toggle the last occurrence | 618.471 µs | 494.277 µs | 0.5 | 0.5 | 64 |
+| PBR, orbit | 768.166 µs | 668.634 µs | 0 | 0 | 0 |
+| Change roughness on all parts | 814.298 µs | 701.676 µs | 18 | 1 | 2304 |
+| Sweep a hover ray | 1.515 µs | 1.537 µs | 0 | 0 | 0 |
+| Change selection, composite only | 112.799 µs | 77.898 µs | 0 | 0 | 0 |
+| Move one joint | 776.531 µs | 618.847 µs | 1 | 1 | 128 |
+| UV maps and baked IBL, orbit | 796.627 µs | 636.899 µs | 0 | 0 | 0 |
+| Edit first and last materials | 755.134 µs | 616.133 µs | 2 | 2 | 256 |
+
+The toggle case removes the last part and restores it on alternate frames.
+Each sparse frame issues two 128-byte range copies in one copy pass.
+The 1,024-part GPU check repeats the same edits across a wider gap.
 
 Each geometry pass uses one indexed draw and a composite. A changed
 selection alone submits 48 uniform bytes and a fullscreen triangle.
@@ -297,18 +299,32 @@ batch allocated managed memory on the rendering thread.
 
 | CPU time per frame | 18 parts | 1,024 parts | 10,000 parts |
 | --- | ---: | ---: | ---: |
-| Prebuilt span | 0.159 µs | 5.188 µs | 45.938 µs |
-| Fluent mesh calls | 0.414 µs | 18.202 µs | 172.381 µs |
-| Tracked scene | 0.161 µs | 7.507 µs | 64.312 µs |
-| Tracked with an outline | 0.168 µs | 7.498 µs | 73.331 µs |
-| Tracked with one ray query | 0.263 µs | 7.639 µs | 62.188 µs |
-| Move a joint | 0.469 µs | 10.777 µs | 104.181 µs |
-| Move a joint and pick | 1.472 µs | 11.084 µs | 124.825 µs |
+| Prebuilt span | 0.175 µs | 8.494 µs | 87.886 µs |
+| Fluent inside timing loop | 0.505 µs | 28.008 µs | 270.072 µs |
+| Fluent in draw function | 0.189 µs | 9.120 µs | 90.580 µs |
+| Draw function with borrowed matrix | 0.186 µs | 9.137 µs | 83.131 µs |
+| Tracked scene | 0.029 µs | 0.032 µs | 0.028 µs |
+| Tracked with an outline | 0.043 µs | 0.044 µs | 0.042 µs |
+| Tracked with one ray query | 0.164 µs | 0.215 µs | 0.239 µs |
+| Move a joint | 0.104 µs | 0.101 µs | 0.102 µs |
+| Move a joint and pick | 0.272 µs | 0.374 µs | 0.422 µs |
 
-On this Windows x64 .NET 11 Release run the builder occupies 120 bytes
-and a draw 128 bytes. The JIT may elide copies. Sizes alone do not
-measure copying. The builder constructs a new value from its unchanged
-fields on each call. Submission borrows commands by readonly reference.
-The scene still visits visible occurrences and compares commands on
-unchanged frames. Editing the hierarchy invalidates the scene pick index.
-GPU batching and transfers are measured separately in the offscreen run.
+On Windows x64 .NET 11 Release the ordinary builder occupies 56 bytes,
+down from 120. A node handle is 16 bytes and a draw 120 bytes. The
+matrix-carrying builder still takes 120 bytes when explicitly requested.
+`view.Mesh(mesh).Material(paint).Draw(matrix)` borrows a matrix directly.
+`view.Mesh(mesh).Transform(matrix).Material(paint).Draw()` snapshots it.
+
+The two Fluent rows use identical declarations. One loop sits in the large
+timing method. The other lives in a separate non-inlined drawing function,
+giving the JIT a smaller method to optimize. Keep both cases when comparing
+versions. The measured difference includes generated code and stack copies.
+Treat these local timings as examples. Command counts provide a deterministic
+check independent of processor speed.
+
+The static tracked paths revisit zero commands. Moving a joint with one
+child visits one command. The 1,024-object static and moving cases in the
+previous revision measured 7.507 and 10.777 µs respectively on this machine.
+The new panel cache avoids scanning the scene in both cases. A group whose
+members changed can require a fresh selection interval. The recording
+target does not encode GPU instances or rasterize pixels.

@@ -13,6 +13,7 @@ Reject<ArgumentException>(() => Mesh.Validate([default], [0, 0, 0]));
 
 var device = new object();
 VerifyHierarchy(device, triangle, indices);
+VerifyUpdates(device, triangle, indices);
 using var body = new TestMesh(device);
 using var other = new TestMesh(device);
 using var panel = new TestTarget(device);
@@ -69,7 +70,7 @@ Reject<ArgumentOutOfRangeException>(() => Light.Directional(Vector3.Zero, Vector
 Reject<ArgumentOutOfRangeException>(() => Light.Point(Vector3.Zero, Vector3.One, 1, 0));
 var emitter = Light.Point(Vector3.One, Vector3.One, 1, 2);
 var group = new Scene();
-group.Objects.Add(new(body, transform, Material.Paint(Vector3.One)));
+var part = group.Add(body).Material(Material.Paint(Vector3.One));
 group.Lights.Add(emitter);
 var startPasses = panel.PassCount;
 for (var i = -128; i < 1024; i++)
@@ -83,7 +84,7 @@ Check(panel.PassCount == startPasses + 1);
 group.Lights[0] = Light.Directional(Vector3.UnitY, Vector3.UnitX, 1);
 using (var frame = panel.Begin(256, 256, identity, Vector4.Zero, Lighting.Custom))
     frame.Draw(group);
-group.Objects[0] = group.Objects[0] with { Surface = Material.Metal(Vector3.One) };
+part.Material = Material.Metal(Vector3.One);
 using (var frame = panel.Begin(256, 256, identity, Vector4.Zero, Lighting.Custom))
     frame.Draw(group);
 Check(panel.PassCount == startPasses + 3);
@@ -112,6 +113,94 @@ Console.WriteLine("Mesh validation, identity, removal, resize and scope copies p
 if (args is ["--gpu", var driver]) GpuChecks.Run(driver, triangle, indices);
 else if (args.Length != 0) throw new ArgumentException("Expected --gpu <driver> or no options.");
 
+static void VerifyUpdates(object owner, Vertex[] vertices, uint[] elements)
+{
+    using var mesh = new TestMesh(owner);
+    mesh.Index(vertices, elements);
+    using var fast = new TestTarget(owner);
+    using var slow = new TestTarget(owner);
+    var scene = new Scene();
+    var root = scene.Group();
+    var branch = root.Group();
+    var leaf = branch.Add(mesh).Position(Vector3.One).Scale(2).Rotation(Quaternion.Identity);
+    var tail = root.Add(mesh).Position(4, 0, 0);
+    for (int i = 0; i < 1024; i++) root.Add(mesh).Position(i + 5, 0, 0);
+    Check(Unsafe.SizeOf<SceneNode>() <= 16 && Unsafe.SizeOf<MeshBuilder>() < Unsafe.SizeOf<Matrix4x4>());
+    Check(leaf.Position == Vector3.One && leaf.Scale == new Vector3(2));
+    void Draw(TestTarget target, SceneNode outline = default, bool extra = false)
+    {
+        using var frame = target.Begin(240, 128, Matrix4x4.Identity, Vector4.Zero);
+        frame.Draw(scene);
+        if (extra) frame.Mesh(mesh).Draw(Transform.Identity.Translate(2, 0, 0));
+        if (outline.IsAlive) frame.Outline(outline).Draw();
+    }
+
+    Draw(fast, leaf);
+    Draw(slow);
+    long world = scene.WorldUpdates;
+    for (int i = 0; i < 1024; ++i)
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        Draw(fast, leaf);
+        Check(fast.CommandsVisited == 0 && fast.PassCount == 1 && fast.Snapshots == 1);
+        Check(GC.GetAllocatedBytesForCurrentThread() == before);
+    }
+    Check(world == scene.WorldUpdates);
+    leaf.Material = Material.Metal(Vector3.One);
+    Draw(fast);
+    Check(scene.WorldUpdates == world && fast.CommandsVisited == 1 && fast.First.Material == leaf.Material);
+    leaf.Transform = Transform.Identity;
+    branch.Position = Vector3.UnitZ;
+    Check(scene.Pick(new Vector3(0, 0, 2), -Vector3.UnitZ)?.Node == leaf);
+    Draw(fast);
+    Check(fast.First.Transform.Translation == Vector3.UnitZ && fast.CommandsVisited == 1);
+    Check(scene.WorldUpdates - world == 2);
+    Draw(slow);
+    Check(slow.First == fast.First && slow.Snapshots == 1);
+    for (int i = 0; i < 5000; i++)
+    {
+        leaf.Position = new(i, 0, 0);
+        Draw(fast, leaf);
+        Check(fast.CommandsVisited <= 1);
+    }
+    Draw(slow);
+    Check(slow.First == fast.First && slow.Snapshots == 2);
+    branch.Visible = false;
+    Draw(fast, leaf, true);
+    Check(fast.Count == 1026 && fast.Selection.First == 0);
+    branch.Visible = true;
+    Draw(fast, leaf, true);
+    Check(fast.Count == 1027 && fast.Selection.First == 1026);
+    tail.Reparent(branch);
+    Draw(fast, branch);
+    Check(fast.Count == 1026 && fast.Selection.Last - fast.Selection.First == 1);
+    var saved = fast.Selection;
+    Draw(fast, branch);
+    Check(fast.Selection == saved && fast.CommandsVisited == 0);
+    tail.Remove();
+    var next = root.Add(mesh).Position(-2, 0, 0);
+    Draw(fast, next);
+    Check(fast.Count == 1026 && !tail.IsAlive && fast.Selection.First != 0);
+    Draw(fast, tail);
+    Check(fast.Selection.First == 0);
+    using (var frame = fast.Begin(240, 128, Matrix4x4.Identity, Vector4.Zero))
+    {
+        var matrix = Matrix4x4.CreateTranslation(2, 0, 0);
+        var builder = frame.Mesh(mesh).Transform(matrix);
+        matrix.M41 = 7;
+        builder.Material(leaf.Material).Draw();
+        frame.Draw(scene);
+    }
+    Check(fast.First.Transform.M41 == 2 && fast.Count == 1027);
+    Draw(fast);
+    Check(fast.Count == 1026);
+
+    // A retired resource must invalidate a cached hit even if no node was edited.
+    mesh.Dispose();
+    Reject<ObjectDisposedException>(() => Draw(fast));
+    Console.WriteLine("Static scene, incremental replay, mixed draws, group selection and retirement passed.");
+}
+
 static void VerifyHierarchy(object owner, Vertex[] vertices, uint[] elements)
 {
     using var mesh = new TestMesh(owner);
@@ -119,17 +208,17 @@ static void VerifyHierarchy(object owner, Vertex[] vertices, uint[] elements)
     using var panel = new TestTarget(owner);
     var scene = new Scene();
     var root = scene.Group();
-    var arm = root.Group().At(1, 0, 0);
-    var node = arm.Add(mesh).At(-1, 0, 0);
-    var far = scene.Add(mesh).At(0, 0, 1);
+    var arm = root.Group().Position(1, 0, 0);
+    var node = arm.Add(mesh).Position(-1, 0, 0);
+    var far = scene.Add(mesh).Position(0, 0, 1);
     var copy = node;
     Check(copy.IsAlive && node.Parent == arm && node.WorldMatrix == Matrix4x4.Identity);
     Reject<InvalidOperationException>(() => root.Reparent(node));
     Reject<ArgumentException>(() => arm.Reparent(new Scene().Group()));
-    root.Local = Transform.Identity.RotateY(MathF.PI / 2);
+    root.Transform = Transform.Identity.RotateY(MathF.PI / 2);
     Check(Vector3.Distance(arm.WorldMatrix.Translation, -Vector3.UnitZ) < 1e-5f);
-    root.Local = Transform.Identity;
-    node.Local = node.Local with { Scale = new(3, 2, 0.5f) };
+    root.Transform = Transform.Identity;
+    node.Transform = node.Transform with { Scale = new(3, 2, 0.5f) };
     var hit = scene.Pick(Vector3.Zero, Vector3.UnitZ * 2);
     Check(hit is { Distance: 0.25f, Triangle: 0 } && hit.Value.Node == node && hit.Value.Normal == Vector3.UnitZ);
     Check(scene.Pick(Vector3.Zero, Vector3.UnitZ, 0.2f) is null);
@@ -149,10 +238,10 @@ static void VerifyHierarchy(object owner, Vertex[] vertices, uint[] elements)
     var world = node.WorldMatrix;
     node.Reparent(root, keepWorld: true);
     Check(world == node.WorldMatrix && scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == node);
-    arm.Local = Transform.Identity with { Scale = Vector3.Zero };
+    arm.Transform = Transform.Identity with { Scale = Vector3.Zero };
     Reject<InvalidOperationException>(() => node.Reparent(arm, keepWorld: true));
     Check(node.Parent == root);
-    arm.Local = Transform.Identity.RotateY(0.7f) with { Scale = new(1, 2, 3) };
+    arm.Transform = Transform.Identity.RotateY(0.7f) with { Scale = new(1, 2, 3) };
     Reject<InvalidOperationException>(() => node.Reparent(arm, keepWorld: true));
     Check(node.Parent == root);
     var pointer = new PanelPointer(new(0.5f), true, 2);
@@ -178,7 +267,7 @@ static void VerifyHierarchy(object owner, Vertex[] vertices, uint[] elements)
     for (var i = -128; i < 1024; ++i)
     {
         var before = GC.GetAllocatedBytesForCurrentThread();
-        root.At((i & 1) * 0.01f, 0, 0);
+        root.Position((i & 1) * 0.01f, 0, 0);
         far.Visible = (i & 2) == 0;
         using (var frame = panel.Begin(128, 128, Matrix4x4.Identity, Vector4.Zero, pointer: pointer))
         {
@@ -191,22 +280,30 @@ static void VerifyHierarchy(object owner, Vertex[] vertices, uint[] elements)
     root.Remove();
     var replacement = scene.Add(mesh);
     Check(!copy.IsAlive && !arm.IsAlive && copy != replacement && replacement.IsAlive);
-    Reject<InvalidOperationException>(() => copy.At(0, 0, 0));
+    Reject<InvalidOperationException>(() => copy.Position(0, 0, 0));
     Check(scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == replacement);
     replacement.Remove();
     far.Remove();
     Check(scene.Pick(Vector3.Zero, Vector3.UnitZ) is null && !mesh.IsDisposed);
     var carrier = scene.Group();
-    for (int i = 0; i < 128; ++i) carrier.Add(mesh).At(i + 2, 0, 0);
+    for (int i = 0; i < 128; ++i) carrier.Add(mesh).Position(i + 2, 0, 0);
     var moving = carrier.Add(mesh);
     Check(scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == moving);
     for (int i = -128; i < 1024; i++)
     {
         var before = GC.GetAllocatedBytesForCurrentThread();
-        moving.At((i & 1) == 0 ? 0 : -2, 0, 0);
+        moving.Position((i & 1) == 0 ? 0 : -2, 0, 0);
         carrier.Visible = (i & 2) == 0;
         var picked = scene.Pick(Vector3.Zero, Vector3.UnitZ);
         Check((picked?.Node == moving) == ((i & 3) == 0));
+        if (i >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == before);
+    }
+    for (int i = -16; i < 1024; ++i)
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        moving.Remove();
+        moving = carrier.Add(mesh);
+        _ = scene.Pick(Vector3.Zero, Vector3.UnitZ);
         if (i >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == before);
     }
     Console.WriteLine("Hierarchy, picking, stale handles and 1024 moving frames passed at 0 B.");
@@ -234,11 +331,15 @@ sealed class TestMesh(object device) : Mesh(device)
 sealed class TestTarget(object device) : RenderTarget(device)
 {
     internal int Resizes, Count;
-    internal (int, int, float) Selection;
+    internal MeshDraw First;
+    internal (int First, int Last, float Width) Selection;
     protected override void Composite(int first, int last, Vector4 color, float width)
         => Selection = (first, last, width);
     protected override void Resize(int width, int height) => Resizes++;
     protected override void Render(in Matrix4x4 camera, Vector4 background, ReadOnlySpan<MeshDraw> draws)
-        => Count = draws.Length;
+    {
+        Count = draws.Length;
+        First = draws.IsEmpty ? default : draws[0];
+    }
     protected override void Release() { }
 }

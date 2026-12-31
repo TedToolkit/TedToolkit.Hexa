@@ -46,10 +46,10 @@ public readonly record struct Material
 }
 
 /// <summary>Optional key light, environment gain and exposure multiplier.</summary>
-public readonly record struct Lighting(Light Key, float Environment, float Exposure)
+public readonly record struct Lighting(Light Key, float EnvironmentIntensity, float Exposure)
 {
     /// <summary>Optional prefiltered environment. Omit for procedural studio lighting.</summary>
-    public EnvironmentMap? Map { get; init; }
+    public EnvironmentMap? EnvironmentMap { get; init; }
 
     /// <summary>High side light with broad studio reflections.</summary>
     public static Lighting Studio { get; } = new(Light.Directional(new(-0.45f, 0.85f, 0.65f), Vector3.One, 2.6f), 0.9f, 1);
