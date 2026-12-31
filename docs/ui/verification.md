@@ -47,6 +47,11 @@ text entry and a slider in the second column. The same warmed allocation
 gate covers the entire sequence. Guard tests cover cancellation, closed
 children, early reads, sealed stacks and repeated disposal.
 
+Another 1,024-frame allocation check alternates available widths,
+button captions and a conditional third action. It exercises first-frame
+right alignment, wrapping without overlap and the left-to-right batch
+form. Native pointer checks activate Save and Cancel independently.
+
 Nine additional [function workloads](functions.md) check immediate grid,
 row, wrap and stack, a loop alternating 2 and 257 checkboxes, nested
 deferred cells, a spacer row, typed editors and a flexible row input.

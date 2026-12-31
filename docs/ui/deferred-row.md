@@ -11,20 +11,23 @@ The RAII packages keep their targets and do not reference UI.
 Declare a group in a `using` scope. Result methods submit the pending
 controls immediately. Disposal submits whatever remains. Each request
 uses current-frame widths and input, as described in [scope lifetime](scopes.md).
-When multiple actions share a spacer, declare them together.
+After a spacer, test buttons from the right edge inward. Save stays on
+the right even if the Open action is conditional or its label changes.
 
 ```csharp
-RowButton open, save;
 using (var row = new Ui().Row())
 {
     row.Text("Project");
     row.Spacer();
-    open = row.Button("Open");
-    save = row.Button("Save").Disabled(!canSave);
+    if (row.Button("Save").Disabled(!canSave).Clicked())
+        Save();
+    if (row.Button("Open").Clicked())
+        Open();
 }
-if (open.Clicked()) Open();
-if (save.Clicked()) Save();
 ```
+
+If several buttons are already declared at the first request, measure
+that group together in declaration order. See [both examples](functions.md#several-actions-at-the-right-edge).
 
 ## Ownership and sequence
 
@@ -42,7 +45,8 @@ if (save.Clicked()) Save();
    Split extra space by positive weights. An editor has weight one.
    Round cumulative boundaries to avoid accumulating fractional-pixel errors.
    For a narrow row that cannot fit the fixed content and gaps, stack real
-   items vertically and omit spacers. Very wide individual items follow
+   items vertically and omit spacers. A single inline action following a
+   spacer keeps its right anchor even on the next line. Very wide individual items follow
    native window clipping. An empty or spacer-only row submits nothing.
 4. Submit each real item once in declaration order. The renderer owns balanced
    RAII scopes. Native buttons handle press, release, keyboard navigation and

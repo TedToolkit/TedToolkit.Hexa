@@ -11,7 +11,7 @@ public readonly ref partial struct Layout
     public Layout Row(float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
         Nest(LayoutMode.Row, gap, key, span, anchor);
 
-    /// <summary>Share remaining row width between controls declared before the next result request.</summary>
+    /// <summary>Share row width. Test consecutive buttons rightmost first after a spacer.</summary>
     public void Spacer(int weight = 1)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(weight);

@@ -59,6 +59,8 @@ internal sealed partial class LayoutGallery
         actions.Spacer();
         if (actions.Button("Reset settings").Clicked())
             ResetFunctions();
+        if (actions.Button("Clear name").Disabled(_nickname.Length == 0).Clicked())
+            _nickname = "";
     }
 
     private static void Toggle(Layout cell, string title, ref bool value)
@@ -69,12 +71,9 @@ internal sealed partial class LayoutGallery
 
     private void DrawPin(Ui ui)
     {
-        RowButton open, pin;
-        using (var stack = ui.Stack())
-        {
-            open = stack.Button("Open project", minWidth: ImGui.GetContentRegionAvail().X);
-            pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.Right);
-        }
+        using var stack = ui.Stack();
+        var open = stack.Button("Open project", minWidth: ImGui.GetContentRegionAvail().X);
+        var pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.Right);
         if (open.Clicked())
             _notice.Show("Opened project", NoticeDuration);
         if (pin.Clicked())

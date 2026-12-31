@@ -48,23 +48,20 @@ internal sealed class Preferences
             _confirmed = false;
         var count = Convert.ToInt32(_network) + Convert.ToInt32(_display) + Convert.ToInt32(_sound);
         ImGui.Spacing();
-        RowButton reset, save;
         using (var row = ui.Row())
         {
             row.Muted(chinese ? ChineseCount[count] : EnglishCount[count]);
             row.Spacer();
-            reset = row.Button(chinese ? "恢复默认" : "Reset").Ghost();
-            save = row.Button(chinese ? "保存设置" : "Save").Primary();
-        }
-        if (reset.Clicked())
-        {
-            _network = _display = true;
-            _sound = _confirmed = false;
-        }
-        if (save.Clicked())
-        {
-            _saved = current;
-            _confirmed = true;
+            if (row.Button(chinese ? "保存设置" : "Save").Primary().Clicked())
+            {
+                _saved = current;
+                _confirmed = true;
+            }
+            if (row.Button(chinese ? "恢复默认" : "Reset").Ghost().Clicked())
+            {
+                _network = _display = true;
+                _sound = _confirmed = false;
+            }
         }
         if (_confirmed)
             ui.Muted(chinese ? "已保存到当前会话" : "Saved for this session");

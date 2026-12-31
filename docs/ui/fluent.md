@@ -108,20 +108,18 @@ the sample. Only the sample reads this legacy file.
 
 Use ordinary `if` statements. An inline result fixes the positions of
 declared controls and returns the native result immediately. Later controls
-can read the new state. If two buttons share a spacer, declare both before
-testing either. See [scoped layout](scopes.md).
+can read the new state. For a group of actions after a spacer, test
+the rightmost one first. Additional buttons fill the space to its left.
+See [ordering examples](functions.md#several-actions-at-the-right-edge).
 
 ```csharp
-RowButton open, create;
 using (var row = ui.Row())
 {
     row.Text("Files");
     row.Spacer();
-    open = row.Button("Open");
-    create = row.Button("New");
+    if (row.Button("New").Clicked()) Create();
+    if (row.Button("Open").Clicked()) Open();
 }
-if (open.Clicked()) Open();
-if (create.Clicked()) Create();
 ```
 
 ## Editing
@@ -134,17 +132,15 @@ if (ui.Slider("Opacity").Range(0f, 1f).Step(0.05f).Changed(ref opacity))
 if (ui.Select("Theme", themes).Changed(settings.Theme, out var next))
     settings.Theme = next;
 
-RowInput query;
-RowButton go;
 using (var search = ui.Row())
 {
-    query = search.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
-    go = search.Button("Go");
+    var query = search.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
+    var go = search.Button("Go").Clicked();
+    if (query.Changed)
+        keyword = query.Value;
+    if (query.Submitted || go)
+        Search(keyword);
 }
-if (query.Changed)
-    keyword = query.Value;
-if (query.Submitted || go.Clicked())
-    Search(keyword);
 ```
 
 The range determines the slider type. Use endpoints with matching types.

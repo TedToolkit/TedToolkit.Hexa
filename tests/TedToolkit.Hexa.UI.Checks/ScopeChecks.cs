@@ -29,10 +29,11 @@ internal static class ScopeChecks
         var volume = 0;
         var checks = 0;
         var saves = 0;
+        var cancels = 0;
         var pins = 0;
         var tagClicks = 0;
         var count = new Counter();
-        Vector2 check = default, save = default, pin = default, tag = default, input = default, slider = default;
+        Vector2 check = default, cancel = default, save = default, pin = default, tag = default, input = default, slider = default;
         long Frame()
         {
             ImGui.NewFrame();
@@ -62,6 +63,11 @@ internal static class ScopeChecks
                     var response = button.Response();
                     Require(response.Max.X == origin.X + width && response.Min.Y == origin.Y, "right aligned after early read");
                     save = (response.Min + response.Max) / 2;
+                    var other = row.Button("Cancel").Response();
+                    if (other.Clicked) cancels++;
+                    Require(other.Max.X + ImGui.GetStyle().ItemSpacing.X == response.Min.X &&
+                        other.Min.Y == response.Min.Y, "second button consumes spacer on the same line");
+                    cancel = (other.Min + other.Max) / 2;
                 }
                 RowButton last;
                 using (var grid = ui.GridColumns(2))
@@ -129,6 +135,7 @@ internal static class ScopeChecks
         Click(check);
         Require(checks == 1 && enabled && !second, "same-label toggles stay independent");
         Click(save);
+        Click(cancel);
         Click(tag);
         Click(pin);
         Click(slider);
@@ -143,9 +150,106 @@ internal static class ScopeChecks
             var bytes = Frame();
             if (i >= 0 && bytes != 0) throw new Exception($"Scoped UI allocated {bytes} bytes.");
         }
-        Require(checks == 1 && saves == 1 && pins == 1 && tagClicks == 1, "no repeated actions");
+        Require(checks == 1 && saves == 1 && cancels == 1 && pins == 1 && tagClicks == 1, "no repeated actions");
         Guards();
+        CheckActions(io);
         Console.WriteLine($"Scoped controls, same-line edits and native actions passed. {AllocationCheck.Samples} frames allocated 0 managed bytes.");
+    }
+
+    private static void CheckActions(ImGuiIOPtr io)
+    {
+        const string saveLabel = "Save###save";
+        const string longerLabel = "Save workspace###save";
+        var saves = 0;
+        var cancels = 0;
+        Vector2 savePoint = default, cancelPoint = default;
+
+        long Frame(bool narrow = false, bool extra = false, bool longer = false, bool interact = false)
+        {
+            ImGui.NewFrame();
+            try
+            {
+                ImGui.SetNextWindowPos(Vector2.Zero);
+                ImGui.SetNextWindowSize(io.DisplaySize);
+                using var window = ImGuiRaii.Window("Right edge");
+                var ui = new Ui();
+                var label = longer ? longerLabel : saveLabel;
+                var gap = ImGui.GetStyle().ItemSpacing.X;
+                var padding = ImGui.GetStyle().FramePadding.X;
+                var buttonWidth = MathF.Ceiling(ImGui.CalcTextSize(label, true).X + 2 * padding);
+                var titleWidth = ImGui.CalcTextSize("Settings").X;
+                var start = ImGui.GetCursorScreenPos();
+                // Leave exactly enough space for the title, the spacer and the first action.
+                if (narrow)
+                    ImGui.SetCursorScreenPos(start with { X = start.X + ImGui.GetContentRegionAvail().X - titleWidth - 2 * gap - buttonWidth });
+                var origin = ImGui.GetCursorScreenPos();
+                var right = origin.X + ImGui.GetContentRegionAvail().X;
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                using (var row = ui.Row())
+                {
+                    row.Text("Settings");
+                    row.Spacer();
+                    if (interact)
+                    {
+                        if (row.Button(label).Clicked()) saves++;
+                        if (row.Button("Cancel").Clicked()) cancels++;
+                    }
+                    else
+                    {
+                        var save = row.Button(label).Response();
+                        var cancel = row.Button("Cancel").Response();
+                        Require(save.Max.X == right && save.Min.Y == origin.Y, "first action anchored on cold and resized frames");
+                        Require(narrow
+                            ? cancel.Max.X == right && cancel.Min.Y >= save.Max.Y
+                            : cancel.Max.X + gap == save.Min.X && cancel.Min.Y == save.Min.Y,
+                            "place against right edge without moving a previous action");
+                        savePoint = (save.Min + save.Max) / 2;
+                        cancelPoint = (cancel.Min + cancel.Max) / 2;
+                        if (extra)
+                        {
+                            var other = row.Button("Help").Response();
+                            var fits = cancel.Min.X - gap - (other.Max.X - other.Min.X) >= origin.X;
+                            Require(fits
+                                ? other.Max.X + gap == cancel.Min.X && other.Min.Y == cancel.Min.Y
+                                : other.Max.X == right && other.Min.Y >= cancel.Max.Y, "optional third action");
+                        }
+                    }
+                }
+
+                using (var row = ui.Row())
+                {
+                    row.Spacer();
+                    var cancel = row.Button("Cancel");
+                    var save = row.Button("Save");
+                    Require(cancel.Response().Max.X + gap == save.Response().Min.X && save.Max.X == right,
+                        "a declared pair preserves source order within the scope");
+                }
+                return GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+            finally { ImGui.EndFrame(); }
+        }
+
+        void Click(Vector2 point)
+        {
+            io.AddMousePosEvent(point.X, point.Y);
+            Frame(interact: true);
+            io.AddMouseButtonEvent(0, true);
+            Frame(interact: true);
+            io.AddMouseButtonEvent(0, false);
+            Frame(interact: true);
+            Frame(interact: true);
+        }
+
+        Frame();
+        Click(savePoint);
+        Click(cancelPoint);
+        Require(saves == 1 && cancels == 1, "inline right actions run once");
+        for (var i = -AllocationCheck.Warmup; i < AllocationCheck.Samples; i++)
+        {
+            var bytes = Frame(narrow: i % 3 == 0, extra: (i & 1) == 0, longer: (i & 2) == 0);
+            if (i >= 0 && bytes != 0) throw new Exception($"Right actions allocated {bytes} bytes.");
+        }
+        Console.WriteLine($"Inline actions, edge placement, overflow and dynamic labels passed. {AllocationCheck.Samples} frames allocated 0 managed bytes.");
     }
 
     private static void Guards()
@@ -205,7 +309,7 @@ internal static class ScopeChecks
                 row.Spacer();
                 var first = row.Button("Right").Response();
                 var next = row.Button("More").Response();
-                Require(next.Min.Y >= first.Max.Y, "new line after consuming the spacer");
+                Require(next.Min.Y == first.Min.Y && next.Max.X < first.Min.X, "rightmost action stays fixed");
             }
             using (var grid2 = ui.GridColumns(2))
             {

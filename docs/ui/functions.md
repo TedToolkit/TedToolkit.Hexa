@@ -80,46 +80,74 @@ A method can take a `Layout` by value. Finish a child before starting its
 next sibling. Add children through the parent, e.g. `grid.Row()`. Calling
 `ui.Row()` creates a separate root in the native window.
 
-## When a later sibling determines position
+## Several actions at the right edge
 
-Declare all controls sharing the remaining width before asking which
-one was activated. The same rule applies to overlapping layers. A higher
-button takes precedence over the part of the lower button it covers.
+After a spacer, test the rightmost button first. The next one goes
+immediately to its left. Each test runs on this line in the current
+frame. This gives the visual order **Reset, Save** with Save at the edge.
 
 ```csharp
 static bool Actions(Ui ui, ref bool reset)
 {
-    RowButton clear, save;
-    using (var row = ui.Row())
-    {
-        row.Text("Workspace");
-        row.Spacer();
-        clear = row.Button("Reset");
-        save = row.Button("Save");
-    }
+    using var row = ui.Row();
+    row.Text("Workspace");
+    row.Spacer();
+    var save = row.Button("Save").Clicked();
+    reset = row.Button("Reset").Clicked();
+    return save;
+}
+```
+
+In a page method with application commands, call them directly.
+
+```csharp
+static void SettingsActions(Ui ui, ref bool dirty, ref bool saved)
+{
+    using var row = ui.Row();
+    row.Text("Settings");
+    row.Spacer();
+    if (row.Button("Save").Disabled(!dirty).Clicked())
+        saved = true;
+    if (row.Button("Cancel").Clicked())
+        dirty = false;
+}
+```
+
+A button that no longer fits starts another line at the right edge.
+Keep declaring the other buttons even on a click frame. ImGui keyboard
+navigation follows native submission order. If Tab must visit Reset
+before Save, declare both inside the scope before querying either.
+This lets the row measure them together in left-to-right order.
+
+```csharp
+static bool KeyboardOrder(Ui ui, ref bool reset)
+{
+    using var row = ui.Row();
+    row.Spacer();
+    var clear = row.Button("Reset");
+    var save = row.Button("Save");
     reset = clear.Clicked();
     return save.Clicked();
 }
+```
 
+## Overlapping buttons
+
+Declare all layers inside the stack, then test clicks in that same scope.
+The first inline result fixes the bounds of a stack or painted card.
+The top button owns the covered area.
+
+```csharp
 static bool Project(Ui ui, float width, ref bool pinned)
 {
-    RowButton open, pin;
-    using (var stack = ui.Stack())
-    {
-        open = stack.Button("Open project", minWidth: width);
-        pin = stack.Button("Pin", anchor: Anchor.Right);
-    }
+    using var stack = ui.Stack();
+    var open = stack.Button("Open project", minWidth: width);
+    var pin = stack.Button("Pin", anchor: Anchor.Right);
     if (pin.Clicked())
         pinned = !pinned;
     return open.Clicked();
 }
 ```
-
-Both results are available in the same frame. Requesting a result inside
-a stack or a painted card fixes that group's bounds. Declare all its layers
-or contents first. Reading a result after a spacer consumes the available
-space for the controls declared so far. Additional actions can start a new
-line. A control already submitted is never moved or hit-tested twice.
 
 ## Advanced integration
 

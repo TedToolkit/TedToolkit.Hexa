@@ -109,6 +109,7 @@ internal sealed class LayoutData
     internal Vector2 Origin, Extent, Cursor;
     internal int Column, Scope;
     internal float Width;
+    internal float? ActionLeft;
     internal bool OpenPath;
     internal bool Pending;
     internal bool ResumeChild => Submitted > 0 && Span[Submitted - 1].Child is { Pending: true };
@@ -142,6 +143,7 @@ internal sealed class LayoutData
         Submitted = Column = 0;
         Origin = Extent = Cursor = default;
         Width = 0;
+        ActionLeft = null;
         OpenPath = Pending = false;
         HasComponents = false;
         EditCount = ValidationPass = 0;
@@ -198,15 +200,17 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         }
     }
 
-    internal ref readonly RowItem ReadNow()
+    internal ref readonly RowItem Result => ref Read(false);
+
+    internal ref readonly RowItem ReadNow() => ref Read(true);
+
+    private ref readonly RowItem Read(bool request)
     {
         var data = lease.Current();
-        if (data.Root.State == RowState.Collecting && index >= data.Submitted)
+        if (request && data.Root.State == RowState.Collecting && index >= data.Submitted)
             Layout.Flush(data);
         if (data.Root.State is not (RowState.Collecting or RowState.Complete) || index >= data.Submitted)
             throw new InvalidOperationException("The control has no result.");
         return ref data.Span[index];
     }
-
-    internal ref readonly RowItem Result => ref lease.Get(RowState.Complete).Span[index];
 }

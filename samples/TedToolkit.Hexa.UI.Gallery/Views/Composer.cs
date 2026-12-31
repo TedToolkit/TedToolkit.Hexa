@@ -25,27 +25,22 @@ internal sealed class Composer(bool styled)
         ImGui.SeparatorText("Composer");
         ui.Text(title);
         ui.TextArea("##message").Draw(ref _draft);
-        RowButton clear, example, send;
         using (var actions = ui.Row(gap))
         {
-            clear = actions.Button("Clear").Disabled(_draft.Length == 0);
+            var clear = actions.Button("Clear").Disabled(_draft.Length == 0);
+            if (styled) clear.Ghost();
+            if (clear.Clicked()) _draft = "";
+
             actions.Spacer();
-            example = showExample ? actions.Button("Example") : default;
-            send = actions.Button("Send").Disabled(string.IsNullOrWhiteSpace(_draft));
-            if (styled)
+            var send = actions.Button("Send").Disabled(string.IsNullOrWhiteSpace(_draft));
+            if (styled) send.Primary();
+            if (send.Clicked())
             {
-                clear.Ghost();
-                send.Primary();
+                _last = _draft;
+                _draft = "";
             }
-        }
-        if (clear.Clicked())
-            _draft = "";
-        if (showExample && example.Clicked())
-            _draft = "Could we review the layout together?";
-        if (send.Clicked())
-        {
-            _last = _draft;
-            _draft = "";
+            if (showExample && actions.Button("Example").Clicked())
+                _draft = "Could we review the layout together?";
         }
 
         using (var preview = ImGuiRaii.Child("Last local message", new Vector2(0, ImGui.GetTextLineHeightWithSpacing() * PreviewLines)))

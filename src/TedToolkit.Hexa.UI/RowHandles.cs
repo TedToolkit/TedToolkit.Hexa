@@ -48,7 +48,7 @@ public readonly ref struct RowButton
     public Vector2 Max => Response.Max;
 }
 
-/// <summary>The result of a deferred single-line edit, available after the root closes.</summary>
+/// <summary>The result of a deferred single-line edit, available as soon as the editor is submitted.</summary>
 public readonly ref struct RowInput
 {
     private readonly ItemSlot _slot;
@@ -74,7 +74,7 @@ public readonly ref struct LayoutCheckBox
     private readonly ItemSlot _slot;
     internal LayoutCheckBox(ItemSlot slot) => _slot = slot;
 
-    /// <summary>Gets the new value after root submission.</summary>
+    /// <summary>Gets the new value after submission.</summary>
     public bool Value => _slot.Result.Checked;
 
     /// <summary>True when this frame toggled the checkbox.</summary>

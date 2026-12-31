@@ -38,19 +38,17 @@ internal sealed class ConversationList
     {
         var ui = new Ui();
         ImGui.SeparatorText("Conversations");
-        RowInput query;
-        RowButton find;
         using (var row = ui.Row())
         {
-            query = row.Edit(ui.TextInput("##query").Placeholder("Filter by number"), _query);
-            find = row.Button("Find");
-            if (_styled)
-                find.Primary();
+            var query = row.Edit(ui.TextInput("##query").Placeholder("Filter by number"), _query);
+            var find = row.Button("Find");
+            if (_styled) find.Primary();
+            var clicked = find.Clicked();
+            if (query.Changed)
+                _query = query.Value;
+            if (query.Submitted || clicked)
+                Search();
         }
-        if (query.Changed)
-            _query = query.Value;
-        if (query.Submitted || find.Clicked())
-            Search();
 
         const string hint = "10,000 rows   /   Enter to filter";
         if (_styled)

@@ -35,34 +35,33 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
         if (!window)
             return;
 
-        RowButton page, theme, reset;
         using (var header = new Ui().Row())
         {
             header.Text("HEXA   /   UI Gallery");
             header.Spacer();
-            page = header.Button(_showLayouts ? "Chat###page" : "Layouts###page");
-            theme = header.Button(Light ? "Dark theme###theme" : "Light theme###theme");
-            reset = header.Button("Reset").Tooltip("Restore the sample to its initial state");
+            // Keep Tab order left to right and give the page switch initial focus.
+            var page = header.Button(_showLayouts ? "Chat###page" : "Layouts###page");
+            var theme = header.Button(Light ? "Dark theme###theme" : "Light theme###theme");
+            var reset = header.Button("Reset").Tooltip("Restore the sample to its initial state");
             if (styled)
             {
                 theme.Ghost();
                 reset.Danger();
             }
-        }
-        if (page.Clicked())
-        {
-            _showLayouts = !_showLayouts;
-            _transition.Start(PageDuration, Easing.EaseOut);
-        }
-        if (theme.Clicked())
-            Light = !Light;
-        if (reset.Clicked())
-        {
-            Light = false;
-            _conversations.Reset();
-            _composer.Reset();
-            _settings.Reset();
-            _layouts.Reset();
+            if (page.Clicked())
+            {
+                _showLayouts = !_showLayouts;
+                _transition.Start(PageDuration, Easing.EaseOut);
+            }
+            if (theme.Clicked()) Light = !Light;
+            if (reset.Clicked())
+            {
+                Light = false;
+                _conversations.Reset();
+                _composer.Reset();
+                _settings.Reset();
+                _layouts.Reset();
+            }
         }
 
         ImGui.Separator();

@@ -55,8 +55,10 @@ internal static class RowLayout
         var frame = ImGui.GetFrameHeight();
         var hasContent = false;
         var height = 0f;
+        var buttonsOnly = true;
         foreach (ref var item in items)
         {
+            buttonsOnly &= item.Kind == ItemKind.Button;
             if (item.Kind == ItemKind.Spacer) continue;
             item.Size = item.Kind switch
             {
@@ -78,6 +80,10 @@ internal static class RowLayout
             height = Math.Max(height, item.Size.Y);
         }
 
+        if (buttonsOnly && data.ActionLeft is float left)
+            return ContinueActions(data, items, width, gap, left);
+
+        data.ActionLeft = null;
         if (!hasContent) return data.Extent;
         var cursor = data.Cursor;
         var horizontal = Arrange(items, width - cursor.X, gap.X);
@@ -91,6 +97,7 @@ internal static class RowLayout
         {
             if (item.Kind == ItemKind.Spacer)
             {
+                item.Position = cursor;
                 if (horizontal) cursor.X += item.Width + gap.X;
                 continue;
             }
@@ -105,7 +112,42 @@ internal static class RowLayout
             else
                 cursor.Y = data.Extent.Y + gap.Y;
         }
+        // A single result directly after a spacer pins the first button to
+        // the right. Later requests can consume the unused space on its left.
+        if (data.OpenPath && items is [.., { Kind: ItemKind.Spacer }, { Kind: ItemKind.Button }])
+        {
+            data.ActionLeft = horizontal ? items[^2].Position.X : 0;
+            if (!horizontal)
+            {
+                ref var button = ref items[^1];
+                button.Position.X = width - button.Size.X;
+                data.Extent.X = width;
+            }
+        }
         data.Cursor = cursor;
+        return data.Extent;
+    }
+
+    private static Vector2 ContinueActions(LayoutData data, Span<RowItem> items, float width, Vector2 gap, float left)
+    {
+        var previous = data.Span[data.Submitted - 1].Position;
+        var right = previous.X - gap.X;
+        var top = previous.Y;
+        foreach (ref var item in items)
+        {
+            item.Size.X = Math.Min(width, item.Width);
+            if (right - item.Size.X < left)
+            {
+                top = data.Extent.Y + gap.Y;
+                left = 0;
+                right = width;
+            }
+            item.Position = new(right - item.Size.X, top);
+            right = item.Position.X - gap.X;
+            data.Extent.Y = Math.Max(data.Extent.Y, top + item.Size.Y);
+        }
+        data.ActionLeft = left;
+        data.Cursor = new(width + gap.X, top);
         return data.Extent;
     }
 

@@ -44,7 +44,7 @@ public readonly ref partial struct DeferredRow
     /// <summary>Records unformatted single-line text.</summary>
     public void Text(string text, Vector4? color = null) => Content.Text(text, color: color);
 
-    /// <summary>Share remaining width between controls before the next interaction.</summary>
+    /// <summary>Share remaining width. Test consecutive buttons rightmost first after a spacer.</summary>
     public void Spacer(int weight = 1) => Content.Spacer(weight);
 
     /// <summary>Declare a button. Call Clicked() to test it in place.</summary>

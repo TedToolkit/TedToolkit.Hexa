@@ -120,8 +120,13 @@ using (var row = new Ui().Row())
     row.Spacer();
     if (row.Button("Save").Primary().Disabled(!enabled).Clicked())
         Save();
+    if (row.Button("Cancel").Ghost().Clicked())
+        Cancel();
 }
 ```
+
+After a spacer, test the rightmost button first. The next one sits to
+its left. See [button order](docs/ui/functions.md#several-actions-at-the-right-edge).
 
 ## Quick start with RAII
 

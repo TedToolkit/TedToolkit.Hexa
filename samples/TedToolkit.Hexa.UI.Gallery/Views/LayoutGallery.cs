@@ -76,58 +76,45 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
         ui.Draw(_devices);
 
         ImGui.SeparatorText("Wrap   /   Natural button widths");
-        Layout tags;
-        RowButton open, pin;
-        using (var tools = ui.Vertical())
+        using (var tags = ui.Wrap())
         {
-            tags = tools.Wrap();
             for (var i = 0; i < Tags.Length; i++)
             {
                 var tag = tags.Button(Tags[i]);
-                if (styled && i == _selected)
-                    tag.Primary();
+                if (styled && i == _selected) tag.Primary();
+                if (tag.Clicked()) _selected = i;
             }
-            using var stack = tools.Stack();
-            const int ProjectWidthEm = 18;
-            open = stack.Button("Project details", minWidth: ImGui.GetFontSize() * ProjectWidthEm);
-            pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.TopRight);
-            if (styled)
-                pin.Primary();
         }
-        _selected = tags.ClickedIndex ?? _selected;
+        using (var stack = ui.Stack())
+        {
+            const int ProjectWidthEm = 18;
+            var open = stack.Button("Project details", minWidth: ImGui.GetFontSize() * ProjectWidthEm);
+            var pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.TopRight);
+            if (styled) pin.Primary();
+            if (pin.Clicked()) _pinned = !_pinned;
+            if (open.Clicked()) _notice.Show("Opened project", NoticeDuration);
+        }
         _caption[1] = new(Tags[_selected]);
         ui.RichText(_caption);
-        if (pin.Clicked())
-            _pinned = !_pinned;
-        if (open.Clicked())
-            _notice.Show("Opened project", NoticeDuration);
         var amount = _pinProgress.MoveTo(_pinned ? 1 : 0, PinDuration);
         if (amount > 0)
             ImGui.ProgressBar(amount, new Vector2(-1, ImGui.GetTextLineHeight()), "Pinned");
 
         ImGui.SeparatorText("Grid   /   Weighted tracks and spans");
-        RowButton left, right, save, discard;
         using (var tracks = ui.GridColumns([1, 2, 1]))
         {
-            left = tracks.Button("Back");
+            if (tracks.Button("Back").Clicked())
+                _selected = (_selected + Tags.Length - 1) % Tags.Length;
             tracks.Text(Tags[_selected]);
-            right = tracks.Button("Next");
-            save = tracks.Button("Save workspace", span: 2);
-            discard = tracks.Button("Discard");
-            if (styled)
-            {
-                save.Primary();
-                discard.Danger();
-            }
+            if (tracks.Button("Next").Clicked())
+                _selected = (_selected + 1) % Tags.Length;
+            var save = tracks.Button("Save workspace", span: 2);
+            if (styled) save.Primary();
+            if (save.Clicked()) _notice.Show("Saved locally", NoticeDuration);
+            var discard = tracks.Button("Discard");
+            if (styled) discard.Danger();
+            if (discard.Clicked()) Reset();
         }
-        if (left.Clicked())
-            _selected = (_selected + Tags.Length - 1) % Tags.Length;
-        if (right.Clicked())
-            _selected = (_selected + 1) % Tags.Length;
-        if (save.Clicked())
-            _notice.Show("Saved locally", NoticeDuration);
-        if (discard.Clicked())
-            Reset();
         using (var help = ui.Vertical())
             help.Add(_help);
         if (_help.ClickedRun.HasValue)
