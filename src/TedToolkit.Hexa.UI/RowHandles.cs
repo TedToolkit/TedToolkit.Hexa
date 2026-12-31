@@ -2,12 +2,18 @@ using System.Numerics;
 
 namespace TedToolkit.Hexa.UI;
 
+internal struct ButtonData
+{
+    public ButtonBuilder Button;
+    public ButtonResponse Activation;
+}
+
 /// <summary>Configures one queued button before Draw and reads its result afterwards.</summary>
 public readonly ref struct RowButton
 {
-    private readonly RowSlot _slot;
+    private readonly ItemSlot<ButtonData> _slot;
 
-    internal RowButton(RowSlot slot) => _slot = slot;
+    internal RowButton(ItemSlot<ButtonData> slot) => _slot = slot;
 
     private RowButton Set(ButtonBuilder builder)
     {
@@ -40,9 +46,9 @@ public readonly ref struct RowButton
 /// <summary>The result of a deferred single-line edit, available after Draw.</summary>
 public readonly ref struct RowInput
 {
-    private readonly RowSlot _slot;
+    private readonly ItemSlot<RowItem> _slot;
 
-    internal RowInput(RowSlot slot) => _slot = slot;
+    internal RowInput(ItemSlot<RowItem> slot) => _slot = slot;
 
     /// <summary>Native text edit state captured before the next sibling.</summary>
     public TextResponse Response => _slot.Result.Edit;

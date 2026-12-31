@@ -69,15 +69,19 @@ try
     FluentChecks.Run(io);
     CheckGallery(styled: false);
     CheckGallery(styled: true);
+    CheckGallery(styled: true, layouts: true);
+    CheckGallery(styled: true, layouts: true, controls: true);
+    LayoutChecks.Run(io);
+    WidgetChecks.Run(io);
 }
 finally
 {
     ImGui.DestroyContext(context);
 }
 
-static void CheckGallery(bool styled)
+static void CheckGallery(bool styled, bool layouts = false, bool controls = false)
 {
-    var gallery = new Gallery(styled);
+    var gallery = new Gallery(styled, layouts, controls);
     for (var frame = -AllocationCheck.Warmup; frame < AllocationCheck.Samples; frame++)
     {
         ImGui.NewFrame();
@@ -87,14 +91,14 @@ static void CheckGallery(bool styled)
             gallery.Draw();
             var bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             if (frame >= 0 && bytes != 0)
-                throw new InvalidOperationException($"Gallery styled={styled}, frame {frame} allocated {bytes} bytes.");
+                throw new InvalidOperationException($"Gallery styled={styled}, layouts={layouts}, controls={controls}, frame {frame} allocated {bytes} bytes.");
         }
         finally
         {
             ImGui.EndFrame();
         }
     }
-    Console.WriteLine($"Gallery styled={styled} allocated 0 managed bytes in {AllocationCheck.Samples} warmed frames.");
+    Console.WriteLine($"Gallery styled={styled}, layouts={layouts}, controls={controls} allocated 0 managed bytes in {AllocationCheck.Samples} warmed frames.");
 }
 
 static Sample Frame(int width = 600, bool extra = false, bool disabled = false,

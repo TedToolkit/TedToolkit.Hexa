@@ -7,8 +7,14 @@ using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
 
-internal sealed class Gallery(bool styled)
+internal sealed class Gallery(bool styled, bool layouts = false, bool controls = false)
 {
+    private static readonly TimeSpan PageDuration = TimeSpan.FromMilliseconds(160);
+    private readonly LayoutGallery _layouts = new(styled, controls);
+    private Transition _transition;
+    private bool _showLayouts = layouts;
+
+    internal bool Animating => _transition.Running || (_showLayouts && _layouts.Animating);
     private const int WideLayoutEm = 45;
     private const int NarrowListLines = 18;
     private const int NarrowDetailsLines = 34;
@@ -31,6 +37,7 @@ internal sealed class Gallery(bool styled)
         var header = new Ui().Row();
         header.Text("HEXA   /   UI Gallery");
         header.Spacer();
+        var page = header.Button(_showLayouts ? "Chat###page" : "Layouts###page");
         var theme = header.Button(Light ? "Dark theme###theme" : "Light theme###theme");
         var reset = header.Button("Reset").Tooltip("Restore the sample to its initial state");
         if (styled)
@@ -39,6 +46,11 @@ internal sealed class Gallery(bool styled)
             reset.Danger();
         }
         header.Draw();
+        if (page.Clicked)
+        {
+            _showLayouts = !_showLayouts;
+            _transition.Start(PageDuration);
+        }
         if (theme.Clicked)
             Light = !Light;
         if (reset.Clicked)
@@ -47,10 +59,17 @@ internal sealed class Gallery(bool styled)
             _conversations.Reset();
             _composer.Reset();
             _settings.Reset();
+            _layouts.Reset();
         }
 
         ImGui.Separator();
         ImGui.Spacing();
+        using var transition = _transition.FadeIn();
+        if (_showLayouts)
+        {
+            _layouts.Draw();
+            return;
+        }
         var available = ImGui.GetContentRegionAvail();
         var wide = available.X >= ImGui.GetFontSize() * WideLayoutEm;
         using (var pane = ImGuiRaii.Child("Library", new Vector2(wide ? available.X * ListWidthShare : 0,

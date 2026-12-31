@@ -15,8 +15,7 @@ internal struct RowItem
     public ItemKind Kind;
     public string? Label;
     public Vector4? TextColor;
-    public ButtonBuilder Button;
-    public ButtonResponse Activation;
+    public ButtonData Action;
     public TextInputBuilder Editor;
     public TextResponse Edit;
     public int Weight;

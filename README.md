@@ -10,8 +10,9 @@ Choose the smallest package for your app. RAII packages work on their own.
 native appearance. [Styles](src/TedToolkit.Hexa.UI.Styles/README.md) adds color
 extensions and brings in UI transitively. Neither needs a particular window backend.
 
-Start with the [view composition example](docs/ui/fluent.md#compose-views)
-or the [first-frame layout decision](docs/ui/deferred-row.md).
+Start with the [view composition example](docs/ui/fluent.md#compose-views),
+[Grid, Wrap and Stack](docs/ui/composition.md) or the
+[first-frame layout decision](docs/ui/deferred-row.md).
 See [package checks and performance limits](docs/ui/verification.md) before releasing.
 
 ## Repository layout
@@ -41,6 +42,21 @@ library works in an existing ImGui context without SDL3. The gallery defaults
 to native ImGui styling. To try the [optional semantic colors](docs/ui/fluent.md#optional-semantic-colors)
 and the sample's font and spacing preset,
 run `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --styled`.
+
+Use the Layouts button to explore both tabs. The following options also
+start the gallery on a specific example.
+
+```powershell
+dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --layouts --styled
+dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --layouts --narrow
+dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --controls
+dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --markdown
+```
+
+The optional [SDL3 host](src/TedToolkit.Hexa.UI.SDL3/README.md) and
+[Markdown adapter](src/TedToolkit.Hexa.UI.Markdown/README.md) have separate
+preview packages. Build the gallery in Release to create them locally.
+Both are outside the six-package publication list.
 
 ## Packages
 

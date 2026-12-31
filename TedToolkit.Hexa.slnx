@@ -24,6 +24,8 @@
     <Project Path="src/TedToolkit.Hexa.Raii.ImPlot/TedToolkit.Hexa.Raii.ImPlot.csproj" />
     <Project Path="src/TedToolkit.Hexa.Raii.ImPlot3D/TedToolkit.Hexa.Raii.ImPlot3D.csproj" />
     <Project Path="src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.Markdown/TedToolkit.Hexa.UI.Markdown.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.SDL3/TedToolkit.Hexa.UI.SDL3.csproj" />
     <Project Path="src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj" />
   </Folder>
   <Folder Name="/tests/">

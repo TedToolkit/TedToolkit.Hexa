@@ -50,7 +50,8 @@ public ref struct DeferredRow
     public RowButton Button(string label)
     {
         ValidateLabel(label);
-        return new RowButton(Append(new RowItem { Kind = ItemKind.Button, Button = new ButtonBuilder(label) }));
+        ref var item = ref Append(new RowItem { Kind = ItemKind.Button, Action = new() { Button = new(label) } });
+        return new RowButton(new(in _state, ref item.Action));
     }
 
     /// <summary>Queues a flexible single-line input with a hidden ## ID and a value snapshot.</summary>
@@ -58,21 +59,22 @@ public ref struct DeferredRow
     public RowInput Edit(TextInputBuilder editor, string value)
     {
         editor.Validate(value, true);
-        return new RowInput(Append(new RowItem { Kind = ItemKind.Editor, Editor = editor, Label = value, Weight = 1 }));
+        ref var item = ref Append(new RowItem { Kind = ItemKind.Editor, Editor = editor, Label = value, Weight = 1 });
+        return new RowInput(new(in _state, ref item));
     }
 
     /// <summary>Measures and submits the row once, stacking items if the row is too narrow.</summary>
-    public void Draw()
+    public void Draw(float? width = null)
     {
         EnsureCollecting();
         _state = RowState.Drawing;
         Span<RowItem> items = _items[.._count];
         if (!items.IsEmpty)
-            Submit(items, _gap);
+            Submit(items, _gap, Layout.AvailableWidth(width));
         _state = RowState.Complete;
     }
 
-    private static void Submit(Span<RowItem> items, float? gap)
+    private static void Submit(Span<RowItem> items, float? gap, float width)
     {
         var style = ImGui.GetStyle();
         var spacing = gap.HasValue ? new Vector2(gap.Value) : style.ItemSpacing;
@@ -85,7 +87,7 @@ public ref struct DeferredRow
             hasContent = true;
             item.Width = item.Kind switch
             {
-                ItemKind.Button => item.Button.Measure(style.FramePadding.X),
+                ItemKind.Button => item.Action.Button.Measure(style.FramePadding.X),
                 ItemKind.Editor => MathF.Ceiling(ImGui.GetFrameHeight() * MinimumEditorFrameWidths),
                 _ => ImGui.CalcTextSize(item.Label!).X,
             };
@@ -94,7 +96,6 @@ public ref struct DeferredRow
         if (!hasContent)
             return;
 
-        var width = ImGui.GetContentRegionAvail().X;
         var horizontal = RowLayout.Arrange(items, width, spacing.X);
         using var group = ImGuiRaii.Group();
         using var unwrapped = ImGuiRaii.TextWrapPos(-1);
@@ -118,7 +119,7 @@ public ref struct DeferredRow
                     new Ui().Text(item.Label!, item.TextColor);
                     break;
                 case ItemKind.Button:
-                    item.Activation = item.Button.Submit(item.Width);
+                    item.Action.Activation = item.Action.Button.Submit(item.Width);
                     break;
                 case ItemKind.Editor:
                     item.Edit = item.Editor.Submit(item.Label!, horizontal ? item.Width : MathF.Max(1, width));
@@ -127,7 +128,7 @@ public ref struct DeferredRow
         }
     }
 
-    private static void ValidateLabel(string label)
+    internal static void ValidateLabel(string label)
     {
         ArgumentNullException.ThrowIfNull(label);
         if (label.AsSpan().IndexOfAny('\0', '\r', '\n') >= 0)
@@ -135,7 +136,7 @@ public ref struct DeferredRow
     }
 
     [UnscopedRef]
-    private RowSlot Append(RowItem item)
+    private ref RowItem Append(RowItem item)
     {
         EnsureCollecting();
         if (_count == Capacity)
@@ -143,7 +144,7 @@ public ref struct DeferredRow
 
         ref var slot = ref _items[_count++];
         slot = item;
-        return new RowSlot(in _state, ref slot);
+        return ref slot;
     }
 
     private readonly void EnsureCollecting()
@@ -160,18 +161,18 @@ internal enum RowState : byte
     Complete,
 }
 
-internal readonly ref struct RowSlot
+internal readonly ref struct ItemSlot<T>
 {
     private readonly ref readonly RowState _state;
-    private readonly ref RowItem _item;
+    private readonly ref T _item;
 
-    internal RowSlot(ref readonly RowState state, ref RowItem item)
+    internal ItemSlot(ref readonly RowState state, ref T item)
     {
         _state = ref state;
         _item = ref item;
     }
 
-    internal ref RowItem Configuration
+    internal ref T Configuration
     {
         get
         {
@@ -181,7 +182,7 @@ internal readonly ref struct RowSlot
         }
     }
 
-    internal ref readonly RowItem Result
+    internal ref readonly T Result
     {
         get
         {

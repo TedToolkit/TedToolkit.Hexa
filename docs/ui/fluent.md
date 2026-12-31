@@ -44,21 +44,23 @@ values. No view retains a row, stores a delegate or needs a shared UI object.
 
 ## Scope of the API
 
-The [CPUI component sources](https://github.com/DEEIX-AI/cpui/blob/18308d381af0814898cd6e10f7ba81a16f57d48e/crates/cpui/src/ui.rs)
-cover tables, trees, menus, overlays, calendars, rich text and many other
-controls. Hexa currently wraps the controls used by the sample. ImGui still
-owns input, navigation, font metrics and drawing. Use raw ImGui and RAII
-outside deferred rows for features without a Fluent wrapper.
+See [Grid, Wrap and Stack](composition.md) for layout and the
+[interactive control examples](../../samples/TedToolkit.Hexa.UI.Gallery/Views/LayoutGallery.cs)
+for tables, trees, tabs, menus, popups, dialogs, toasts, date and color
+pickers, icons and inline text runs. ImGui owns input, navigation, font
+metrics and drawing. Use raw ImGui and RAII outside deferred rows for
+features without a Fluent wrapper.
 
 ## Idle and wakeup ownership
 
 The host owns event waits and redraws. The gallery blocks on SDL events when
 idle and wakes periodically for an active text caret. It suspends drawing
-while minimized. The planned optional SDL3 host should coalesce worker
-notifications into one wake event, handle missed wakeups and schedule caret
-or animation deadlines. See the DevAgents [scheduler](https://github.com/TedToolkit/DevAgents/blob/a296b7699eeccdcd2ea715df0287d2530ac63523/src/DevAgents.ImGui.Controls/RenderScheduler.cs)
+while minimized. The [optional SDL3 host](../../src/TedToolkit.Hexa.UI.SDL3/DesktopWindow.cs)
+coalesces worker notifications into one wake event, uses a bounded wait
+in case the event queue is full and asks the view whether to animate.
+See the DevAgents [scheduler](https://github.com/TedToolkit/DevAgents/blob/a296b7699eeccdcd2ea715df0287d2530ac63523/src/DevAgents.ImGui.Controls/RenderScheduler.cs)
 and [event loop](https://github.com/TedToolkit/DevAgents/blob/a296b7699eeccdcd2ea715df0287d2530ac63523/src/DevAgents.ImGui.Controls/DesktopWindow.cs).
-Applications with their own render loop keep it. Neither UI package starts a loop.
+Applications with their own render loop keep it. Core UI and Styles never start a loop.
 
 ## Appearance belongs to the host
 

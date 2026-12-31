@@ -32,4 +32,5 @@ after Draw. Rows accept up to 16 items including spacers. They stack on
 overflow. Editing can allocate a new string.
 
 [API and examples](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/fluent.md) ·
+[Grid, Wrap and Stack](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/composition.md) ·
 [Source](https://github.com/TedToolkit/TedToolkit.Hexa) · MIT

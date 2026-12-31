@@ -38,10 +38,12 @@ jobs:
         run: dotnet run --project build/TedToolkit.Hexa.Raii.Generator -c Release
       - name: Build checks and UI packages
         run: dotnet build tests/TedToolkit.Hexa.UI.Checks -c Release
+      - name: Build the desktop gallery and optional packages
+        run: dotnet build samples/TedToolkit.Hexa.UI.Gallery -c Release
       - name: Check native layout, interaction and allocations
         run: dotnet run --project tests/TedToolkit.Hexa.UI.Checks -c Release --no-build
       - name: Verify UI package contents and dependency direction
-        run: ./build/verify-ui-packages.ps1
+        run: ./build/verify-ui-packages.ps1 -IncludeOptional
 
   publish:
     needs: ui-checks

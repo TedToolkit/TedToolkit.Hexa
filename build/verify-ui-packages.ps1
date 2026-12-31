@@ -1,4 +1,5 @@
-# Check the Release packages produced by building the UI checks project.
+# Check the Release packages produced by the checks and optionally the gallery.
+param([switch] $IncludeOptional)
 $ErrorActionPreference = 'Stop'
 
 function Test-HexaPackage([string] $Id, [string[]] $Dependencies) {
@@ -36,3 +37,7 @@ function Test-HexaPackage([string] $Id, [string[]] $Dependencies) {
 
 Test-HexaPackage 'TedToolkit.Hexa.UI' @('TedToolkit.Hexa.Raii.ImGui', 'Hexa.NET.ImGui')
 Test-HexaPackage 'TedToolkit.Hexa.UI.Styles' @('TedToolkit.Hexa.UI')
+if ($IncludeOptional) {
+    Test-HexaPackage 'TedToolkit.Hexa.UI.SDL3' @('TedToolkit.Hexa.UI', 'Hexa.NET.SDL3', 'Hexa.NET.ImGui.Backends.SDL3')
+    Test-HexaPackage 'TedToolkit.Hexa.UI.Markdown' @('TedToolkit.Hexa.UI', 'ktsu.ImGui.Markdown', 'ktsu.ImGui.SyntaxHighlighting')
+}

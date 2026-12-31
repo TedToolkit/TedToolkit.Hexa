@@ -8,9 +8,32 @@ using TedToolkit.Hexa.Raii;
 namespace TedToolkit.Hexa.UI;
 
 /// <summary>Immediate controls in the current ImGui context and visible window.</summary>
-public readonly ref struct Ui
+public readonly ref partial struct Ui
 {
     private const int DefaultTextAreaRows = 3;
+
+    /// <summary>Fits as many equal columns as the minimum width allows.</summary>
+    public Layout Grid(float minWidth, float? gap = null) => new(LayoutMode.Grid, gap, minWidth);
+
+    /// <summary>Starts a fixed count of equal columns.</summary>
+    public Layout GridColumns(int columns, float? gap = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(columns);
+        return new(LayoutMode.Grid, gap, columns: columns);
+    }
+
+    /// <summary>Borrows positive column weights until Draw.</summary>
+    public Layout GridColumns(ReadOnlySpan<int> weights, float? gap = null)
+    {
+        ArgumentOutOfRangeException.ThrowIfZero(weights.Length);
+        return new(LayoutMode.Grid, gap, columns: weights.Length, weights: weights);
+    }
+
+    /// <summary>Flows items to a new line when the next item would overflow.</summary>
+    public Layout Wrap(float? gap = null) => new(LayoutMode.Wrap, gap);
+
+    /// <summary>Layers children within their maximum measured extent.</summary>
+    public Layout Stack() => new(LayoutMode.Stack, null);
 
     /// <summary>Starts a locally measured row.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
