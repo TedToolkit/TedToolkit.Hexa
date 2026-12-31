@@ -118,16 +118,17 @@ using (var row = new Ui().Row())
         UpdateNetwork(enabled);
 
     row.Spacer();
-    if (row.Button("Cancel").Ghost().Clicked())
-        Cancel();
-    if (row.Button("Save").Primary().Disabled(!enabled).Clicked())
-        Save();
+    row.Button("Cancel").Ghost().OnClick(CancelAction);
+    row.Button("Save").Primary().Disabled(!enabled).OnClick(SaveAction);
 }
 ```
 
-The bundled Roslyn generator keeps adjacent fixed-caption actions after
-a spacer in source order, including Tab navigation. Use the .NET 9.0.3xx
-SDK or newer. See [button order and fallback](docs/ui/functions.md#several-actions-at-the-right-edge).
+Use `Clicked()` for immediate input and `OnClick` for a group whose size
+depends on later controls. The latter runs when the root closes, in the
+same frame. Ordinary fields and `OnChange` cover editors without binding
+objects. In a partial class, `[UiAction] void Save()` generates the cached
+`SaveAction` delegate with Roslyn 5.0 or newer. Static handlers also work
+without a generator. See [callbacks and localized actions](docs/ui/functions.md#several-actions-at-the-right-edge).
 
 ## Quick start with RAII
 

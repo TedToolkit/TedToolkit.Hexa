@@ -201,16 +201,16 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
 
     private sealed class ProjectCard(string name, string detail, bool styled) : LayoutComponent
     {
-        private readonly UiState<bool> _enabled = new(true);
+        private bool _enabled = true;
 
-        internal void Reset() => _enabled.Value = true;
+        internal void Reset() => _enabled = true;
 
         public override void Compose(Layout content)
         {
             if (styled)
                 content.AsCard();
             content.Text(name);
-            content.CheckBox(detail, _enabled);
+            content.CheckBox(detail).OnChange(_enabled, this, static (card, value) => card._enabled = value);
         }
 
         internal void DrawStatus()
@@ -219,7 +219,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
             ui.Cell();
             ui.Text(name);
             ui.Cell();
-            ui.Text(_enabled.Value ? "Enabled" : "Disabled");
+            ui.Text(_enabled ? "Enabled" : "Disabled");
         }
     }
 }

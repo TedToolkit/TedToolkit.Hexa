@@ -18,10 +18,13 @@ static bool DrawSettings(Ui ui, ref bool sync)
 
 Call the method inside a visible ImGui window. Results are available on
 the calling line. The closing brace submits remaining controls once.
-The bundled Roslyn 4.14+ generator keeps consecutive fixed-caption
-`if (row.Button("...").Clicked())` actions after `row.Spacer()` in source
-and Tab order. For dynamic captions declare the buttons together before
-testing either. Both styles work inside one scope.
+To collect a responsive group, call `row.Button(caption).OnClick(SaveAction)`
+or `row.CheckBox(label).OnChange(enabled, SetEnabledAction)`. Handlers
+run in registration order after the root submits. Use ordinary fields.
+The optional Roslyn 5.0+ generator creates a cached `SaveAction` for
+`[UiAction] void Save()` in a partial class, and `SetEnabledAction` for
+`[UiAction] void SetEnabled(bool value)`. Static methods and explicit
+state with a static lambda work without generated code.
 See [functions and cells](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/functions.md).
 Reusable `LayoutComponent` instances
 can be added with `grid.Add(view)`. Each gets a stable identity and its

@@ -110,8 +110,7 @@ internal sealed class LayoutData
     internal int Column, Scope;
     internal float Width;
     internal float? ActionLeft;
-    internal float ReservedWidth;
-    internal int FollowingButtons;
+    internal List<LayoutCallback>? Callbacks;
     internal bool OpenPath;
     internal bool Pending;
     internal bool ResumeChild => Submitted > 0 && Span[Submitted - 1].Child is { Pending: true };
@@ -146,8 +145,7 @@ internal sealed class LayoutData
         Origin = Extent = Cursor = default;
         Width = 0;
         ActionLeft = null;
-        ReservedWidth = 0;
-        FollowingButtons = 0;
+        Callbacks?.Clear();
         OpenPath = Pending = false;
         HasComponents = false;
         EditCount = ValidationPass = 0;
@@ -181,6 +179,30 @@ internal enum RowState : byte { Collecting, Closed, Drawing, Complete, Cancelled
 internal readonly ref struct ItemSlot(LayoutLease lease, int index)
 {
     internal void Register() => lease.Get(RowState.Collecting).Root.EditCount++;
+
+    internal void OnClick(Action action) =>
+        Register(action, null, null, static c => ((Action)c.Handler)());
+
+    internal void OnClick<TState>(TState state, Action<TState> action) where TState : class =>
+        Register(action, state, null, static c => ((Action<TState>)c.Handler)((TState)c.State!));
+
+    internal void OnChange<T>(Action<T> action, LayoutEdit<T>.Read read) =>
+        Register(action, null, read, static c => ((Action<T>)c.Handler)(c.Value<T>()));
+
+    internal void OnChange<TState, T>(TState state, Action<TState, T> action, LayoutEdit<T>.Read read)
+        where TState : class =>
+        Register(action, state, read, static c => ((Action<TState, T>)c.Handler)((TState)c.State!, c.Value<T>()));
+
+    private void Register(Delegate handler, object? state, Delegate? reader, Action<LayoutCallback> invoke)
+    {
+        ArgumentNullException.ThrowIfNull(handler);
+        ref var item = ref Configuration;
+        if (item.HasCallback)
+            throw new InvalidOperationException("A control can have only one callback.");
+        item.HasCallback = true;
+        var owner = lease.Data;
+        (owner.Root.Callbacks ??= []).Add(new(owner, index, handler, state, reader, invoke));
+    }
 
     internal void Validate(LayoutData root)
     {

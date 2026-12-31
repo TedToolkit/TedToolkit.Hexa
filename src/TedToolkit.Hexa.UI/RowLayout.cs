@@ -43,6 +43,7 @@ internal struct RowItem
     public bool Disabled;
     public bool Checked;
     public bool Changed;
+    public bool HasCallback;
 }
 
 internal static class RowLayout
@@ -80,47 +81,50 @@ internal static class RowLayout
             height = Math.Max(height, item.Size.Y);
         }
 
-        if (data.FollowingButtons > 0 && data.ReservedWidth == 0 && items is [{ Kind: ItemKind.Button }])
-        {
-            // This group is wider than an empty line. Stack in native submission order.
-            ref var next = ref items[0];
-            next.Size.X = Math.Min(width, next.Width);
-            next.Position = new(width - next.Size.X, data.Extent.Y + gap.Y);
-            data.Extent.Y = next.Position.Y + next.Size.Y;
-            data.Cursor = new(0, data.Extent.Y + gap.Y);
-            data.FollowingButtons--;
-            return data.Extent;
-        }
         if (buttonsOnly && data.ActionLeft is float left)
             return ContinueActions(data, items, width, gap, left);
 
         data.ActionLeft = null;
         if (!hasContent) return data.Extent;
         var cursor = data.Cursor;
-        var afterSpacer = items is [.., { Kind: ItemKind.Spacer }, { Kind: ItemKind.Button }];
-        var reserve = afterSpacer ? data.ReservedWidth : 0;
-        data.ReservedWidth = 0;
-        var stack = reserve > 0 && reserve + items[^1].Width > width;
-        if (!stack) data.FollowingButtons = 0;
-        var available = width - reserve;
-        var horizontal = Arrange(items, available - cursor.X, gap.X);
+        var horizontal = Arrange(items, width - cursor.X, gap.X);
         if (!horizontal && cursor.X > 0)
         {
             cursor = new(0, data.Extent.Y + gap.Y);
-            horizontal = Arrange(items, available, gap.X);
+            horizontal = Arrange(items, width, gap.X);
         }
         if (cursor.X > 0) height = Math.Max(height, data.Extent.Y - cursor.Y);
-        foreach (ref var item in items)
+        var alignRight = false;
+        for (var i = 0; i < items.Length; i++)
         {
+            ref var item = ref items[i];
             if (item.Kind == ItemKind.Spacer)
             {
                 item.Position = cursor;
                 if (horizontal) cursor.X += item.Width + gap.X;
+                else
+                {
+                    // Keep a trailing group together below the title whenever it fits.
+                    var tail = items[(i + 1)..];
+                    alignRight = true;
+                    if (tail.Length > 1 && Arrange(tail, width, gap.X))
+                    {
+                        horizontal = true;
+                        cursor.X = width - gap.X * (tail.Length - 1);
+                        height = 0;
+                        foreach (ref readonly var next in tail)
+                        {
+                            cursor.X -= next.Width;
+                            height = Math.Max(height, next.Size.Y);
+                        }
+                    }
+                }
                 continue;
             }
             if (item.Size == Vector2.Zero) continue;
             item.Size.X = !horizontal && item.Weight > 0 ? width : Math.Min(item.Width, width);
             item.Position = cursor;
+            if (!horizontal && alignRight) item.Position.X = width - item.Size.X;
             if (horizontal && item.Kind == ItemKind.Text)
                 item.Position.Y += MathF.Floor((height - item.Size.Y) / 2);
             data.Extent = Vector2.Max(data.Extent, item.Position + item.Size);
@@ -131,19 +135,8 @@ internal static class RowLayout
         }
         // A single result directly after a spacer pins the first button to
         // the right. Later requests can consume the unused space on its left.
-        if (data.OpenPath && afterSpacer)
-        {
-            if (reserve == 0)
-                data.ActionLeft = horizontal ? items[^2].Position.X : 0;
-            if (!horizontal)
-            {
-                ref var button = ref items[^1];
-                button.Position.X = (stack ? width : available) - button.Size.X;
-                data.Extent.X = Math.Max(data.Extent.X, button.Position.X + button.Size.X);
-                if (reserve > 0 && !stack)
-                    cursor = new(available + gap.X, button.Position.Y);
-            }
-        }
+        if (data.OpenPath && items is [.., { Kind: ItemKind.Spacer }, { Kind: ItemKind.Button }])
+            data.ActionLeft = horizontal ? items[^2].Position.X : 0;
         data.Cursor = cursor;
         return data.Extent;
     }

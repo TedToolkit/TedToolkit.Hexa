@@ -44,7 +44,7 @@ public readonly ref partial struct DeferredRow
     /// <summary>Records unformatted single-line text.</summary>
     public void Text(string text, Vector4? color = null) => Content.Text(text, color: color);
 
-    /// <summary>Share remaining width. The generator measures consecutive fixed-caption actions in source order.</summary>
+    /// <summary>Share remaining width. Use OnClick for a group of trailing actions in source order.</summary>
     public void Spacer(int weight = 1) => Content.Spacer(weight);
 
     /// <summary>Declare a button. Call Clicked() to test it in place.</summary>

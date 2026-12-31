@@ -78,7 +78,7 @@ try
     ComponentChecks.Run(io);
     FunctionChecks.Run(io);
     ScopeChecks.Run(io);
-    GeneratedRowChecks.Run(io);
+    CallbackChecks.Run(io);
 }
 finally
 {
@@ -125,8 +125,7 @@ static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
         var row = ui.Row();
         row.Text("Files");
         row.Spacer();
-        if (extra)
-            row.Button("Open");
+        var open = extra ? row.Button("Open") : default;
         var save = row.Button(caption).Disabled(disabled).Tooltip("Save the file");
         row.Draw();
         var clicked = save.Clicked;
@@ -136,7 +135,8 @@ static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
         ImGui.TextUnformatted("Native item after row");
         Require(ImGui.GetItemRectMin().Y >= save.Max.Y, "advance parent cursor");
         Require(save.Clicked == clicked, "snapshot after another item");
-        return new Sample(save.Max.X == end, save.Min.Y > start.Y && save.Min.X == start.X,
+        return new Sample(save.Max.X == end, extra && save.Min.Y > start.Y && open.Min.Y == save.Min.Y &&
+            open.Max.X + spacing.X == save.Min.X && save.Max.X == end,
             (save.Min + save.Max) / 2, clicked, allocated);
     }
     finally

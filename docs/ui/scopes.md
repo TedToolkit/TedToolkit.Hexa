@@ -2,8 +2,8 @@
 
 The public model is a [scoped layout](functions.md). The native window,
 style and font must stay active until the root closes. Layout does not
-invoke an application delegate, predict hits from the previous frame or
-replay a view to discover its size.
+invoke application handlers during measurement, predict hits from the
+previous frame or replay a view to discover its size.
 
 ## Internal submission sequence
 
@@ -22,34 +22,37 @@ replay a view to discover its size.
    The reference never enters a reusable list. Repeated button reads use
    the same captured response. The application decides when to act on it.
 5. Child disposal closes its declarations. Root disposal finishes pending
-   work once, applies any explicit edits passed to Draw and notifies
+   work once, applies explicit edits, dispatches callbacks and notifies
    components in child-first order. Results expire on the next frame.
    A copied scope shares the same state. Dispose only the owner.
 
 ## Right-aligned actions
 
-The [incremental generator](../../src/TedToolkit.Hexa.UI.Generator/RowGenerator.cs)
-uses semantic symbols to recognize the fixed-caption pattern in the
-[function guide](functions.md#several-actions-at-the-right-edge). It uses
-[Roslyn interceptors](https://github.com/dotnet/roslyn/blob/main/docs/features/interceptors.md)
-to substitute only the call to `Spacer()`. The generated method forwards
-the row and weight and supplies a static array of later captions. The
-package enables interception in `TedToolkit.Hexa.UI.Generated` and carries
-the analyzer under `analyzers/dotnet/roslyn4.14/cs`. No Roslyn assembly
-is required by the rendering application.
+Declare controls and call `OnClick` or `OnChange` to register a handler.
+A single reusable list on the root stores the owning container, slot
+index and delegates. No reference to a caller's local is retained.
+The first registration may allocate. Each control accepts one handler.
+An immediate query such as `Clicked()` submits the current prefix without
+dispatching registered handlers.
 
-At the spacer, the UI measures those captions using the active font,
-frame padding, current row gap and ImGui hidden-label rules. At the first
-click request the row subtracts this reservation from available width.
-Each subsequent button occupies its own position through normal forward
-submission. Oversized groups stack in source order. This works on the
-first frame, after a resize and inside a grid cell.
+The root measures pending siblings using the current font, gap and
+frame padding. A spacer distributes spare width. If a trailing group
+does not fit next to the title, it moves below the title. A group that
+still cannot fit stacks in source order along the right edge.
 
-No hit is predicted. The generated code does not evaluate handlers,
-conditions, styles or editor state. Unsupported patterns retain the
-ordinary spacer. Without a known reservation, consecutive inline requests
-fill its unused space from the right. A group declared before querying
-any action is always measured together in declaration order.
+After native submission, the root applies explicit edits and invokes
+handlers for activated or changed controls in registration order, then
+notifies components. A child closing never dispatches handlers. Changes
+are visible after the root closes. Register editors before a Save action
+if that action reads their new values. Use `Changed(ref value)` when a
+later declaration in this scope depends on the result immediately.
+
+Cancellation discards pending handlers, including activations from an
+earlier inline query. A throwing callback stops dispatch, clears the
+list and propagates the exception. The root is already complete, so
+another disposal cannot repeat earlier commands. Keep the layout
+closed while handling actions. Do not mutate its controls from a callback.
+See [cached actions](functions.md#cached-actions-and-ordinary-fields).
 
 ## Limits
 

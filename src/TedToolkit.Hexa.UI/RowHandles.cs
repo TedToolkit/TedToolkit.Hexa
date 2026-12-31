@@ -35,6 +35,13 @@ public readonly ref struct RowButton
 
     internal ButtonResponse ReadNow() => _slot.ReadNow().Action.Activation;
 
+    /// <summary>Run once on activation after the root has submitted every control.</summary>
+    public void OnClick(Action action) => _slot.OnClick(action);
+
+    /// <summary>Pass a reference to a static handler without capturing it in a closure.</summary>
+    public void OnClick<TState>(TState state, Action<TState> action) where TState : class =>
+        _slot.OnClick(state, action);
+
     /// <summary>Native state captured when the row drew this item.</summary>
     public ButtonResponse Response => _slot.Result.Action.Activation;
 

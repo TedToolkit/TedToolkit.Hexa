@@ -9,7 +9,7 @@ using TedToolkit.Hexa.UI.Themes;
 namespace TedToolkit.Hexa.UI.Gallery;
 
 // Ordinary methods can compose a page. Only the data needs to survive a frame.
-internal sealed class Preferences
+internal sealed partial class Preferences
 {
     private bool _network = true;
     private bool _display = true;
@@ -51,29 +51,22 @@ internal sealed class Preferences
         using (var row = ui.Row())
         {
             row.Muted(chinese ? ChineseCount[count] : EnglishCount[count]);
-            if (chinese)
-            {
-                row.Spacer();
-                if (row.Button("恢复默认").Ghost().Clicked()) ResetDefaults();
-                if (row.Button("保存设置").Primary().Clicked()) Save();
-            }
-            else
-            {
-                row.Spacer();
-                if (row.Button("Reset").Ghost().Clicked()) ResetDefaults();
-                if (row.Button("Save").Primary().Clicked()) Save();
-            }
+            row.Spacer();
+            row.Button(chinese ? "恢复默认" : "Reset").Ghost().OnClick(ResetDefaultsAction);
+            row.Button(chinese ? "保存设置" : "Save").Primary().OnClick(SaveAction);
         }
         if (_confirmed)
             ui.Muted(chinese ? "已保存到当前会话" : "Saved for this session");
     }
 
+    [UiAction]
     private void ResetDefaults()
     {
         _network = _display = true;
         _sound = _confirmed = false;
     }
 
+    [UiAction]
     private void Save()
     {
         _saved = (_network, _display, _sound);

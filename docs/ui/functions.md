@@ -2,7 +2,7 @@
 
 Import `TedToolkit.Hexa.UI` and call these methods inside a visible ImGui
 window. Open a layout with `using`, configure controls in order and use
-normal C# branches for actions. No callback or explicit binding is needed.
+normal C# branches or callbacks for actions. No explicit binding is needed.
 
 ## An action on the same line
 
@@ -82,60 +82,99 @@ next sibling. Add children through the parent, e.g. `grid.Row()`. Calling
 
 ## Several actions at the right edge
 
-Write the actions in the order you want them displayed. Both controls
-use native ImGui input. Tab reaches Cancel first, then Save. A narrow
-row moves the group below the title. If both actions cannot fit even
-there, they stack at the right edge in the same order.
+Use `OnClick` when later siblings affect earlier positions. A method can
+take cached actions as ordinary parameters. The callback runs on the
+same frame when the outermost layout closes. Tab follows declaration
+order. A narrow group moves below the title and stacks at the right edge
+if it still cannot fit.
 
 ```csharp
-static void SettingsActions(Ui ui, ref bool dirty, ref bool saved)
+static void Actions(Ui ui, string cancelText, string saveText, bool showSave,
+    Action cancel, Action save)
 {
     using var row = ui.Row();
     row.Text("Settings");
     row.Spacer();
-    if (row.Button("Cancel").Clicked())
-        dirty = false;
-    if (row.Button("Save").Disabled(!dirty).Clicked())
-        saved = true;
+    row.Button(cancelText).OnClick(cancel);
+    if (showSave)
+        row.Button(saveText).OnClick(save);
 }
 ```
 
-The UI NuGet includes a [Roslyn incremental generator](scopes.md#right-aligned-actions).
-Use a compiler with Roslyn 4.14 or later (for example .NET SDK 9.0.3xx)
-and C# 13 or later. Direct project references in this repository import
-`src/TedToolkit.Hexa.UI.Generator/UseGenerator.props` in the consumer.
-NuGet consumers get this support automatically.
+The layout sees the actual controls, including translated captions and
+conditional siblings. There is no compiler analysis of the layout.
+Use `Clicked()` when the next statement needs the result. It commits the
+pending controls at that point. After a spacer, the first inline button
+occupies the right edge and additional inline buttons fill to its left.
+To keep several actions in source order, register callbacks or declare
+them together before asking for the first result.
 
-The recognized form is a parameterless `row.Spacer();` followed immediately
-by two or more consecutive `if (row.Button("...").Clicked())` statements
-in the same block. Use the same local or parameter for every call. String
-literals and `const string` captions work, including hidden ID suffixes.
-Built-in button modifiers and semantic colors can be chained. Keep the
-handlers independent of the row. Only the captions are read ahead. Disabled
-expressions and the application commands execute in their original order.
-See [Preferences](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
-for separate localized runs.
+## Cached actions and ordinary fields
 
-### Dynamic or conditional actions
-
-A runtime caption, a loop, conditional presence, an unsupported call
-shape or an unavailable generator cannot reliably predict later widths.
-In those cases the original inline behavior places the first requested
-button at the right edge and the next one to its left. For source order
-with dynamic captions, declare the buttons together and test them inside
-the same scope. No callback, replay or post-disposal read is needed.
+The UI package includes a Roslyn 5.0 incremental generator. Annotate a
+method with `[UiAction]` in a partial class to get a private property
+named after the method plus `Action`. The first access creates the delegate.
+Keep the owner alive across frames. Each instance gets its own cache.
+The following example uses only ordinary fields.
 
 ```csharp
-static bool Actions(Ui ui, string resetLabel, string saveLabel, ref bool reset)
+sealed partial class Preferences
 {
-    using var row = ui.Row();
-    row.Spacer();
-    var clear = row.Button(resetLabel);
-    var save = row.Button(saveLabel);
-    reset = clear.Clicked();
-    return save.Clicked();
+    private bool _enabled;
+    private int _volume;
+    private string _name = "";
+    private string _savedName = "";
+
+    [UiAction] private void SetEnabled(bool value) => _enabled = value;
+    [UiAction] private void SetVolume(int value) => _volume = value;
+    [UiAction] private void Rename(string value) => _name = value;
+    [UiAction] private void Save() => _savedName = _name;
+    [UiAction] private void Cancel() => _name = _savedName;
+
+    public void Draw(Ui ui, bool chinese, bool canSave)
+    {
+        using var form = ui.Vertical();
+        form.CheckBox("Network").OnChange(_enabled, SetEnabledAction);
+        form.Slider("Volume").Range(0, 100).OnChange(_volume, SetVolumeAction);
+        form.TextInput("Name").OnChange(_name, RenameAction);
+
+        using var row = form.Row();
+        row.Text(chinese ? "设置" : "Settings");
+        row.Spacer();
+        row.Button(chinese ? "取消" : "Cancel").OnClick(CancelAction);
+        if (canSave)
+            row.Button(chinese ? "保存" : "Save").OnClick(SaveAction);
+    }
 }
 ```
+
+A static method group or a static lambda with an explicit reference
+also works without any generator. For example, inside the same class:
+
+```csharp
+row.Button("Save").OnClick(this, static page => page.Save());
+row.CheckBox("Network").OnChange(_enabled, this,
+    static (page, value) => page._enabled = value);
+```
+
+Passing an instance method directly can allocate a delegate on each
+frame. Capturing a local can allocate a closure as well. Use a cached
+delegate on hot paths. New strings from formatting and actual text edits
+can still allocate.
+
+### Generator requirements
+
+Use Roslyn 5.0 or newer (for example .NET SDK 10 or newer) to compile
+annotated code. The library targets .NET 9. Direct project consumers in
+this repository import `src/TedToolkit.Hexa.UI.Generator/UseGenerator.props`.
+NuGet consumers get the analyzer automatically. The generator uses
+TedToolkit.RoslynHelper to emit a nullable field and a lazy property.
+Each handler must be a synchronous, non-generic void method with zero
+or one by-value parameter. Use unique method names, keep the generated
+names free and declare the containing classes partial. Diagnostic
+`THUI001` reports invalid declarations. See [scope lifetime](scopes.md)
+for ordering and [the gallery](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
+for a complete localized example.
 
 ## Overlapping buttons
 

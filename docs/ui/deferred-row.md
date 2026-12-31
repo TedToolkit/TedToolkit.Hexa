@@ -11,23 +11,20 @@ The RAII packages keep their targets and do not reference UI.
 Declare a group in a `using` scope. Result methods submit the pending
 controls immediately. Disposal submits whatever remains. Each request
 uses current-frame widths and input, as described in [scope lifetime](scopes.md).
-The bundled Roslyn generator lets consecutive actions with constant
-captions share a right-aligned group in source order.
+Register handlers on the current controls to measure the entire group
+together. The root dispatches them once after native submission.
 
 ```csharp
 using (var row = new Ui().Row())
 {
     row.Text("Project");
     row.Spacer();
-    if (row.Button("Open").Clicked())
-        Open();
-    if (row.Button("Save").Disabled(!canSave).Clicked())
-        Save();
+    row.Button("Open").OnClick(OpenAction);
+    row.Button("Save").Disabled(!canSave).OnClick(SaveAction);
 }
 ```
 
-If several buttons are already declared at the first request, measure
-that group together in declaration order. See [both examples](functions.md#several-actions-at-the-right-edge).
+See [cached actions and dynamic captions](functions.md#several-actions-at-the-right-edge).
 
 ## Ownership and sequence
 
@@ -44,9 +41,8 @@ that group together in declaration order. See [both examples](functions.md#sever
    both sides of a spacer. Reserve three frame heights for each editor.
    Split extra space by positive weights. An editor has weight one.
    Round cumulative boundaries to avoid accumulating fractional-pixel errors.
-   For a narrow row that cannot fit the fixed content and gaps, stack real
-   items vertically and omit spacers. A single inline action following a
-   spacer keeps its right anchor even on the next line. Very wide individual items follow
+   When a row cannot fit, move trailing controls below the title. Stack
+   them at the right edge when necessary. Very wide individual items follow
    native window clipping. An empty or spacer-only row submits nothing.
 4. Submit each real item once in declaration order. The renderer owns balanced
    RAII scopes. Native buttons handle press, release, keyboard navigation and

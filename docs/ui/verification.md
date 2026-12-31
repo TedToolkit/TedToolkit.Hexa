@@ -52,12 +52,13 @@ button captions and a conditional third action. It exercises first-frame
 right alignment, wrapping without overlap and the left-to-right batch
 form. Native pointer checks activate Save and Cancel independently.
 
-[Generated row checks](../../tests/TedToolkit.Hexa.UI.Checks/GeneratedRowChecks.cs)
-exercise the compiled interceptors with native mouse and keyboard input.
-They check Tab and Space, natural widths, disabled-expression evaluation,
-nested rows, mixed captions and stacked overflow. Widths alternate on
-each of 1,024 measured submissions. Package verification checks both the
-analyzer DLL and its buildTransitive target.
+[Callback checks](../../tests/TedToolkit.Hexa.UI.Checks/CallbackChecks.cs)
+exercise generated instance and static delegates, native mouse and Tab
+order, mixed conditional controls with alternating languages, nested
+editors, cancellation and exceptions. Three 1,024-frame workloads enforce
+zero managed allocations after warmup. Package verification checks the
+generator and its build-only dependencies and rejects compiler settings
+injected into consuming projects.
 
 Nine additional [function workloads](functions.md) check immediate grid,
 row, wrap and stack, a loop alternating 2 and 257 checkboxes, nested

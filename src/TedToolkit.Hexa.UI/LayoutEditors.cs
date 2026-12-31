@@ -94,6 +94,13 @@ public readonly ref struct LayoutTextInput
         return item.Changed;
     }
 
+    /// <summary>Report the new value once after root submission if the user edited it.</summary>
+    public void OnChange(string value, Action<string> action) => Queue(value).OnChange(action, Read);
+
+    /// <summary>Pass the owner and new value to a static handler without a closure.</summary>
+    public void OnChange<TState>(string value, TState state, Action<TState, string> action) where TState : class =>
+        Queue(value).OnChange(state, action, Read);
+
     /// <summary>Bind a string snapshot for write-back by the owning Draw.</summary>
     public LayoutEdit<string> Bind(ref string value)
     {
@@ -164,6 +171,13 @@ public readonly ref struct LayoutRange<T> where T : unmanaged, INumber<T>
         value = T.CreateChecked(item.Numeric);
         return item.Changed;
     }
+
+    /// <summary>Report the new value once after root submission if the user edited it.</summary>
+    public void OnChange(T value, Action<T> action) => Queue(value).OnChange(action, Read);
+
+    /// <summary>Pass the owner and new value to a static handler without a closure.</summary>
+    public void OnChange<TState>(T value, TState state, Action<TState, T> action) where TState : class =>
+        Queue(value).OnChange(state, action, Read);
 
     /// <summary>Bind a numeric snapshot for write-back by the owning Draw.</summary>
     public LayoutEdit<T> Bind(ref T value)

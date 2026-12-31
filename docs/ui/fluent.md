@@ -31,7 +31,8 @@ static bool DrawDraft(Ui ui, ref string text)
 In the [gallery](../../samples/TedToolkit.Hexa.UI.Gallery/Views/Gallery.cs), the shell owns
 a conversation list, composer and layout settings. The list owns its search
 buffer and selection. The composer receives the selected title and layout
-values. No view retains a row, stores a delegate or needs a shared UI object.
+values. Views retain ordinary state and cached actions across frames.
+Row handles stay local to the draw call.
 
 ## Scope of the API
 
@@ -108,17 +109,17 @@ the sample. Only the sample reads this legacy file.
 
 Use ordinary `if` statements. An inline result fixes the positions of
 declared controls and returns the native result immediately. Later controls
-can read the new state. For consecutive fixed-caption actions after a
-spacer, the bundled generator preserves source and Tab order.
-See [ordering examples](functions.md#several-actions-at-the-right-edge).
+can read the new state. To right-align several controls in source order,
+register their actions before the group closes. Pass cached delegates or
+use the [UiAction generator](functions.md#cached-actions-and-ordinary-fields).
 
 ```csharp
 using (var row = ui.Row())
 {
     row.Text("Files");
     row.Spacer();
-    if (row.Button("Open").Clicked()) Open();
-    if (row.Button("New").Clicked()) Create();
+    row.Button("Open").OnClick(OpenAction);
+    row.Button("New").OnClick(CreateAction);
 }
 ```
 

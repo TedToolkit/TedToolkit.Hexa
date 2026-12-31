@@ -221,7 +221,12 @@ public readonly ref partial struct Layout
     }
 
     /// <summary>Discard any pending controls. Earlier native interactions remain effective.</summary>
-    public void Cancel() => _lease.Get(RowState.Collecting).Root.State = RowState.Cancelled;
+    public void Cancel()
+    {
+        var root = _lease.Get(RowState.Collecting).Root;
+        root.State = RowState.Cancelled;
+        root.Callbacks?.Clear();
+    }
 
     /// <summary>Close a child declaration or submit the remaining controls once.</summary>
     public void Dispose()
@@ -238,7 +243,7 @@ public readonly ref partial struct Layout
     /// <summary>Recursively measures the tree and submits each control once.</summary>
     public Vector2 Draw(float? width = null) => Draw(default(Edits.None), width);
 
-    /// <summary>Submit the root, apply all bound edits and notify components in that order.</summary>
+    /// <summary>Submit the root, apply explicit edits, dispatch callbacks and notify components.</summary>
     public Vector2 Draw<T>(scoped T edits, float? width = null) where T : ILayoutEdits, allows ref struct
     {
         var data = _lease.Get(RowState.Collecting);
@@ -248,6 +253,7 @@ public readonly ref partial struct Layout
         var size = Present(data, width);
         data.State = RowState.Complete;
         edits.Apply();
+        LayoutCallback.Dispatch(data.Callbacks);
         if (data.HasComponents)
             Notify(data);
         return size;

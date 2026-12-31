@@ -69,20 +69,19 @@ is still available for native content with a size the layout cannot infer.
 
 Keep one object per logical view. `Compose` receives an automatically
 measured column. It can nest any number of other views. It describes the UI
-once. Native submission updates the bound state during the root draw.
+once. Registered handlers update ordinary fields after native submission.
 Read persistent state after the root closes. When a sibling needs the
 new value immediately, use a ref overload before declaring that sibling.
 
 ```csharp
 sealed class Setting(string title, string label) : LayoutComponent
 {
-    private readonly UiState<bool> _enabled = new(true);
-    public bool Enabled => _enabled.Value;
+    public bool Enabled { get; private set; } = true;
 
     public override void Compose(Layout content)
     {
         content.Text(title);
-        content.CheckBox(label, _enabled);
+        content.CheckBox(label).OnChange(Enabled, this, static (view, value) => view.Enabled = value);
     }
 }
 
@@ -109,7 +108,7 @@ same view or to preserve identity across replacement. Keep ordinary
 unkeyed containers stable and labels unique within one native scope.
 
 A component can override `OnDrawn(Layout content)` to handle direct
-`content.ClickedIndex` or read its bound values. Notifications run once per
+`content.ClickedIndex` or read fields after callbacks. Notifications run once per
 mount, after native scopes unwind, from children to parents. Never keep a
 layout or response handle in a field. An additional mount of the same
 instance under one parent needs a distinct `key`. Repeating the automatic

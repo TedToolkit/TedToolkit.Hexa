@@ -12,8 +12,17 @@ function Test-HexaPackage([string] $Id, [string[]] $Dependencies) {
     try {
         $required = @("$Id.nuspec", "lib/net9.0/$Id.dll", 'README.md', 'Icon.jpg')
         if ($Id -eq 'TedToolkit.Hexa.UI') {
-            $required += 'analyzers/dotnet/roslyn4.14/cs/TedToolkit.Hexa.UI.Generator.dll'
-            $required += 'buildTransitive/TedToolkit.Hexa.UI.targets'
+            foreach ($assembly in 'TedToolkit.Hexa.UI.Generator', 'TedToolkit.RoslynHelper', 'ZString') {
+                $required += "analyzers/dotnet/roslyn5.0/cs/$assembly.dll"
+            }
+            if ($zip.GetEntry('buildTransitive/TedToolkit.Hexa.UI.targets')) {
+                throw "The UI package must not change the consumer's compiler options."
+            }
+            foreach ($entry in $zip.Entries) {
+                if ($entry.FullName -match '^lib/.*/(Microsoft\.CodeAnalysis.*|TedToolkit\.RoslynHelper|ZString|TedToolkit\.Hexa\.UI\.Generator)\.dll$') {
+                    throw "Unexpected runtime assembly $($entry.FullName)"
+                }
+            }
         }
         foreach ($path in $required) {
             if (!$zip.GetEntry($path)) { throw "$Id is missing $path" }

@@ -10,6 +10,7 @@ internal sealed partial class LayoutGallery
     private int _volume = 50;
     private string _nickname = "";
 
+    [UiAction]
     private void ResetFunctions()
     {
         _network = _alerts = true;
@@ -17,6 +18,12 @@ internal sealed partial class LayoutGallery
         _volume = 50;
         _nickname = "";
     }
+
+    [UiAction]
+    private void Rename(string value) => _nickname = value;
+
+    [UiAction]
+    private void SetVolume(int value) => _volume = value;
 
     private void DrawFunctions(Ui ui)
     {
@@ -47,20 +54,19 @@ internal sealed partial class LayoutGallery
         ImGui.SeparatorText("Stack   /   Separate hit regions");
         DrawPin(ui);
 
-        ImGui.SeparatorText("Editors   /   Update values in place");
+        ImGui.SeparatorText("Editors   /   Apply changes when the form closes");
         using (var form = ui.GridColumns(2))
         {
-            form.TextInput("Nickname").Placeholder("Device name").Changed(ref _nickname);
-            form.Slider("Volume").Range(0, 100).Step(5).Disabled(!_audio).Changed(ref _volume);
+            form.TextInput("Nickname").Placeholder("Device name").OnChange(_nickname, RenameAction);
+            form.Slider("Volume").Range(0, 100).Step(5).Disabled(!_audio).OnChange(_volume, SetVolumeAction);
         }
 
         using var actions = ui.Row();
         actions.Text(_network ? "Connected" : "Offline");
         actions.Spacer();
-        if (actions.Button("Clear name").Disabled(_nickname.Length == 0).Clicked())
-            _nickname = "";
-        if (actions.Button("Reset settings").Clicked())
-            ResetFunctions();
+        if (_nickname.Length > 0)
+            actions.Button("Clear name").OnClick(this, static page => page.Rename(""));
+        actions.Button("Reset settings").OnClick(ResetFunctionsAction);
     }
 
     private static void Toggle(Layout cell, string title, ref bool value)

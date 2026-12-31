@@ -108,6 +108,13 @@ public readonly ref struct LayoutCheck
         return result.Changed;
     }
 
+    /// <summary>Report the new value once after root submission if the user edited it.</summary>
+    public void OnChange(bool value, Action<bool> action) => Queue(value).OnChange(action, Read);
+
+    /// <summary>Pass the owner and new value to a static handler without a closure.</summary>
+    public void OnChange<TState>(bool value, TState state, Action<TState, bool> action) where TState : class =>
+        Queue(value).OnChange(state, action, Read);
+
     /// <summary>Queue a snapshot and retain the destination only in the returned binding.</summary>
     public LayoutEdit<bool> Bind(ref bool value)
     {
