@@ -4,7 +4,13 @@ using TedToolkit.Hexa.UI.Benchmark;
 
 internal static class CostChecks
 {
-    internal static unsafe void Run()
+    internal static void Run()
+    {
+        Run(captions: false);
+        Run(captions: true);
+    }
+
+    private static unsafe void Run(bool captions)
     {
         var context = ImGui.CreateContext();
         try
@@ -13,9 +19,11 @@ internal static class CostChecks
             io.IniFilename = null;
             io.DisplaySize = new(1024, 768);
             io.BackendFlags |= ImGuiBackendFlags.RendererHasTextures;
+            if (captions) CostScenes.ConfigureCaptions(requireFont: false);
             var scenes = new CostScenes();
             foreach (var scene in Enum.GetValues<CostScenes.Scene>())
             {
+                if (CostScenes.Captions.Contains(scene) != captions) continue;
                 scenes.Verify(scene);
                 for (var i = -AllocationCheck.Warmup; i < AllocationCheck.Samples; i++)
                 {

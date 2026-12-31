@@ -85,7 +85,10 @@ internal static class TextMeasurementChecks
     private static void CheckFirstUse(ImFontPtr font)
     {
         string[] labels = ["A#B", "Save#", "###hidden", "保存设置###save", "Réinitialiser##é",
-            "音量 #1", "Menu\tOpen", "Next \U0001F680", "Apply###保存", "OK##a", "OK##b"];
+            "音量 #1", "Menu\tOpen", "Next \U0001F680", "Apply###保存", "OK##a", "OK##b",
+            new string('界', 21), new string('界', 21) + "A", new string('i', 64) + "###保存",
+            "保存当前工作区设置到 Settings-103.json 并重新加载窗口",
+            "将当前工作区的配置恢复为系统默认值并重新启动应用程序###reset"];
         // Draw first so the reference cannot load a missing glyph before the layout.
         // Run again with the glyphs available but the caption history cleared.
         foreach (var size in new[] { 13.25f, 17.5f, 23f })
@@ -118,7 +121,8 @@ internal static class TextMeasurementChecks
         const int capacity = 96;
         LayoutStorage.Release();
         LayoutStorage.Reserve(1, capacity);
-        string[] labels = [Save, Localized, "Änderungen speichern###save", "OK###save", "Apply###save"];
+        string[] labels = [Save, Localized, "Änderungen speichern###save", "OK###save",
+            "保存工作区并重新载入 Settings-103.json 文件###save"];
         int[] counts = [4, 2, 4, 2, 4, 2, capacity / 2, capacity, 2, 4];
         for (var i = -AllocationCheck.Warmup; i < AllocationCheck.Samples; i++)
         {

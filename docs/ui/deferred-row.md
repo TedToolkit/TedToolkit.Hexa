@@ -81,20 +81,21 @@ fallback character or atlas texture generation invalidates all entries.
 Text with a local font size override is always measured under that override.
 The layout recomputes padding, gaps, widths, positions and visibility each time.
 
-Each measurement entry reserves 64 inline bytes for a zero-terminated UTF-8
-caption. For an ordinary button with at most 63 encoded bytes, measurement
-and native submission reuse that encoding. The budget includes the hidden
-ID after `##` or `###`. Longer captions use the complete string through the
-standard Hexa.NET overload. The UTF-8 buffer is pinned only during use.
+Each entry reserves 64 bytes including a terminating zero. This limit
+applies only to reusing encoded bytes. A button or checkbox can use
+the current baked font's advances for a caption of any length. The scan
+stops measuring at the first `##`. Loading a missing advance, encountering
+a control character or reading a UTF-16 surrogate delegates the full
+measurement to ImGui. The scan never retains the advance table across a
+native call. Literal text still uses native measurement.
 
-For an inline button or checkbox label, a miss reads the current baked
-font's glyph advances. The scan stops measuring at the first `##`.
-Plain ASCII bytes are copied during the same scan. Non-ASCII text and
-labels with hidden suffixes use the full UTF-8 encoder. Submission always
-sees the complete label. Missing advances, control characters and UTF-16
-surrogates delegate measurement to ImGui. Loading a glyph can grow the
-native table, so the scan never retains a table pointer across calls.
-Literal text still uses native measurement.
+For short ASCII captions the scan copies bytes as it measures. Non-ASCII
+captions and hidden suffixes use a single bounded UTF-8 conversion when
+the text might fit. The 63-byte budget includes the entire hidden ID.
+Only a completed conversion can be reused. On overflow, submission uses
+the original string through Hexa.NET. This preserves all visible text and
+the full ID even if the buffer ended inside a multibyte character. The
+buffer is pinned only during use.
 
 When updating Hexa.NET.ImGui, check the pinned Dear ImGui 1.92.2b
 [advance calculation](https://github.com/ocornut/imgui/blob/v1.92.2b/imgui_draw.cpp#L5019-L5095),

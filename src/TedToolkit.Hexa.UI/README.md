@@ -57,11 +57,12 @@ a new string.
   the answer. This fixes the pending positions. Use callbacks to preserve
   source order for several buttons after a `Spacer()`.
 
-Layout measures new labels on the current draw. It keeps up to four
-measurements per position with bounded extra storage. Reuse the same
-string instances across frames and language switches. A miss uses current
-glyph advances for short labels and falls back to native measurement for
-missing glyphs. Font and DPI changes invalidate cached measurements.
+Each position can keep up to four caption measurements. Reuse the same
+string instances across frames and language switches. On a miss, button
+and checkbox labels use advances from the active font even when the text
+exceeds the 63-byte UTF-8 buffer. The full label always reaches ImGui.
+Missing glyphs use native measurement on the current draw. Font and DPI
+changes invalidate cached measurements.
 Call `LayoutStorage.InvalidateTextMeasurements()` after editing glyph
 advances or remapping glyphs in place. Call
 `LayoutStorage.Release()` before destroying the context.

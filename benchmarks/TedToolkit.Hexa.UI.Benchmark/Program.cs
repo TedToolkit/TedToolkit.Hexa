@@ -10,7 +10,7 @@ using TedToolkit.Hexa.UI;
 Console.WriteLine($"ButtonBuilder size: {Unsafe.SizeOf<ButtonBuilder>()} bytes, RowButton: {Unsafe.SizeOf<RowButton>()} bytes");
 Console.WriteLine($"WindowBuilder: {Unsafe.SizeOf<WindowBuilder>()} bytes, ChildBuilder: {Unsafe.SizeOf<ChildBuilder>()} bytes");
 Console.WriteLine($"Layout handle: {Unsafe.SizeOf<Layout>()} bytes, window owner: {Unsafe.SizeOf<WindowScope>()} bytes");
-if (args is ["--dynamic" or "--row-stages" or "--cost" or "--events" or "--layout" or "--windows"] or ["--dynamic" or "--row-stages" or "--cost" or "--events" or "--layout" or "--windows", _])
+if (args.Length is 1 or 2 && args[0] is "--captions" or "--dynamic" or "--row-stages" or "--cost" or "--events" or "--layout" or "--windows")
 {
     CostRunner.Run(args);
     return;

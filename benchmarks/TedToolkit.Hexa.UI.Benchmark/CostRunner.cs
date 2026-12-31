@@ -26,6 +26,7 @@ internal static class CostRunner
         host.Setup();
         try
         {
+            if (args[0] == "--captions") CostScenes.ConfigureCaptions(requireFont: true);
             var scenes = new CostScenes();
             if (args[0] == "--row-stages")
             {
@@ -34,6 +35,7 @@ internal static class CostRunner
             }
             CostScenes.Scene[] workloads = args[0] switch
             {
+                "--captions" => CostScenes.Captions,
                 "--windows" => [CostScenes.Scene.Window, CostScenes.Scene.Child, CostScenes.Scene.ReusedChild],
                 "--events" => [CostScenes.Scene.DirectEvents, CostScenes.Scene.Actions, CostScenes.Scene.OneRight, CostScenes.Scene.AllRight],
                 "--dynamic" => [CostScenes.Scene.Translated, CostScenes.Scene.Conditional,

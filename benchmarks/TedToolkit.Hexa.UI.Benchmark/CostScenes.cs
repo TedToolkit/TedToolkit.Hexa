@@ -8,7 +8,12 @@ namespace TedToolkit.Hexa.UI.Benchmark;
 // The checks compile these same workloads without taking a BenchmarkDotNet dependency.
 internal sealed partial class CostScenes
 {
-    internal enum Scene { Toolbar, DirectEvents, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional, Combined, Rotating, Churn, Accented, HiddenId, Window, Child, ReusedChild }
+    internal enum Scene
+    {
+        Toolbar, DirectEvents, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth,
+        Translated, Conditional, Combined, Rotating, Churn, Accented, HiddenId, Window, Child, ReusedChild,
+        Chinese, Mixed, LongChinese, LongMixed, LongEnglish, VeryLong
+    }
 
     private const string Title = "Workspace";
     private const string Settings = "Settings";
@@ -66,6 +71,12 @@ internal sealed partial class CostScenes
         Scene.Churn => _changing[frame % ChurnCycle],
         Scene.Accented => _accented[frame % ChurnCycle],
         Scene.HiddenId => _hidden[frame % ChurnCycle],
+        Scene.Chinese => _chinese[frame % ChurnCycle],
+        Scene.Mixed => _mixed[frame % ChurnCycle],
+        Scene.LongChinese => _longChinese[frame % ChurnCycle],
+        Scene.LongMixed => _longMixed[frame % ChurnCycle],
+        Scene.LongEnglish => _longEnglish[frame % ChurnCycle],
+        Scene.VeryLong => _veryLong[frame % ChurnCycle],
         Scene.Rotating => (frame % 3) switch { 1 => _translated, 2 => _french, _ => _actions },
         _ => _actions,
     };
@@ -130,6 +141,12 @@ internal sealed partial class CostScenes
                 case Scene.Churn:
                 case Scene.Accented:
                 case Scene.HiddenId:
+                case Scene.Chinese:
+                case Scene.Mixed:
+                case Scene.LongChinese:
+                case Scene.LongMixed:
+                case Scene.LongEnglish:
+                case Scene.VeryLong:
                     var labels = Labels(scene, frame);
                     var width = _knownWidth;
                     if (scene != Scene.KnownWidth || width == 0)
@@ -199,6 +216,12 @@ internal sealed partial class CostScenes
             case Scene.Churn:
             case Scene.Accented:
             case Scene.HiddenId:
+            case Scene.Chinese:
+            case Scene.Mixed:
+            case Scene.LongChinese:
+            case Scene.LongMixed:
+            case Scene.LongEnglish:
+            case Scene.VeryLong:
                 using (var row = window.Row(Alignment.End))
                     foreach (var label in Labels(scene, frame))
                         row.Button(label).OnClick(_activate).Draw();
@@ -264,12 +287,15 @@ internal sealed partial class CostScenes
     // Only the untimed preflight copies vertices. Keep the native and fluent inputs identical.
     internal void Verify(Scene scene)
     {
+        var captions = Captions.Contains(scene);
+        if (captions) VerifyCaptions(scene);
         var cycle = scene switch
         {
             Scene.Translated or Scene.Conditional => 2,
             Scene.Combined => 4,
             Scene.Rotating => 3,
             Scene.Churn or Scene.Accented or Scene.HiddenId => ChurnCycle,
+            _ when captions => ChurnCycle,
             _ => 0,
         };
         // Check the very first frame of each transition and the return to the initial state.

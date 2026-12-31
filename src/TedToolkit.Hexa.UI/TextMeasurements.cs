@@ -1,6 +1,7 @@
+using System.Buffers;
 using System.Numerics;
 using System.Runtime.CompilerServices;
-using System.Text;
+using System.Text.Unicode;
 using Hexa.NET.ImGui;
 using TedToolkit.Hexa.Raii;
 
@@ -108,12 +109,8 @@ internal struct TextMeasurements
 
     private readonly unsafe Vector2 MeasureChanged(ref Entry entry, string text, bool hideId)
     {
-        // Each UTF-16 code unit needs at most three UTF-8 bytes, even with
-        // replacement fallback. Leave room for the terminating zero.
-        const int maxBytesPerCodeUnit = 3;
-        entry.Encoded = hideId && (text.Length <= (CaptionBytes - 1) / maxBytesPerCodeUnit ||
-            text.Length < CaptionBytes && Encoding.UTF8.GetByteCount(text) < CaptionBytes);
-        if (!entry.Encoded) return ImGui.CalcTextSize(text, hideId);
+        entry.Encoded = false;
+        if (!hideId) return ImGui.CalcTextSize(text, false);
 
         fixed (byte* caption = entry.Caption)
         {
@@ -127,6 +124,8 @@ internal struct TextMeasurements
             // while copying so ordinary captions need only one pass.
             const int asciiMax = 0x7f;
             var combined = 0;
+            // Capacity limits reuse of UTF-8 bytes, never the measured width.
+            var mayFit = text.Length < CaptionBytes;
             for (var i = 0; i < text.Length; i++)
             {
                 var c = text[i];
@@ -137,13 +136,19 @@ internal struct TextMeasurements
                     break;
                 }
                 if (c >= advances.Size || advances.Data[c] < 0 || c < ' ' || char.IsSurrogate(c))
-                    return MeasureNative(caption, text);
+                {
+                    entry.Encoded = mayFit && TryEncode(caption, text);
+                    return entry.Encoded ? ImGui.CalcTextSize(caption, true) : ImGui.CalcTextSize(text, true);
+                }
                 width += advances.Data[c] * scale;
                 combined |= c;
-                caption[i] = unchecked((byte)c);
+                if (mayFit) caption[i] = unchecked((byte)c);
             }
-            if (combined > asciiMax) Encode(caption, text);
-            else caption[text.Length] = 0;
+            if (mayFit)
+            {
+                entry.Encoded = combined <= asciiMax || TryEncode(caption, text);
+                if (combined <= asciiMax) caption[text.Length] = 0;
+            }
 
             // Match Dear ImGui 1.92.2b CalcTextSize, including fractional scales.
             // https://github.com/ocornut/imgui/blob/v1.92.2b/imgui.cpp#L5522-L5544
@@ -152,16 +157,13 @@ internal struct TextMeasurements
         }
     }
 
-    private static unsafe void Encode(byte* caption, string text)
+    private static unsafe bool TryEncode(byte* caption, string text)
     {
-        var count = Encoding.UTF8.GetBytes(text, new Span<byte>(caption, CaptionBytes));
+        // A partial UTF-8 sequence must never be submitted, even in a hidden ID.
+        var buffer = new Span<byte>(caption, CaptionBytes - 1);
+        if (Utf8.FromUtf16(text, buffer, out _, out var count) != OperationStatus.Done) return false;
         caption[count] = 0;
-    }
-
-    private static unsafe Vector2 MeasureNative(byte* caption, string text)
-    {
-        Encode(caption, text);
-        return ImGui.CalcTextSize(caption, true);
+        return true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

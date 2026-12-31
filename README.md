@@ -102,6 +102,8 @@ automatic placement, overflow handling and stable item IDs.
 
 The following comparisons use five interleaved runs per mode on logical
 processor 12. Each mode compares its own paired native and Fluent frames.
+The fixed workloads, windows and event tables were measured at `00518c2`.
+The dynamic and multilingual scenes were rerun after the caption changes.
 
 | Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -162,31 +164,52 @@ for the effect of changing event subscriptions and the native baseline.
 
 ### Dynamic rows
 
-The four buttons in the last three scenes change every frame. Each
-position cycles through eight strings, twice the maximum history, so
-**every caption lookup misses**. For the ASCII case, median extra UI
-time fell from 256 ns to 113 ns. The storage budget is unchanged.
+`--dynamic 12` uses ImGui's default font. The last three scenes cycle
+eight strings per position and miss on every lookup. All seven medians
+were below 10%. Individual runs reached 11.2% with stable hidden IDs.
 
-`--dynamic 12` uses the same benchmark executable with two UI builds.
-Each percentage is relative to direct ImGui measuring the current labels.
+| Change every frame | Extra UI time | UI delta | CPU frame delta |
+| --- | ---: | ---: | ---: |
+| English ↔ German | +59 ns | +3.5% | +2.1% |
+| Four ↔ two actions | +100 ns | +6.9% | +3.6% |
+| Language and action count vary | +68 ns | +4.1% | +2.5% |
+| English → German → French | +48 ns | +2.7% | +1.6% |
+| Eight sets, ASCII | +155 ns | +9.2% | +5.1% |
+| Eight sets, accents | +126 ns | +6.6% | +3.8% |
+| Eight sets, stable `###` IDs | +164 ns | +9.8% | +5.7% |
 
-| Change every frame | UI delta at `f3a8965` | UI delta now | Extra UI time now | CPU frame delta now |
-| --- | ---: | ---: | ---: | ---: |
-| English ↔ German | +6.1% | +3.4% | +49 ns | +1.7% |
-| Four ↔ two actions | +9.6% | +6.9% | +82 ns | +3.6% |
-| Language and action count vary | +6.6% | +3.8% | +49 ns | +1.9% |
-| English → German → French | +5.0% | +2.3% | +35 ns | +1.3% |
-| Eight sets, ASCII | +18.6% | +8.2% | +113 ns | +4.4% |
-| Eight sets, accents | +14.7% | +5.2% | +79 ns | +3.0% |
-| Eight sets, stable `###` IDs | +16.9% | +8.7% | +122 ns | +4.8% |
+See the [earlier dynamic row comparison](docs/ui/verification.md#dynamic-row-comparison)
+for the change in native calls and the original stage timings.
 
-All seven medians were below 10%. Individual runs reached 10.3%.
-See [run ranges and first-frame checks](docs/ui/verification.md#dynamic-row-comparison).
+### Chinese and long captions
 
-A new short label uses glyph advances from the current ImGui font when
-available. For plain ASCII, the same pass writes the button's UTF-8 bytes.
-Missing glyphs and longer captions still use native measurement on that
-draw. ImGui handles every button, including its ID, keyboard and mouse input.
+`--captions 12` uses Microsoft YaHei at 16 px on a 3840 × 768 viewport.
+Every caption changes every frame. Eight versions per position exceed
+the four-entry history. Both paths draw four right-aligned buttons, or
+two for the longest labels. All text is visible. The same benchmark
+executable ran against the checkpoint and the updated UI.
+
+| Workload | UTF-8 bytes per label | UI delta at `9e5dece` | UI delta now | Extra UI time now | CPU frame delta now |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Chinese | 13–18 | +58.7% | +2.7% | +60 ns | +1.6% |
+| Chinese and English | 12–23 | +60.0% | +4.1% | +92 ns | +2.8% |
+| Long Chinese | 67–84 | +14.1% | −8.3% | −374 ns | −6.3% |
+| Long Chinese and English | 64–71 | +15.0% | −6.2% | −284 ns | −4.9% |
+| Long English | 64–69 | +15.4% | +1.3% | +49 ns | +0.9% |
+| Two long mixed captions | 166–192 | +11.5% | −12.5% | −600 ns | −9.7% |
+
+The highest UI overhead in these 30 measurements was +4.7%. The old
+short Chinese result varied from +1.7% to +62.3%. See the
+[full ranges and runtime diagnostic](docs/ui/verification.md#chinese-and-long-captions).
+Negative values mean Fluent took less time than the direct implementation,
+which calls `CalcTextSize` on each string before drawing the buttons.
+
+Set `HEXA_CJK_FONT` to a local font path if Microsoft YaHei is unavailable.
+The current font supplies glyph advances for both short and long labels.
+The 63-byte limit only affects reuse of encoded bytes. Overflow sends
+the complete string to ImGui. Missing glyphs use native measurement on
+that draw. Fonts and strings are ready before timing. First-use geometry
+is checked separately.
 
 Reuse the same string instances across frames. A new instance with equal
 text is a miss. Each position keeps up to four measurements, with at most
@@ -202,7 +225,8 @@ See [cache lifetime](docs/ui/deferred-row.md#text-measurement-lifetime).
 
 The [paired benchmark](benchmarks/TedToolkit.Hexa.UI.Benchmark/CostScenes.cs)
 ran in Release on Windows x64 with .NET 11.0.1, one logical processor and
-a 1024 × 768 viewport. UI time includes window entry and exit. CPU frame
+a 1024 × 768 viewport except for `--captions`. UI time includes window
+entry and exit. CPU frame
 time adds `NewFrame` and `Render`. No GPU or OS presentation is involved.
 `--cost` alternates 20 pairs of 2,048 frames after warmup. The controls
 are idle. CI compares geometry and requires **0 B of managed allocations**
@@ -215,6 +239,7 @@ dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --win
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --events
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --layout
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --dynamic
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --captions
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --row-stages
 ```
 

@@ -169,7 +169,8 @@ handles each measured 16 B. The previous option values measured 80 B
 and 104 B. The native window owner is 16 B including its copy guard.
 These are value sizes, not allocation counts or bytes copied by the JIT.
 
-The table reports five runs per mode, interleaving windows, events, layout, dynamic and cost.
+The `00518c2` table reports five runs per mode, interleaving windows,
+events, layout, dynamic and cost.
 The event and layout modes use 160 alternating pairs of 256 frames per run.
 The event benchmark compares eight direct buttons and four right-aligned
 buttons. Both sides check right presses on the same items. This replaces
@@ -198,7 +199,69 @@ and check zero managed bytes on each frame. Busy and hidden scopes have
 separate coverage. Direct controls and layout submission are compared
 in the [README](../../README.md#cost-compared-with-direct-imgui).
 
+### Chinese and long captions
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --captions 12
+```
+
+The [scenes](../../benchmarks/TedToolkit.Hexa.UI.Benchmark/CaptionScenes.cs)
+load Microsoft YaHei (`msyh.ttc`) at 16 px by default. Set `HEXA_CJK_FONT`
+to a local font path to test a different typeface. Timing requires a font
+covering every character in the workload. The allocation and geometry suite
+can run with fallback glyphs on machines without a Chinese font and reports
+that condition. The measurements below used Microsoft YaHei.
+
+Windows x64, .NET 11.0.1 Release, logical processor 12. Five passes
+alternated the order of the same executable with the `9e5dece` and updated
+UI assemblies. Each scene uses 160 alternating pairs of 256 frames per
+pass. Each percentage is relative to that run's native implementation.
+Ranges include all five runs. UI time covers window submission. CPU frame
+time also includes frame setup and draw data generation.
+
+| Scene | UTF-8 bytes | Old UI delta | Old range | New UI delta | New range | Extra UI time now | CPU frame delta now |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chinese | 13–18 | +58.7% | +1.7% to +62.3% | +2.7% | +2.1% to +4.1% | +60 ns | +1.6% |
+| Mixed | 12–23 | +60.0% | +3.1% to +63.4% | +4.1% | +2.2% to +4.7% | +92 ns | +2.8% |
+| LongChinese | 67–84 | +14.1% | +8.2% to +14.5% | −8.3% | −8.6% to −7.6% | −374 ns | −6.3% |
+| LongMixed | 64–71 | +15.0% | +8.9% to +16.1% | −6.2% | −7.0% to −5.8% | −284 ns | −4.9% |
+| LongEnglish | 64–69 | +15.4% | +9.2% to +16.1% | +1.3% | +0.6% to +2.1% | +49 ns | +0.9% |
+| VeryLong | 166–192 | +11.5% | +5.5% to +11.8% | −12.5% | −13.4% to −12.2% | −600 ns | −9.7% |
+
+Every button cycles eight distinct strings in the same position. Even on
+return, the four-entry caption history misses. The font already has the
+glyphs during timing. The 3840 × 768 viewport fits four labels, or two
+in VeryLong. All bytes belong to visible text. The two longest labels
+describe workspace synchronization and recovery in Chinese and mixed text.
+The same prebuilt strings and primary callbacks are used on both sides.
+The direct implementation measures each caption every frame.
+
+**Runtime sensitivity.** The old short-caption measurements split into
+widely separated groups. In one separate diagnostic pass with
+`DOTNET_TieredCompilation=0`, Chinese and Mixed measured +3.5% and +4.2%
+at the checkpoint, then +4.4% and +5.0% after the change. This suggests
+sensitivity to JIT compilation. It does not isolate a single cause.
+The five-pass table uses default runtime settings throughout.
+
+**Measurement and encoding.** Previously a label over 63 UTF-8 bytes
+went straight to native measurement. The updated scan uses available
+glyph advances across the whole visible string regardless of buffer size.
+It no longer counts UTF-8 bytes in a separate pass. If a bounded encoding
+does not fit, submission uses the complete original string. The cache size
+is unchanged. The negative deltas apply to this specific baseline.
+A caller with precomputed widths or encoded text has a different cost.
+
+Preflight compares the vertices, UVs, colors and draw counts on each
+transition and return. [First-use checks](../../tests/TedToolkit.Hexa.UI.Checks/TextMeasurementChecks.cs)
+draw before querying native widths, including 63 and 64 UTF-8 bytes,
+long visible text, hidden IDs and fractional sizes. Each of the six
+scenes requires zero managed bytes on every warmed pair for 1,024 pairs.
+
 ### Dynamic row comparison
+
+This historical comparison is for the short-caption implementation at
+`00518c2`. See the [current dynamic rows](../../README.md#dynamic-rows)
+for the latest run.
 
 ```powershell
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --dynamic 12
@@ -206,8 +269,8 @@ dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --row
 ```
 
 On Windows x64, .NET 11.0.1 Release, logical processor 12, we used the
-same benchmark executable with the UI assemblies from `f3a8965` and this
-revision. The builds alternated order across five passes. Each run compares
+same benchmark executable with the UI assemblies from `f3a8965` and
+`00518c2`. The builds alternated order across five passes. Each run compares
 160 pairs of 256 frames per scene after warmup. Direct ImGui measures the
 visible labels each frame. Both paths use the same prebuilt strings and
 primary actions. Percentages are medians of within-run deltas. The two
