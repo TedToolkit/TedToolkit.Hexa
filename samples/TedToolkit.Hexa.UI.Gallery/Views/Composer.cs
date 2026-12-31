@@ -20,7 +20,7 @@ internal sealed class Composer(bool styled)
         ui.Separator("Composer");
         ui.Text(title);
         ui.TextArea("##message").Draw(ref _draft);
-        using (var actions = ui.Row().Gap(gap).Draw())
+        using (var actions = ui.Row().Gap(gap))
         {
             var clear = actions.Button("Clear").Disabled(_draft.Length == 0);
             if (styled) clear.Ghost();
@@ -38,7 +38,7 @@ internal sealed class Composer(bool styled)
                 _draft = "Could we review the layout together?";
         }
 
-        using var preview = ui.Child().Height(ui.LineHeight * PreviewLines).Draw();
+        using var preview = ui.Child(ChildOptions.Default.Height(ui.LineHeight * PreviewLines));
         preview.WrappedText(_last ?? "No messages yet");
     }
 }

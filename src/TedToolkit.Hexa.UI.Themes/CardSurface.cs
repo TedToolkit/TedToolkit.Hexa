@@ -13,7 +13,7 @@ public static class CardSurface
     public static void AsCard(this Layout content) => content.Surface(Panel);
 
     /// <summary>Add a vertical card and declare its children directly.</summary>
-    public static LayoutBuilder Card(this Layout parent) => parent.Column().Surface(Panel);
+    public static Layout Card(this Layout parent) => parent.Column().Surface(Panel);
 
     private sealed class CardPanel : LayoutSurface
     {

@@ -8,7 +8,7 @@ using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 
 var ui = Ui.Current;
-using (var actions = ui.Row().Draw())
+using (var actions = ui.Row())
 {
     if (actions.Button("Clear").Danger().Clicked())
         Clear();

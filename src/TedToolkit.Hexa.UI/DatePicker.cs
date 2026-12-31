@@ -32,7 +32,7 @@ public sealed class DatePicker
             ShowMonth(new DateOnly(value.Year, value.Month, 1));
 
         using var id = ImGuiRaii.ID(label);
-        var navigation = Ui.Current.Row().Draw();
+        var navigation = Ui.Current.Row();
         var previous = navigation.Button("<").Disabled(_month == DateOnly.MinValue);
         navigation.Spacer();
         navigation.Text(_heading!);

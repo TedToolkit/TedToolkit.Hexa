@@ -15,7 +15,7 @@ Register handlers on the current controls to measure the entire group
 together. The root dispatches them once after native submission.
 
 ```csharp
-using (var row = Ui.Current.Row().Draw())
+using (var row = Ui.Current.Row())
 {
     row.Text("Project");
     row.Spacer();
@@ -26,6 +26,14 @@ using (var row = Ui.Current.Row().Draw())
 
 See [cached actions and dynamic captions](functions.md#several-actions-at-the-right-edge).
 
+## Simplicity and consistency
+
+Keep ordinary declarations short. All containers enter through a factory
+and close through `using`. Fluent options configure that same scope.
+Every callback uses an `On...` name. Keep a synchronous query only when
+the next statement needs its answer. Never require a response snapshot
+to handle an event. See the [API principles](fluent.md#design-principles).
+
 ## Compatibility rule
 
 Every supported declaration must work whether or not an optimization applies.
@@ -35,7 +43,7 @@ Never replay application code, wait for the next frame or require a caller
 to opt out when a spacer, conditional sibling or width change appears.
 
 - `Spacer()` shares the remaining width. It introduces no event queue.
-  `Clicked()`, `Changed(ref value)` and `Response()` submit the pending
+  `Clicked()` and `Changed(ref value)` submit the pending
   prefix and return the native result on that line.
 - After a spacer the first immediate button can claim the right edge.
   Another immediate button then uses space to its left or wraps below.
@@ -85,7 +93,7 @@ Call `LayoutStorage.Release()` before destroying the context.
 4. Submit each real item once in declaration order. The renderer owns balanced
    RAII scopes. Native buttons handle press, release, keyboard navigation and
    disabled state. Keep their return value and the layout rectangle.
-   Only query additional native state for [requested snapshots](fluent.md#button-results-on-demand).
+   Query a secondary press only for [registered events](fluent.md#button-events).
    Use stable native IDs (`###` suffixes for translated labels and an outer
    `ImGuiRaii.ID` for repeated rows). No second hit map or shifted draw vertices.
 5. Keep prior results stable. Request a result with `Clicked()` or

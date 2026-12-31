@@ -1,4 +1,5 @@
 using System.Numerics;
+using LayerAnchor = TedToolkit.Hexa.UI.Anchor;
 using System.Runtime.CompilerServices;
 
 using Hexa.NET.ImGui;
@@ -50,39 +51,38 @@ public readonly ref partial struct Layout
 
     internal Layout(LayoutData data) => _lease = new(data, data.Generation);
 
-    /// <summary>Configure a row before entering its scope with Draw.</summary>
-    public RowBuilder Row() => new(new LayoutBuilder(LayoutMode.Row, _lease));
+    /// <summary>Configure a row in the current scope.</summary>
+    public Layout Row() => Layout.Open(LayoutMode.Row, _lease);
 
     /// <summary>Configure row alignment. Equivalent to Row().Align(alignment).</summary>
-    public RowBuilder Row(Alignment alignment) => Row().Align(alignment);
+    public Layout Row(Alignment alignment) => Layout.Open(LayoutMode.Row, _lease, alignment: alignment);
 
-    /// <summary>Configure a grid before entering its scope with Draw.</summary>
-    public GridBuilder Grid() => new(new LayoutBuilder(LayoutMode.Grid, _lease));
+    /// <summary>Configure a grid in the current scope.</summary>
+    public Layout Grid() => Layout.Open(LayoutMode.Grid, _lease);
 
     /// <summary>Configure a grid with equal columns. Equivalent to Grid().Columns(columns).</summary>
-    public GridBuilder Grid(int columns) => Grid().Columns(columns);
+    public Layout Grid(int columns) => Layout.Open(LayoutMode.Grid, _lease, columns: columns);
 
-    /// <summary>Configure a wrap before entering its scope with Draw.</summary>
-    public LayoutBuilder Wrap() => new(LayoutMode.Wrap, _lease);
+    /// <summary>Configure a wrap in the current scope.</summary>
+    public Layout Wrap() => Layout.Open(LayoutMode.Wrap, _lease);
 
-    /// <summary>Configure a stack before entering its scope with Draw.</summary>
-    public LayoutBuilder Stack() => new(LayoutMode.Stack, _lease);
+    /// <summary>Configure a stack in the current scope.</summary>
+    public Layout Stack() => Layout.Open(LayoutMode.Stack, _lease);
 
-    /// <summary>Configure a column before entering its scope with Draw.</summary>
-    public LayoutBuilder Column() => new(LayoutMode.Column, _lease);
+    /// <summary>Configure a column in the current scope.</summary>
+    public Layout Column() => Layout.Open(LayoutMode.Column, _lease);
 
     /// <summary>Advance to a measured cell with no separate submission step.</summary>
     public Layout Cell(int span = 1, Anchor anchor = default, int? key = null) =>
-        new LayoutBuilder(LayoutMode.Column, _lease, key, span, anchor).Draw();
+        Open(LayoutMode.Column, _lease, key, span, anchor);
 
     /// <summary>Paint this container with a reusable padded background.</summary>
-    public void Surface(LayoutSurface surface)
+    public Layout Surface(LayoutSurface surface)
     {
-        if (_lease.Data is null) return;
+        if (_lease.Data is null) return this;
         ArgumentNullException.ThrowIfNull(surface);
-        var data = _lease.Get(RowState.Collecting);
-        if (data.Submitted > 0) throw new InvalidOperationException("Set the surface before reading any results.");
-        data.Surface = surface;
+        Configure().Surface = surface;
+        return this;
     }
 
     /// <summary>Compose a view using its own identity or an optional stable mount key.</summary>
@@ -376,14 +376,14 @@ public readonly ref partial struct Layout
         var center = new Vector2(MathF.Floor(space.X / 2), MathF.Floor(space.Y / 2));
         return anchor switch
         {
-            Anchor.Top => new(center.X, 0),
-            Anchor.TopRight => new(space.X, 0),
-            Anchor.Left => new(0, center.Y),
-            Anchor.Center => center,
-            Anchor.Right => new(space.X, center.Y),
-            Anchor.BottomLeft => new(0, space.Y),
-            Anchor.Bottom => new(center.X, space.Y),
-            Anchor.BottomRight => space,
+            LayerAnchor.Top => new(center.X, 0),
+            LayerAnchor.TopRight => new(space.X, 0),
+            LayerAnchor.Left => new(0, center.Y),
+            LayerAnchor.Center => center,
+            LayerAnchor.Right => new(space.X, center.Y),
+            LayerAnchor.BottomLeft => new(0, space.Y),
+            LayerAnchor.Bottom => new(center.X, space.Y),
+            LayerAnchor.BottomRight => space,
             _ => Vector2.Zero,
         };
     }
@@ -472,16 +472,9 @@ public readonly ref partial struct Layout
 
     private static void SubmitButton(LayoutData data, int index, ref ButtonData action, float width)
     {
-        if (action.Capture)
-        {
-            var response = action.Button.Submit(width);
-            var responses = LayoutStorage.Responses;
-            action.ResponseIndex = responses.Count;
-            responses.Add(response);
-            action.Clicked = response.Clicked;
-        }
-        else
-            action.Clicked = action.Button.Activate(width);
+        action.Clicked = action.ListenRight
+            ? action.Button.ActivateBoth(width, action.Button.Running, out action.RightClicked)
+            : action.Button.Activate(width);
         if (action.Clicked)
             data.ClickedIndex = index;
     }

@@ -46,14 +46,14 @@ For long lists, virtualize rows first and lay out each visible row separately.
 ## Nested declarations
 
 ```csharp
-using var root = Ui.Current.Grid().Columns(2).Draw();
-using (var tags = root.Wrap().Draw())
+using var root = Ui.Current.Grid(2);
+using (var tags = root.Wrap())
 {
     for (var i = 0; i < labels.Length; i++)
         if (tags.Button(labels[i]).Clicked())
             Select(i);
 }
-using var badge = root.Stack().Draw();
+using var badge = root.Stack();
 badge.Button("Inbox");
 badge.Text("3", anchor: Anchor.TopRight);
 ```
@@ -92,7 +92,7 @@ sealed class SettingsPage : LayoutComponent
 
     public override void Compose(Layout content)
     {
-        using var grid = content.Grid().Columns(2).Draw();
+        using var grid = content.Grid(2);
         grid.Add(_network);
         grid.Add(_display);
     }
@@ -110,7 +110,7 @@ unkeyed containers stable and labels unique within one native scope.
 A component can override `OnDrawn(Layout content)` to handle direct
 `content.ClickedIndex` or read fields after callbacks. Notifications run once per
 mount, after native scopes unwind, from children to parents. Never keep a
-layout or response handle in a field. An additional mount of the same
+layout or button handle in a field. An additional mount of the same
 instance under one parent needs a distinct `key`. Repeating the automatic
 mount is rejected. Use distinct instances when independent values are needed.
 
@@ -122,7 +122,7 @@ private int _volume = 50;
 
 private void DrawAudio(Ui ui)
 {
-    using var form = ui.Column().Draw();
+    using var form = ui.Column();
     form.TextInput("Device").Placeholder("System default").Changed(ref _name);
     form.Slider("Volume").Range(0, 100).Step(5).Changed(ref _volume);
 }
@@ -136,11 +136,11 @@ a result handle without writable state.
 
 ## Grid
 
-`Grid().Columns(3).Draw()` fixes the column count. `Grid().Weights(Tracks).Draw()` uses
+`Grid(3)` fixes the column count. `Grid().Weights(Tracks)` uses
 positive relative widths. Store fixed weights once, for example as
 `private static readonly int[] Tracks = [1, 2, 1];`. A collection expression
 at the call site can allocate on .NET 8 before tiered optimization.
-`Draw()` consumes the span and stores prefix sums in reusable layout storage. Spans wrap as a unit and clamp to the current
+`Weights()` consumes the span and stores prefix sums in reusable layout storage. Spans wrap as a unit and clamp to the current
 column count. A row advances by its tallest item. Responsive grids recalculate
 from the current content width on every submission.
 
@@ -149,8 +149,7 @@ using var grid = window.Grid()
     .MinWidth(240)
     .MaxColumns(4)
     .HorizontalGap(12)
-    .VerticalGap(16)
-    .Draw();
+    .VerticalGap(16);
 ```
 
 A grid defaults to one column. The last call to `Columns`, `Weights` or
@@ -161,7 +160,7 @@ into reusable storage. Cells can then outlive the input span within the frame.
 ## Wrap
 
 ```csharp
-using var tags = Ui.Current.Wrap().Draw();
+using var tags = Ui.Current.Wrap();
 tags.Button("Design").Ghost();
 tags.Button("Test");
 if (tags.Button("Release").Primary().Clicked()) Release();
@@ -174,7 +173,7 @@ the available width. Use `Row` for a weighted spacer or a flexible editor.
 ## Stack
 
 ```csharp
-using var stack = Ui.Current.Stack().Draw();
+using var stack = Ui.Current.Stack();
 stack.Add(_avatar);
 stack.Text("3", anchor: Anchor.TopRight);
 ```

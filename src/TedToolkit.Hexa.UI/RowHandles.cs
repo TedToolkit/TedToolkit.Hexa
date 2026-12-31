@@ -6,8 +6,8 @@ internal struct ButtonData
 {
     public ButtonBuilder Button;
     public bool Clicked;
-    public bool Capture;
-    public int ResponseIndex;
+    public bool ListenRight;
+    public bool RightClicked;
 }
 
 /// <summary>Configure a button and request its result in place or after scope exit.</summary>
@@ -48,15 +48,32 @@ public readonly ref struct RowButton
         return this;
     }
 
-    /// <summary>Keep the native response for a later read without submitting the row now.</summary>
-    public RowButton CaptureResponse()
+    /// <summary>Register a native right press without submitting the row.</summary>
+    public RowButton OnRightClick(Action action)
     {
-        if (!_slot.Skipped) _slot.Configuration.Action.Capture = true;
+        _slot.OnRightClick(action);
         return this;
     }
 
+    /// <summary>Disable this button while its secondary command runs.</summary>
+    public RowButton OnRightClick(AsyncAction action)
+    {
+        if (_slot.Skipped) return this;
+        ArgumentNullException.ThrowIfNull(action);
+        _slot.OnRightClick(action);
+        Button.Running |= action.IsRunning;
+        return this;
+    }
+
+    /// <summary>Register both button events and continue with the parent layout.</summary>
+    public Layout OnClick(Action action, Action onRightClick) =>
+        OnRightClick(onRightClick).OnClick(action);
+
+    /// <summary>Disable both events while the primary command runs.</summary>
+    public Layout OnClick(AsyncAction action, Action onRightClick) =>
+        OnRightClick(onRightClick).OnClick(action);
+
     internal bool ClickedNow() => _slot.ReadNow().Action.Clicked;
-    internal ButtonResponse ReadNow() => _slot.Response(submit: true);
 
     /// <summary>Show an alternate label during asynchronous execution.</summary>
     public RowButton BusyText(string text)
@@ -74,7 +91,7 @@ public readonly ref struct RowButton
     {
         if (_slot.Skipped) return default;
         ArgumentNullException.ThrowIfNull(action);
-        Button.Running = action.IsRunning;
+        Button.Running |= action.IsRunning;
         return _slot.OnClick(action, static command => command.Execute());
     }
 
@@ -84,9 +101,6 @@ public readonly ref struct RowButton
     /// <summary>Pass a reference to a static handler without capturing it in a closure.</summary>
     public Layout OnClick<TState>(TState state, Action<TState> action) where TState : class =>
         _slot.OnClick(state, action);
-
-    /// <summary>Read the result requested by CaptureResponse or an earlier Response() call.</summary>
-    public ButtonResponse Response => _slot.Response(submit: false);
 
     /// <summary>Whether the native button was activated in this draw.</summary>
     public bool Clicked => _slot.Result.Action.Clicked;
@@ -136,7 +150,4 @@ public static class LayoutInteraction
 {
     /// <summary>Submit pending siblings and return the captured click.</summary>
     public static bool Clicked(this RowButton button) => button.ClickedNow();
-
-    /// <summary>Submit pending siblings and return the native response.</summary>
-    public static ButtonResponse Response(this RowButton button) => button.ReadNow();
 }

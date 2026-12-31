@@ -4,34 +4,45 @@ This implements the next step of [#22](https://github.com/TedToolkit/TedToolkit.
 on top of the [first-frame layout decision](deferred-row.md). The caller
 owns the ImGui context, event loop, theme and application state.
 
-## Windows, cells and chaining
+## Design principles
 
-Configure a container, then call `Draw()` in a `using` statement.
-Creating a builder does not enter ImGui, allocate a layout slot or change
-the cursor. A control's terminal call returns the current level. A container's
-`Draw()` returns the new scope. `Cell()` advances within a grid directly.
+**Simplicity and consistency are API requirements.** A container name
+enters a scope. Close it with `using`. Configure the scope fluently.
+`Cell()` advances to a child. Reserve `Draw()` for leaf controls that need
+a terminal operation. Use `On...` to describe events. A result method
+such as `Clicked()` answers a question on the calling line. A valid
+declaration keeps working across internal layout optimizations.
+
+A row, grid, column, wrap or stack is a live handle. Copies share the same
+state. Start another scope for an independent configuration. Pass reusable
+`WindowOptions` or `ChildOptions` into the factory so native Begin sees
+every option and consumes the close flag immediately, even for an empty
+scope. No reference to the flag is retained.
+
 Only use `Submit()` on an open layout when you need its final size, a
 specific width or explicit stack edits before the end of the scope.
+
+## Windows, cells and chaining
 
 A window or child owns the matching native
 end call. The outer layout submits remaining items when its scope closes.
 
 ```csharp
-using var window = Ui.Window("Workspace").Draw(ref open);
-using var child = window.Child().Border().Draw();
+using var window = Ui.Window("Workspace", ref open);
+using var child = window.Child(ChildOptions.Default.Border());
 child.Separator("Settings").CheckBox("Network").Draw(ref network);
-using (var grid = child.Grid().Columns(2).Draw())
+using (var grid = child.Grid(2))
 {
     grid.Cell().Heading("Sound").CheckBox("Alerts").Draw(ref alerts);
     grid.Cell().Heading("Display").Slider("Scale").Range(75, 200).Draw(ref scale);
 }
-using var row = child.Row().Draw();
+using var row = child.Row();
 row.Text("Ready").Spacer().Button("Save").Primary().OnClick(SaveAction);
 ```
 
 `Heading` and `Primary` come from Styles. For initial sizing use
-`using var window = Ui.Window("Workspace").Size(800, 560).Draw(ref open);`.
-For a full viewport use `Ui.Window("Workspace").FillViewport().Borderless().Draw()`.
+`using var window = Ui.Window("Workspace", ref open, WindowOptions.Default.Size(800, 560));`.
+For a full viewport use `Ui.Window("Workspace", WindowOptions.Default.FillViewport().Borderless())`.
 Omit the open flag to hide the close button. An optional integer child key
 preserves identity when sibling order changes.
 
@@ -64,7 +75,7 @@ end rows and grids. A measured editor's `Draw(ref value)` writes back on
 the calling line. A measured button's `Draw()` finishes its declaration and
 returns its parent, preserving the ability to measure later siblings. For
 existing code using explicit edits, layout `Submit(edits)` submits a whole root.
-Use `Clicked()`, `Changed(ref value)` or `Response()` for results.
+Use `Clicked()` or `Changed(ref value)` for a result on the calling line.
 
 Editors take scoped references to caller data. Button palette extensions
 accept a readonly reference to the builder. Fluent configuration still
@@ -72,47 +83,41 @@ returns an immutable value. Keep mutable native layout scopes in one
 local and avoid copying them into helpers. Returning a reference to a
 temporary builder would outlive the expression that created it.
 
-## Button results on demand
+## Button events
 
-A measured button records its click bit and layout rectangle by default.
-This is enough for `Draw()`, `OnClick(...)` and `Clicked()`. Tooltips still
-perform their own hover and keyboard checks. To branch on more information,
-ask for the full result when declaring the button.
-
-```csharp
-using var row = window.Row().Draw();
-var result = row.Button("Inspect").Response();
-if (result.RightClicked) ShowMenu(result.Max);
-if (result.Clicked) Inspect();
-```
-
-When siblings need to be measured together, mark just the button you
-want to inspect. `CaptureResponse()` keeps the layout open.
+Use `OnClick` for native activation, including keyboard activation, and
+`OnRightClick` for a secondary mouse press. The combined overload works
+for a window, a child and a measured layout.
 
 ```csharp
-RowButton save;
-using (var row = window.Row().Align(Alignment.End).Draw())
-{
-    row.Button("Cancel").OnClick(CancelAction);
-    save = row.Button("Save").CaptureResponse();
-    save.OnClick(SaveAction);
-}
-if (save.Response.Hovered) ShowSaveHint();
+using var row = window.Row();
+row.Text("Settings").Spacer();
+var cancel = row.Button("Cancel");
+var save = row.Button("Save");
+cancel.OnClick(CancelAction, onRightClick: ExplainCancelAction);
+save.OnClick(SaveAction, onRightClick: ExplainSaveAction);
 ```
 
-**Migrating existing calls.** An unrequested full response cannot be reconstructed after
-another item has replaced ImGui's last item. Calling `Response()` after
-`Clicked()`, a sibling's early submission, or root disposal throws
-`InvalidOperationException` unless the button requested capture before that
-submission. The `Response` property only reads an existing snapshot.
-Prefer one `Response()` call and branch on its `Clicked` field when both
-are needed. Repeated reads of a captured result never resubmit a button.
+Register both before requesting a result. Each button has its own event
+bits. The root submits siblings in source order and dispatches registered
+events once before leaving this frame. A direct window button invokes
+its handler at the call site. For a secondary action alone, use
+`window.Button("Options").OnRightClick(MenuAction);`. A measured button
+also allows `button.OnRightClick(MenuAction).OnClick(SaveAction);`.
+A disabled or busy button accepts neither action. The right press fires
+once on press. Holding or releasing it does not repeat the event.
 
-The passive `Clicked`, `Min` and `Max` properties remain available after
-submission without opting in. `Min` and `Max` describe the assigned layout
-rectangle. For exact native bounds, use the returned `ButtonResponse`.
-Snapshots live in a reusable render-thread list indexed by the handle.
-Its capacity grows on demand. Handles expire at the frame boundary.
+Use `if (row.Button("Details").Clicked()) expanded = !expanded;` if the
+next declaration depends on that result. The pending prefix is submitted
+immediately. After a spacer this can put the first queried button at the
+right edge. Prefer callbacks when a trailing group must stay in source order.
+
+**Migration.** Button `Response()`, `CaptureResponse()` and the full snapshot
+type have been removed. Replace a right-click test with `OnRightClick`,
+a primary action with `OnClick` and hover help with `Tooltip`. A submitted
+layout button keeps its click bit and assigned `Min` and `Max`. For custom
+native state queries use a direct ImGui control in a native cell. Text input
+still has its own typed edit result.
 
 ## Compose views
 
@@ -129,7 +134,7 @@ using TedToolkit.Hexa.UI.Styles;
 static bool DrawDraft(Ui ui, ref string text)
 {
     ui.TextArea("##draft").Draw(ref text);
-    using var row = ui.Row().Draw();
+    using var row = ui.Row();
     if (row.Button("Clear").Ghost().Clicked())
         text = "";
     row.Spacer();
@@ -192,7 +197,7 @@ ui.Muted("Only you can see this draft.");
 if (ui.Button("Preview").Ghost().Clicked())
     Preview();
 
-using (var actions = ui.Row().Draw())
+using (var actions = ui.Row())
 {
     if (actions.Button("Clear").Danger().Clicked()) Clear();
     actions.Spacer();
@@ -216,14 +221,14 @@ the sample. Only the sample reads this legacy file.
 
 ## Interaction timing
 
-Use ordinary `if` statements. An inline result fixes the positions of
+Use events for actions and `if` for decisions. An inline result fixes the positions of
 declared controls and returns the native result immediately. Later controls
 can read the new state. To right-align several controls in source order,
 register their actions before the group closes. Pass cached delegates or
 use the [UiAction generator](functions.md#cached-actions-and-ordinary-fields).
 
 ```csharp
-using (var row = ui.Row().Draw())
+using (var row = ui.Row())
 {
     row.Text("Files");
     row.Spacer();
@@ -242,7 +247,7 @@ if (ui.Slider("Opacity").Range(0f, 1f).Step(0.05f).Changed(ref opacity))
 if (ui.Select("Theme", themes).Changed(settings.Theme, out var next))
     settings.Theme = next;
 
-using (var search = ui.Row().Draw())
+using (var search = ui.Row())
 {
     var query = search.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
     var go = search.Button("Go").Clicked();
@@ -269,7 +274,7 @@ IME confirmation and Shift+Enter.
 
 ## Lifetime and cost
 
-Style and ID pushes use short RAII scopes. Read the native item response
+Style and ID pushes use short RAII scopes. The renderer checks registered events
 before showing a tooltip. Label suffixes and parent keys carry stable
 identity across conditional siblings. Long lists use a struct enumerator
 over native clipping. Keep the pitch fixed and include vertical spacing.

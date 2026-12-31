@@ -15,11 +15,24 @@ public readonly ref partial struct Ui
     /// <summary>Stateless access to the current native window or cell. Does not open a window.</summary>
     public static Ui Current => default;
 
-    /// <summary>Configure a top-level window. Draw opens it with an optional close flag.</summary>
-    public static WindowBuilder Window(string title) => new(title);
+    /// <summary>Enter a native window immediately, including an empty one.</summary>
+    public static WindowScope Window(string title, scoped in WindowOptions options = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(title);
+        return new(ImGuiRaii.Window(title, options.Prepare()));
+    }
 
-    /// <summary>Configure a scrolling child in the current window or native cell.</summary>
-    public ChildBuilder Child() => default;
+    /// <summary>Consume the close flag during Begin. No reference escapes into the scope.</summary>
+    public static WindowScope Window(string title, scoped ref bool open, scoped in WindowOptions options = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(title);
+        if (!open) return new WindowScope(default(ImGuiRaii.WindowDisposable0));
+        var visible = ImGui.Begin(title, ref open, options.Prepare());
+        return new WindowScope(new ImGuiRaii.WindowDisposable0(visible, entered: true));
+    }
+
+    /// <summary>Enter a child in the active window.</summary>
+    public WindowScope Child(scoped in ChildOptions options = default) => options.Open();
 
     /// <summary>Whether the current UI scope accepts controls.</summary>
     public bool Visible => !WindowScope.Hidden;
@@ -66,26 +79,26 @@ public readonly ref partial struct Ui
         return this;
     }
 
-    /// <summary>Configure a row before entering its scope with Draw.</summary>
-    public RowBuilder Row() => new(new LayoutBuilder(LayoutMode.Row));
+    /// <summary>Configure a row in the current scope.</summary>
+    public Layout Row() => Layout.Open(LayoutMode.Row);
 
     /// <summary>Configure row alignment. Equivalent to Row().Align(alignment).</summary>
-    public RowBuilder Row(Alignment alignment) => Row().Align(alignment);
+    public Layout Row(Alignment alignment) => Layout.Open(LayoutMode.Row, alignment: alignment);
 
-    /// <summary>Configure a grid before entering its scope with Draw.</summary>
-    public GridBuilder Grid() => new(new LayoutBuilder(LayoutMode.Grid));
+    /// <summary>Configure a grid in the current scope.</summary>
+    public Layout Grid() => Layout.Open(LayoutMode.Grid);
 
     /// <summary>Configure a grid with equal columns. Equivalent to Grid().Columns(columns).</summary>
-    public GridBuilder Grid(int columns) => Grid().Columns(columns);
+    public Layout Grid(int columns) => Layout.Open(LayoutMode.Grid, columns: columns);
 
-    /// <summary>Configure a wrap before entering its scope with Draw.</summary>
-    public LayoutBuilder Wrap() => new(LayoutMode.Wrap);
+    /// <summary>Configure a wrap in the current scope.</summary>
+    public Layout Wrap() => Layout.Open(LayoutMode.Wrap);
 
-    /// <summary>Configure a stack before entering its scope with Draw.</summary>
-    public LayoutBuilder Stack() => new(LayoutMode.Stack);
+    /// <summary>Configure a stack in the current scope.</summary>
+    public Layout Stack() => Layout.Open(LayoutMode.Stack);
 
-    /// <summary>Configure a column before entering its scope with Draw.</summary>
-    public LayoutBuilder Column() => new(LayoutMode.Column);
+    /// <summary>Configure a column in the current scope.</summary>
+    public Layout Column() => Layout.Open(LayoutMode.Column);
 
     /// <summary>Creates an immediate button. Use ### for a stable hidden ID.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

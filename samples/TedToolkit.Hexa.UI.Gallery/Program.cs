@@ -64,9 +64,9 @@ internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bo
         {
             var size = ImGui.GetIO().DisplaySize / 2;
             var open = true;
-            using var window = Ui.Window("Markdown").Size(size.X, size.Y).Draw(ref open);
+            using var window = Ui.Window("Markdown", ref open, WindowOptions.Default.Size(size.X, size.Y));
             if (window.Visible)
-                _notes.Draw("# Hexa UI\n\n**Optional package** with a cached document.\n\n```csharp\nusing var cards = Ui.Current.Grid().Columns(3).Draw();\n```");
+                _notes.Draw("# Hexa UI\n\n**Optional package** with a cached document.\n\n```csharp\nusing var cards = Ui.Current.Grid().Columns(3);\n```");
             if (!open)
                 _notes = null;
         }

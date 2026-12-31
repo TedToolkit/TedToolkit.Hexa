@@ -23,7 +23,7 @@ public partial class ButtonBenchmarks
                 ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize);
                 var window = ImGuiRaii.Window("Benchmark");
                 var b = Stopwatch.GetTimestamp();
-                var row = Ui.Current.Row().Draw();
+                var row = Ui.Current.Row();
                 var c = Stopwatch.GetTimestamp();
                 AddButton(row);
                 var d = Stopwatch.GetTimestamp();

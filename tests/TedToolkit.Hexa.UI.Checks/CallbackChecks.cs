@@ -57,7 +57,7 @@ internal sealed partial class CallbackChecks
                 var start = ImGui.GetCursorScreenPos();
                 var previous = evaluations;
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                using (var row = ui.Row().Draw())
+                using (var row = ui.Row())
                 {
                     if (!narrow) row.Text("Settings");
                     row.Spacer();
@@ -150,9 +150,9 @@ internal sealed partial class CallbackChecks
                 var previous = calls;
                 var before = GC.GetAllocatedBytesForCurrentThread();
                 RowButton first, last;
-                using (var grid = Ui.Current.Grid().Columns(1).Draw())
+                using (var grid = Ui.Current.Grid().Columns(1))
                 {
-                    using var row = grid.Row().Draw();
+                    using var row = grid.Row();
                     row.Text(chinese ? "设置" : "Settings");
                     row.Spacer();
                     first = row.Button(chinese ? "取消" : "Cancel");
@@ -199,9 +199,9 @@ internal sealed partial class CallbackChecks
                 input = slider + Vector2.UnitY * (line + title);
                 var before = GC.GetAllocatedBytesForCurrentThread();
                 var enabled = _enabled;
-                using (var root = Ui.Current.Column().Draw())
+                using (var root = Ui.Current.Column())
                 {
-                    using (var child = root.Row().Draw())
+                    using (var child = root.Row())
                         child.CheckBox("Enabled").OnChange(enabled, ToggleAction);
                     root.Slider("Volume").Range(0, 100).Step(5).OnChange(_volume, VolumeAction);
                     root.TextInput("Name").OnChange(_name, this, static (owner, value) => owner._name = value);
@@ -249,7 +249,7 @@ internal sealed partial class CallbackChecks
             ImGui.SetNextWindowSize(io.DisplaySize);
             using var window = ImGuiRaii.Window("Callback lifetime");
             var ui = Ui.Current;
-            using var row = ui.Row().Draw();
+            using var row = ui.Row();
             var first = row.Button("First");
             first.OnClick(UnexpectedAction);
             try { first.OnClick(UnexpectedAction); throw new Exception("duplicate handler"); }
@@ -275,9 +275,9 @@ internal sealed partial class CallbackChecks
                 ImGui.SetNextWindowSize(io.DisplaySize);
                 using var window = ImGuiRaii.Window("Dispatch order");
                 var before = _saves;
-                using var root = Ui.Current.Column().Draw();
+                using var root = Ui.Current.Column();
                 bool clicked;
-                using (var row = root.Row().Draw())
+                using (var row = root.Row())
                 {
                     var button = row.Button("Save");
                     button.OnClick(fail ? FailAction : SaveAction);

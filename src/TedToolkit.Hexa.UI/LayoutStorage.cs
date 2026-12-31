@@ -17,7 +17,6 @@ public static class LayoutStorage
         if (itemsPerContainer < 0) throw new ArgumentOutOfRangeException(nameof(itemsPerContainer));
         var frame = _current ??= new();
         frame.Scopes.EnsureCapacity(containers);
-        frame.Responses.EnsureCapacity(itemsPerContainer);
         for (var i = 0; i < containers; i++)
         {
             var data = frame.At(i);
@@ -80,13 +79,9 @@ public static class LayoutStorage
     internal static bool InFrame => _current is { } frame &&
         frame.Context == ImGui.GetCurrentContext() && !frame.Context.IsNull && frame.Number == ImGui.GetFrameCount();
 
-    // Only explicitly requested responses occupy slots. Indices survive list growth.
-    internal static List<ButtonResponse> Responses => _current!.Responses;
-
     private sealed class Frame
     {
         private readonly List<LayoutData> _containers = [];
-        internal readonly List<ButtonResponse> Responses = [];
         internal readonly Dictionary<uint, int> Scopes = [];
         internal ImGuiContextPtr Context;
         internal int Number;
@@ -110,7 +105,6 @@ public static class LayoutStorage
                 _containers[i].Reset();
             Used = 0;
             Scopes.Clear();
-            Responses.Clear();
         }
     }
 }
@@ -127,6 +121,7 @@ internal sealed class LayoutData
     internal HashSet<(bool Automatic, int Id)>? Mounts;
     internal bool HasComponents;
     internal LayoutData? Parent;
+    internal int ParentIndex;
     internal int Submitted;
     internal Vector2 Origin, Extent, Cursor;
     internal int Column, Scope;
@@ -212,28 +207,35 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
     }
 
     internal Layout OnClick(Action action) =>
-        Register(action, null, null, static c => ((Action)c.Handler)());
+        Register(action, null, null, static (in LayoutCallback c) => ((Action)c.Handler)());
 
-    internal Layout OnClick<TState>(TState state, Action<TState> action) where TState : class =>
-        Register(action, state, null, static c => ((Action<TState>)c.Handler)((TState)c.State!));
+    internal Layout OnClick<TState>(TState state, Action<TState> action, bool right = false) where TState : class =>
+        Register(action, state, null, static (in LayoutCallback c) => ((Action<TState>)c.Handler)((TState)c.State!), right);
+
+    internal void OnRightClick(Action action) =>
+        Register(action, null, null, static (in LayoutCallback c) => ((Action)c.Handler)(), right: true);
+
+    internal void OnRightClick(AsyncAction action) =>
+        OnClick(action, static command => command.Execute(), right: true);
 
     internal void OnChange<T>(Action<T> action, ReadValue<T> read) =>
-        Register(action, null, read, static c => ((Action<T>)c.Handler)(c.Value<T>()));
+        Register(action, null, read, static (in LayoutCallback c) => ((Action<T>)c.Handler)(c.Value<T>()));
 
     internal void OnChange<TState, T>(TState state, Action<TState, T> action, ReadValue<T> read)
         where TState : class =>
-        Register(action, state, read, static c => ((Action<TState, T>)c.Handler)((TState)c.State!, c.Value<T>()));
+        Register(action, state, read, static (in LayoutCallback c) => ((Action<TState, T>)c.Handler)((TState)c.State!, c.Value<T>()));
 
-    private Layout Register(Delegate handler, object? state, Delegate? reader, Action<LayoutCallback> invoke)
+    private Layout Register(Delegate handler, object? state, Delegate? reader, InvokeCallback invoke, bool right = false)
     {
         if (Skipped) return default;
         ArgumentNullException.ThrowIfNull(handler);
         ref var item = ref Configuration;
-        if (item.HasCallback)
-            throw new InvalidOperationException("A control can have only one callback.");
-        item.HasCallback = true;
+        ref var registered = ref (right ? ref item.Action.ListenRight : ref item.HasCallback);
+        if (registered)
+            throw new InvalidOperationException("A control can register one callback per event.");
+        registered = true;
         var owner = lease.Data;
-        (owner.Root.Callbacks ??= []).Add(new(owner, index, handler, state, reader, invoke));
+        (owner.Root.Callbacks ??= []).Add(new(owner, index, handler, state, reader, invoke, right));
         return new Layout(owner);
     }
 
@@ -279,22 +281,12 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         return maximum ? min + item.Size : min;
     }
 
-    internal ButtonResponse Response(bool submit)
-    {
-        if (Skipped) return default;
-        ref readonly var action = ref Read(submit, capture: submit).Action;
-        if (!action.Capture)
-            throw new InvalidOperationException("The button was already drawn. Use CaptureResponse() before submission to read it later.");
-        return LayoutStorage.Responses[action.ResponseIndex];
-    }
-
-    private ref readonly RowItem Read(bool request, bool capture = false)
+    private ref readonly RowItem Read(bool request)
     {
         if (Skipped) return ref Empty;
         var data = lease.Current();
         if (request && data.Root.State == RowState.Collecting && index >= data.Submitted)
         {
-            if (capture) data.Span[index].Action.Capture = true;
             Layout.Flush(data);
         }
         if (data.Root.State is not (RowState.Collecting or RowState.Complete) || index >= data.Submitted)

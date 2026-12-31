@@ -14,14 +14,15 @@ internal static class BuilderChecks
     internal static void Run()
     {
         // No active frame. Building options must not enter ImGui or rent layout storage.
-        var options = Ui.Window("Builder options").Size(800, 560).Resizable();
-        var grid = Ui.Current.Grid().MinWidth(100).MaxColumns(2).HorizontalGap(ColumnGap).VerticalGap(RowGap);
+        var options = WindowOptions.Default.Size(800, 560).Resizable();
         var button = Ui.Current.Button("Save").BusyText("Saving");
         var size = Unsafe.SizeOf<ButtonBuilder>();
         // Three managed references, one packed palette and four one-byte switches.
         var budget = 3 * IntPtr.Size + Unsafe.SizeOf<ButtonColors>() + 4 * sizeof(bool);
         Require(size <= budget, "button value grew past its payload budget");
 
+        Require(Unsafe.SizeOf<Layout>() <= IntPtr.Size + sizeof(long), "layout contains only the shared lease");
+        Require(Unsafe.SizeOf<WindowScope>() <= 2 * sizeof(long), "native scope stays small");
         var open = true;
         for (var i = -AllocationCheck.Warmup; i < AllocationCheck.Samples; i++)
         {
@@ -30,30 +31,33 @@ internal static class BuilderChecks
             {
                 ImGui.SetNextWindowPos(Vector2.Zero);
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                using (var window = options.Draw(ref open))
-                using (var child = window.Child().Border().HorizontalScroll().Draw())
+                using (var window = Ui.Window("Builder options", ref open, in options))
+                using (var child = window.Child(ChildOptions.Default.Border().HorizontalScroll()))
                 {
                     Require(child.Visible, "window and child entered");
+                    var nested = child.Child(ChildOptions.Default.Height(child.LineHeight));
+                    var alias = nested;
+                    nested.Dispose();
+                    alias.Dispose();
+                    Require(child.Visible && Ui.Current.Visible, "closing both copies restores the parent once");
                     var origin = ImGui.GetCursorScreenPos();
-                    var unused = child.Row().Gap(ColumnGap);
-                    var container = grid.Draw();
-                    _ = container.Stack().Key(1);
+                    var container = child.Grid().MinWidth(100).MaxColumns(2).HorizontalGap(ColumnGap).VerticalGap(RowGap);
                     var first = container.Button("First");
                     var second = container.Button("Second");
                     var third = container.Button("Third");
                     container.Submit(Width);
-                    Require(first.Min == origin && first.Max.X + ColumnGap == second.Min.X, "builder construction has no layout effect");
+                    Require(first.Min == origin && first.Max.X + ColumnGap == second.Min.X, "grid starts at current cursor");
                     Require(second.Max.X == origin.X + Width && third.Min.Y == first.Max.Y + RowGap,
                         "responsive cap and independent gaps");
 
                     CheckWeightedGrid(child.Content);
-                    var centered = unused.Align(Alignment.Center).Draw();
+                    var centered = child.Row(Alignment.Center).Gap(ColumnGap);
                     var action = centered.Button("Centered");
                     centered.Submit(Width);
                     var margin = MathF.Floor((Width - (action.Max.X - action.Min.X)) / 2);
                     Require(action.Min.X == origin.X + margin, "centered fixed group");
 
-                    using (var row = unused.Align(Alignment.End).Draw())
+                    using (var row = child.Row(Alignment.End).Gap(ColumnGap))
                     {
                         row.Button("Cancel").Ghost().Draw()
                             .Button("Done").Primary().Tooltip("Complete").Draw();
@@ -75,7 +79,7 @@ internal static class BuilderChecks
     private static void CheckWeightedGrid(Ui ui)
     {
         Span<int> weights = stackalloc int[] { 1, 2 };
-        var grid = ui.Grid().Weights(weights).Gap(0).Draw();
+        var grid = ui.Grid().Weights(weights).Gap(0);
         weights[0] = 2;
         var first = grid.Button("Small");
         var second = grid.Button("Large");

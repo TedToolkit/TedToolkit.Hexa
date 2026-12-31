@@ -19,7 +19,9 @@ See [package checks and performance limits](docs/ui/verification.md) before rele
 ## How to read the UI API
 
 `Ui.Current` uses the current ImGui window or cell. `Ui.Window(title)`
-configures a new window. Call this example once per frame. The caller
+enters a new window. Keep the API [simple and consistent](docs/ui/fluent.md#design-principles).
+Use `using` for containers, Fluent options for configuration and `On...`
+for events. Call this example once per frame. The caller
 keeps the fields and passes in a cached save handler.
 
 ```csharp
@@ -27,28 +29,27 @@ using TedToolkit.Hexa.UI;
 
 static void Preferences(ref bool open, ref bool sync, ref int volume, Action save)
 {
-    using var window = Ui.Window("Preferences").Size(800, 560).Draw(ref open);
-    using var child = window.Child().Border().Draw();
+    using var window = Ui.Window("Preferences", ref open, WindowOptions.Default.Size(800, 560));
+    using var child = window.Child(ChildOptions.Default.Border());
     child.Separator("General")
          .CheckBox("Sync").Draw(ref sync)
          .Slider("Volume").Range(0, 100).Draw(ref volume);
 
-    using var row = child.Row().Draw();
+    using var row = child.Row();
     row.Text("Workspace").Spacer().Button("Save").Disabled(!sync).OnClick(save);
 }
 ```
 
 | Name or pattern | What it does |
 | --- | --- |
-| `Window`, `Child`, `Row`, `Grid`, `Column`, `Wrap`, `Stack` | Start configuring a container. Its `Draw()` enters a scope. Use `using` to close it. |
-| `Grid(3)`, `Row(Alignment.End)` | Short forms of `Grid().Columns(3)` and `Row().Align(Alignment.End)`. Both return the same builders and accept further options. |
-| `Size`, `Border`, `Columns`, `Gap`, `Align`, `Range`, `Disabled` | Set options before drawing. Keep the returned builder or continue the chain. |
+| `Window`, `Child`, `Row`, `Grid`, `Column`, `Wrap`, `Stack` | Enter a scope directly. Close it with `using`. |
+| `Grid(3)`, `Row(Alignment.End)` | Short forms of `Grid().Columns(3)` and `Row().Align(Alignment.End)`. Both return live scopes and accept further options. |
+| `Size`, `Border`, `Columns`, `Gap`, `Align`, `Range`, `Disabled` | Pass native options to `Window` or `Child`. Configure layouts before requesting a result. |
 | `Text`, `Separator`, `Spacing` | Add content directly. No extra `Draw()` is needed. |
 | `Cell()`, `Spacer()`, `SameLine()` | Start another grid cell, distribute free row width, or put the next native control on the same line. |
 | `Button`, `CheckBox`, `Slider`, `TextInput` | Configure a control. `Draw()` finishes the control at the current level. `Draw(ref value)` writes the edit back on this line. |
-| `Clicked()`, `Changed(ref value)`, `Response()` | Request a result now. Pick one terminal call. Use `Response()` for details such as hover, focus or bounds. |
-| `CaptureResponse()` | Ask a measured button to save its full native state without closing the group. Read its `Response` property after submission. |
-| `OnClick`, `OnChange` | Register an action. Direct buttons run it on activation. A measured layout dispatches handlers in order after root submission in this frame. |
+| `OnClick`, `OnRightClick`, `OnChange` | Register events. Direct controls act immediately. Layouts dispatch once when the root closes in this frame. |
+| `Clicked()`, `Changed(ref value)` | Get an answer on this line when subsequent declarations depend on it. This fixes the submitted prefix. |
 | `Key`, `VisibleRows` | Give changing items stable identity or enumerate only the visible portion of a fixed-height list. |
 | `Submit()` | Explicitly finish a root layout for its size, a width override or a set of edits. Normally `using` handles this. |
 
@@ -66,7 +67,7 @@ declare them together with cached handlers. The root dispatches once
 in the same frame. See the [compatibility rule](docs/ui/deferred-row.md#compatibility-rule).
 
 ```csharp
-using (var row = child.Row().Draw())
+using (var row = child.Row())
 {
     row.Text("Settings").Spacer()
        .Button("Cancel").OnClick(CancelAction)
@@ -74,29 +75,30 @@ using (var row = child.Row().Draw())
 }
 ```
 
-Measured buttons keep clicks and layout bounds by default. For hover,
-focus, right clicks or exact native bounds, use `var r = row.Button("Save").Response();`
-and test `r.Clicked`. If you need details after the row closes, opt in with
-`row.Button("Save").CaptureResponse()` before submission. Reading an
-uncaptured full response after `Clicked()` or disposal now throws.
-See [button results on demand](docs/ui/fluent.md#button-results-on-demand).
+Use `button.OnRightClick(MenuAction)` for a secondary press, or
+`button.OnClick(SaveAction, onRightClick: MenuAction)` for both events.
+You can declare two buttons, then attach handlers to each before submitting
+the group. No full button snapshot is required. See [event examples and migration](docs/ui/fluent.md#button-events).
+
+Each layout is a 16-byte handle on x64. Copies operate on the same group.
+Use a fresh factory call for a second group. Window and child factories accept
+reusable options by readonly reference. Native Begin consumes `ref open`
+immediately. The owner balances End once.
 
 ## Cost compared with direct ImGui
 
 For a fixed toolbar, use `window.Button(label).Clicked()` and
-`window.SameLine()`. Each plain button calls `ImGui.Button` once. Avoiding
-a full `Response()` saves six item queries per enabled button, or 48 across
-this toolbar. Use `Row(Alignment.End).Draw()` when the group needs
+`window.SameLine()`. Each plain button calls `ImGui.Button` once. Use `Row(Alignment.End)` when the group needs
 automatic placement, overflow handling and stable item IDs.
 
-The direct control measurements below are from `bbea3f5`. This update
-changes the measured layout path covered separately below.
+The following comparisons use five interleaved runs per mode on logical
+processor 12. Each mode compares its own paired native and Fluent frames.
 
 | Workload | Direct ImGui UI | Fluent UI | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Toolbar, 8 buttons | 2.014 µs | 2.011 µs | +26 ns | +1.3% | −0.1% |
-| Preferences, 8 checkboxes and 4 sliders | 3.388 µs | 3.326 µs | −31 ns | −1.0% | −0.4% |
-| Documents, 10,000 selectable rows with clipping | 8.983 µs | 8.968 µs | −24 ns | −0.3% | −1.2% |
+| Toolbar, 8 buttons | 1.628 µs | 1.651 µs | +23 ns | +1.4% | +0.7% |
+| Preferences, 8 checkboxes and 4 sliders | 2.656 µs | 2.653 µs | −29 ns | −1.1% | −0.6% |
+| Documents, 10,000 selectable rows with clipping | 6.910 µs | 6.924 µs | +14 ns | +0.2% | +0.2% |
 
 Each column is the median of five runs. Deltas are computed **within each
 run** before taking the median, so subtracting the displayed medians can
@@ -110,26 +112,20 @@ all its buttons fit. It still assigns native IDs, checks available space
 and dispatches actions. Adding a spacer, requesting an immediate result
 or running out of room selects the general path before drawing.
 
-Five interleaved runs per build of `--responses 12` used the same executable
-and a click-only native baseline that measures the labels each frame.
-The median extra submission time fell from **592 ns to 314 ns per row**.
+`--events 12` measures four idle buttons against a primary-only native
+baseline. Extra right-click queries apply only to subscribed buttons.
+`--layout 12` varies what native code can assume. Both modes alternate
+160 pairs of 256 frames per scene.
 
-| Four enabled buttons | UI delta | CPU frame delta |
-| --- | ---: | ---: |
-| Previous default (`0c14b8a`) | +34.6% | +17.9% |
-| `OnClick`, default | **+18.9%** | **+10.1%** |
-| One `CaptureResponse()` | +21.2% | +11.0% |
-| Four `CaptureResponse()` calls | +26.3% | +13.6% |
-
-Five separate runs of `--layout 12` vary what the native code can assume.
-Both modes alternate 160 pairs of 256 frames per scene.
-
-| Layout comparison | Extra UI time | UI delta | CPU frame delta |
+| Four actions | Extra UI time | UI delta | CPU frame delta |
 | --- | ---: | ---: | ---: |
-| Fixed captions, native remeasures | +302 ns | +18.2% | +9.8% |
-| Fixed captions, native knows total width | +456 ns | +30.5% | +15.9% |
-| Switch English and German every frame | +438 ns | +24.9% | +13.5% |
-| Alternate two and four actions | +355 ns | +24.1% | +12.2% |
+| `OnClick` only | +241 ns | +17.6% | +9.3% |
+| One secondary handler | +244 ns | +18.0% | +9.4% |
+| Four secondary handlers | +304 ns | +22.0% | +11.5% |
+| Fixed captions, native remeasures | +245 ns | +17.7% | +9.6% |
+| Fixed captions, native knows total width | +386 ns | +30.3% | +15.2% |
+| Switch English and German every frame | +395 ns | +25.7% | +14.0% |
+| Alternate two and four actions | +304 ns | +23.9% | +11.9% |
 
 Direct controls with `SameLine()` remain cheaper for fixed groups with
 known geometry. Layout caches text sizes per slot and recomputes positions
@@ -149,7 +145,7 @@ Initial capacity growth, constructing new strings and starting async work can al
 
 ```powershell
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --cost
-dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --responses
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --events
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --layout
 ```
 
@@ -252,9 +248,9 @@ frame. Its children automatically inherit visibility.
 using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 
-using var window = Ui.Window("Settings").Size(800, 560).Draw(ref open);
-using var content = window.Child().Border().Draw();
-using (var row = content.Row().Draw())
+using var window = Ui.Window("Settings", ref open, WindowOptions.Default.Size(800, 560));
+using var content = window.Child(ChildOptions.Default.Border());
+using (var row = content.Row())
 {
     if (row.CheckBox("Network", ref enabled))
         UpdateNetwork(enabled);

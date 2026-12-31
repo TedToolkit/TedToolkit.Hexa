@@ -6,7 +6,7 @@ using TedToolkit.Hexa.UI.Benchmark;
 internal static class CostRunner
 {
     private const int NormalBatch = 2048;
-    private const int ResponseBatch = 256;
+    private const int EventBatch = 256;
     private const int FramesPerScene = 20 * NormalBatch;
     private const int WarmupPairs = 4;
     private readonly record struct Sample(double Submit, double Frame);
@@ -29,14 +29,14 @@ internal static class CostRunner
             var scenes = new CostScenes();
             CostScenes.Scene[] workloads = args[0] switch
             {
-                "--responses" => [CostScenes.Scene.Actions, CostScenes.Scene.OneResponse, CostScenes.Scene.AllResponses],
+                "--events" => [CostScenes.Scene.Actions, CostScenes.Scene.OneRight, CostScenes.Scene.AllRight],
                 "--layout" => [CostScenes.Scene.Actions, CostScenes.Scene.KnownWidth, CostScenes.Scene.Translated, CostScenes.Scene.Conditional],
                 _ => [CostScenes.Scene.Toolbar, CostScenes.Scene.Preferences, CostScenes.Scene.Documents, CostScenes.Scene.Actions],
             };
-            var frames = args[0] == "--cost" ? NormalBatch : ResponseBatch;
+            var frames = args[0] == "--cost" ? NormalBatch : EventBatch;
             var pairs = FramesPerScene / frames;
-            if (args[0] == "--responses")
-                Console.WriteLine("Shared click-only native baseline. Fluent captures 0, 1 or 4 full responses.");
+            if (args[0] == "--events")
+                Console.WriteLine("Shared click-only baseline. Fluent handles right clicks on 0, 1 or 4 buttons.");
             foreach (var scene in workloads) scenes.Verify(scene);
             // Warm all code paths before the first timed pair. A short, scene-local
             // warmup can leave the later scenes running instrumented Tier 0 code.

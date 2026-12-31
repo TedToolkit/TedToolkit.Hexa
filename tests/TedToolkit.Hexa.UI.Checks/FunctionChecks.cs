@@ -63,7 +63,7 @@ internal static class FunctionChecks
                 {
                     case Scene.Grid:
                     {
-                        using var grid = ui.Native.Grid().Columns(2).Draw();
+                        using var grid = ui.Native.Grid(2);
                         Require(grid.Succeed, "grid visible");
                         target = Toggle(grid.Cell(), ref model.First);
                         var next = Toggle(grid.Cell(), ref model.Second);
@@ -72,7 +72,7 @@ internal static class FunctionChecks
                     }
                     case Scene.Row:
                     {
-                        using var row = ui.Native.Row().Draw();
+                        using var row = ui.Native.Row();
                         target = Toggle(row.Cell(), ref model.First);
                         var next = Toggle(row.Cell(), ref model.Second);
                         Require(next.X > target.X && next.Y == target.Y, "row origins");
@@ -82,7 +82,7 @@ internal static class FunctionChecks
                     {
                         const float gap = 4;
                         var cell = MathF.Floor((ImGui.GetContentRegionAvail().X - gap) / 2);
-                        using var wrap = ui.Native.Wrap().CellWidth(cell).Gap(gap).Draw();
+                        using var wrap = ui.Native.Wrap(cell, gap);
                         target = Toggle(wrap.Cell(), ref model.First);
                         var second = Toggle(wrap.Cell(), ref model.Second);
                         var last = Toggle(wrap.Cell(), ref Flags[0]);
@@ -92,7 +92,7 @@ internal static class FunctionChecks
                     case Scene.Stack:
                     {
                         var size = new Vector2(CellWidth, height);
-                        using var stack = ui.Native.Stack().Layers([new(new Vector2(Width, height)), new(size, Anchor.TopRight), new(size, Anchor.TopRight, false)]).Draw();
+                        using var stack = ui.Native.Stack([new(new Vector2(Width, height)), new(size, Anchor.TopRight), new(size, Anchor.TopRight, false)]);
                         stack.Cell();
                         if (ImGui.Button("Underneath", new Vector2(Width, height))) model.Second = true;
                         Require(!ImGui.IsItemActive(), "lower layer activation");
@@ -102,7 +102,7 @@ internal static class FunctionChecks
                     }
                     case Scene.Dynamic:
                     {
-                        using var grid = ui.Native.Grid().Columns(3).Draw();
+                        using var grid = ui.Native.Grid(3);
                         if (!grid) throw new Exception("hidden table");
                         var changed = 0;
                         for (int i = 0; i < count; i++)
@@ -117,9 +117,9 @@ internal static class FunctionChecks
                     }
                     case Scene.Nested:
                     {
-                        var grid = ui.Grid().Columns(2).Draw();
-                        var first = Setting(grid.Cell().Wrap().Draw().Cell(), ref model.First);
-                        var second = Setting(grid.Cell().Stack().Draw().Cell(), ref model.Second);
+                        var grid = ui.Grid().Columns(2);
+                        var first = Setting(grid.Cell().Wrap().Cell(), ref model.First);
+                        var second = Setting(grid.Cell().Stack().Cell(), ref model.Second);
                         grid.Add(model);
                         var previous = model.Notifications;
                         grid.Submit(first, second, width: Width);
@@ -128,7 +128,7 @@ internal static class FunctionChecks
                     }
                     case Scene.MeasuredRow:
                     {
-                        var row = ui.Row().Draw();
+                        var row = ui.Row();
                         var first = Setting(row.Cell(), ref model.First);
                         row.Spacer();
                         var second = row.CheckBox("Other").Disabled().Bind(ref model.Second);
@@ -137,7 +137,7 @@ internal static class FunctionChecks
                     }
                     case Scene.RowInput:
                     {
-                        var row = ui.Row().Draw();
+                        var row = ui.Row();
                         var edit = row.Bind(ui.TextInput("##nickname"), ref name);
                         row.Spacer();
                         row.Button("Save");
@@ -146,7 +146,7 @@ internal static class FunctionChecks
                     }
                     case Scene.Editors:
                     {
-                        var form = ui.Column().Draw();
+                        var form = ui.Column();
                         var label = ImGui.GetTextLineHeightWithSpacing();
                         target = origin + new Vector2(Width * .7f, label + height / 2);
                         input = target + Vector2.UnitY * (height + label + ImGui.GetStyle().ItemSpacing.Y);
@@ -225,22 +225,22 @@ internal static class FunctionChecks
             var top = ImGui.GetID("Top");
             try
             {
-                using var grid = ui.Native.Grid().Columns(2).Draw();
-                using var row = grid.Cell().Native.Row().Draw();
-                using var wrap = row.Cell().Native.Wrap().Draw();
+                using var grid = ui.Native.Grid(2);
+                using var row = grid.Cell().Native.Row();
+                using var wrap = row.Cell().Native.Wrap();
                 wrap.Cell(CellWidth).Text("Nested");
                 throw new OperationCanceledException();
             }
             catch (OperationCanceledException) { }
             Require(top == ImGui.GetID("Top"), "exception unwinds nested cells");
-            using (var grid = ui.Native.Grid().Columns(2).Draw())
+            using (var grid = ui.Native.Grid(2))
             {
                 var level = 1;
                 var label = "";
                 grid.Slider("Level").Range(0, 5).Draw(ref level);
                 grid.TextInput("Label").Draw(ref label);
             }
-            using (var wrap = ui.Native.Wrap().Draw())
+            using (var wrap = ui.Native.Wrap())
             {
                 try { wrap.Cell(); throw new Exception("Unknown wrap width accepted."); }
                 catch (InvalidOperationException) { }
@@ -248,7 +248,7 @@ internal static class FunctionChecks
             }
             var a = false;
             var b = false;
-            var form = ui.Grid().Columns(2).Draw();
+            var form = ui.Grid().Columns(2);
             var one = Setting(form.Cell(), ref a);
             var two = Setting(form.Cell(), ref b);
             var origin = ImGui.GetCursorScreenPos();
@@ -256,7 +256,7 @@ internal static class FunctionChecks
             catch (InvalidOperationException) { }
             try { form.Submit(one, one); throw new Exception("duplicate accepted"); }
             catch (InvalidOperationException) { }
-            try { ui.Wrap().Draw().Submit(two); throw new Exception("foreign binding accepted"); }
+            try { ui.Wrap().Submit(two); throw new Exception("foreign binding accepted"); }
             catch (InvalidOperationException) { }
             Require(ImGui.GetCursorScreenPos() == origin, "invalid bindings did not submit");
             form.Submit(one, two);

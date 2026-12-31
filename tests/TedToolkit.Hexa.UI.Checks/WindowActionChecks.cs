@@ -42,28 +42,28 @@ internal sealed partial class WindowActionChecks
         var enabled = true;
         var volume = 12;
         var name = "original";
-        using var child = window.Child().Draw();
-        using var nested = child.Child().Draw();
+        using var child = window.Child();
+        using var nested = child.Child();
         Require(!child.Visible && !nested.Visible, "inherited child visibility");
         nested.Heading("Hidden").CheckBox("Network").Draw(ref enabled)
             .Slider("Volume").Range(0, 100).Draw(ref volume)
             .TextInput("Name").Draw(ref name).Button("Reset").OnClick(ResetAction);
-        using (var grid = nested.Grid(2).Draw())
+        using (var grid = nested.Grid(2))
         {
             grid.Cell().Heading("Network").CheckBox("Enabled").Draw(ref enabled)
                 .Slider("Volume").Range(0, 100).Draw(ref volume).TextInput("Name").Draw(ref name);
-            using var wrap = grid.Wrap().Draw();
-            using var stack = wrap.Stack().Draw();
+            using var wrap = grid.Wrap();
+            using var stack = wrap.Stack();
             stack.Add(NeverDraw.Instance);
             stack.CheckBox("Toggle").OnChange(enabled, static _ => throw new Exception());
         }
-        using (var row = child.Row().Draw())
+        using (var row = child.Row())
         {
             row.Text("Hidden").Spacer().Button("Reset").Ghost().OnClick(ResetAction)
                 .Button("Save").Primary().BusyText("Saving").OnClick(SaveAction);
             Require(!row.Button("Another").Disabled().Clicked(), "no hidden activation");
         }
-        using (var grid = child.Grid().Columns(1).Draw())
+        using (var grid = child.Grid().Columns(1))
             grid.Submit(grid.CheckBox("Bound").Bind(ref enabled));
         foreach (var _ in child.VisibleRows(10, child.LineHeight)) throw new Exception("hidden clipper");
         Require(enabled && volume == 12 && name == "original" && _starts == 0 && _resets == 0, "hidden state unchanged");
@@ -85,25 +85,25 @@ internal sealed partial class WindowActionChecks
             {
                 var before = GC.GetAllocatedBytesForCurrentThread();
                 var open = false;
-                using (var closed = Ui.Window("Closed").Draw(ref open))
+                using (var closed = Ui.Window("Closed", ref open))
                     Hidden(in closed);
                 ImGui.SetNextWindowCollapsed(true, ImGuiCond.Always);
-                using (var collapsed = Ui.Window("Collapsed").Size(400, 200).Resizable().Draw())
+                using (var collapsed = Ui.Window("Collapsed", WindowOptions.Default.Size(400, 200).Resizable()))
                     Hidden(in collapsed);
                 open = true;
-                using (var window = Ui.Window("Visible").FillViewport().Borderless().Draw(ref open))
+                using (var window = Ui.Window("Visible", ref open, WindowOptions.Default.FillViewport().Borderless()))
                 {
                     Require(window.Visible && open, "visible window after hidden siblings");
-                    using (var child = window.Child().Height(window.LineHeight * 4).Border().Draw())
+                    using (var child = window.Child(ChildOptions.Default.Height(window.LineHeight * 4).Border()))
                     {
                         Require(child.Visible, "visible child");
-                        using var grid = child.Grid(2).Draw();
+                        using var grid = child.Grid(2);
                         var value = true;
                         grid.Cell().Heading("Settings").CheckBox("Wi-Fi").Draw(ref value);
                         grid.Cell().Button("OK").Draw().Text("Ready");
                     }
                     ImGui.SetCursorScreenPos(io.DisplaySize * 2);
-                    using (var outside = window.Child().Size(100, 100).Draw())
+                    using (var outside = window.Child(ChildOptions.Default.Size(100, 100)))
                     {
                         if (!outside.Visible)
                         {
@@ -111,7 +111,8 @@ internal sealed partial class WindowActionChecks
                             Hidden(in outside);
                         }
                     }
-                    Require(window.Button("Sibling").Response().Max != default, "parent restored after child");
+                    window.Button("Sibling").Draw();
+                    Require(ImGui.GetItemRectMax() != default, "parent restored after child");
                 }
                 Require(i < 0 || before == GC.GetAllocatedBytesForCurrentThread(), "window allocation");
             }
@@ -147,16 +148,16 @@ internal sealed partial class WindowActionChecks
                 try
                 {
                     var before = GC.GetAllocatedBytesForCurrentThread();
-                    using var window = Ui.Window("Async").FillViewport().Borderless().Draw();
+                    using var window = Ui.Window("Async", WindowOptions.Default.FillViewport().Borderless());
                     window.Button("Save immediately").Disabled(disabled).BusyText("Working").OnClick(SaveAction);
                     other = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
-                    var row = window.Row().Draw();
+                    var row = window.Row();
                     row.Text("Actions").Spacer();
                     var stop = row.Button("Cancel").Disabled(!SaveAction.CanCancel);
                     stop.OnClick(SaveAction.CancelAction);
                     var submit = row.Button("Save").Primary().Disabled(disabled).BusyText("Working");
                     var busy = SaveAction.IsRunning;
-                    submit.OnClick(SaveAction);
+                    submit.OnClick(SaveAction, onRightClick: static () => throw new Exception("busy right click"));
                     row.Dispose();
                     save = (submit.Min + submit.Max) / 2;
                     cancel = (stop.Min + stop.Max) / 2;
@@ -192,6 +193,12 @@ internal sealed partial class WindowActionChecks
                 var bytes = Frame();
                 Require(i < 0 || bytes == 0, "pending frame allocation");
             }
+            io.AddMousePosEvent(save.X, save.Y);
+            Frame();
+            io.AddMouseButtonEvent(1, true);
+            Frame();
+            io.AddMouseButtonEvent(1, false);
+            Frame();
             Click(save);
             Click(other);
             Click(cancel);

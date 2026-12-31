@@ -53,14 +53,14 @@ internal static class CompositionChecks
             Require(window.Succeed, "automatic layout window");
 
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var grid = Ui.Current.Grid().Weights(TrackWeights).Draw();
-            var tags = grid.Wrap().Key(1).Draw();
+            var grid = Ui.Current.Grid().Weights(TrackWeights);
+            var tags = grid.Wrap().Key(1);
             var first = tags.Button("First");
-            var stack = tags.Stack().Key(2).Draw();
-            var back = stack.Button("Background").CaptureResponse();
-            var badge = stack.Wrap().Key(3).Anchor(Anchor.TopRight).Draw();
+            var stack = tags.Stack().Key(2);
+            var back = stack.Button("Background");
+            var badge = stack.Wrap().Key(3).Anchor(Anchor.TopRight);
             var top = badge.Button("X");
-            var settings = grid.Column().Key(4).Draw();
+            var settings = grid.Column().Key(4);
             settings.Text("Settings");
             var option = settings.CheckBox("Sync", true);
             for (var i = 0; i < count; i++)
@@ -72,13 +72,13 @@ internal static class CompositionChecks
             Require(!option.Changed && option.Value, "deferred checkbox state");
             Require(first.Min.X <= last.Min.X && first.Min.Y <= last.Min.Y, "handle survived reallocation");
 
-            var row = Ui.Current.Row().Draw();
+            var row = Ui.Current.Row();
             var editor = row.Edit(Ui.Current.TextInput("##retained"), "value");
             for (var i = 0; i < count; i++)
                 row.Spacer();
             row.Submit();
             Require(editor.Value == "value", "editor survived reallocation");
-            Require(!back.Clicked && !back.Response.Active, "nested layer blocks background");
+            Require(!back.Clicked, "nested layer blocks background");
             return (height, GC.GetAllocatedBytesForCurrentThread() - before, (top.Min + top.Max) / 2, top.Clicked);
         }
         finally
@@ -90,10 +90,10 @@ internal static class CompositionChecks
     private static void CheckLifetime()
     {
         ImGui.NewFrame();
-        var root = Ui.Current.Stack().Draw();
-        var child = root.Wrap().Draw();
-        var nested = child.Grid().Weights(stackalloc int[] { 1, 2 }).Draw();
-        var button = nested.Button("Old").CaptureResponse();
+        var root = Ui.Current.Stack();
+        var child = root.Wrap();
+        var nested = child.Grid().Weights(stackalloc int[] { 1, 2 });
+        var button = nested.Button("Old");
         var right = nested.Button("Right");
         try { child.Submit(); throw new Exception("child drew separately"); }
         catch (InvalidOperationException) { }
@@ -105,12 +105,10 @@ internal static class CompositionChecks
         catch (InvalidOperationException) { }
         ImGui.EndFrame();
         ImGui.NewFrame();
-        var replacement = Ui.Current.Stack().Draw();
-        replacement.Wrap().Draw().Button("New").CaptureResponse();
+        var replacement = Ui.Current.Stack();
+        replacement.Wrap().Button("New");
         replacement.Submit();
         try { _ = button.Clicked; throw new Exception("expired response"); }
-        catch (InvalidOperationException) { }
-        try { _ = button.Response; throw new Exception("reused response index across frames"); }
         catch (InvalidOperationException) { }
         ImGui.EndFrame();
     }
@@ -151,7 +149,7 @@ internal static class CompositionChecks
                 Require(window.Succeed, "rich text window");
                 var origin = ImGui.GetCursorScreenPos();
                 var ui = Ui.Current;
-                var block = ui.Column().Draw();
+                var block = ui.Column();
                 block.Add(1, paragraph);
                 var narrow = ImGui.CalcTextSize("Open").X;
                 var needed = paragraph.Measure(narrow);

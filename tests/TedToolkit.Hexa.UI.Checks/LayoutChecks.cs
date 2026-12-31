@@ -23,7 +23,7 @@ internal static class LayoutChecks
         {
             Draws++;
             LastSize = size;
-            var row = Ui.Current.Row().Draw();
+            var row = Ui.Current.Row();
             row.Text("Card");
             row.Spacer();
             var close = row.Button("X");
@@ -67,7 +67,7 @@ internal static class LayoutChecks
             Require(window.Succeed, "visible layout window");
             var before = GC.GetAllocatedBytesForCurrentThread();
             var ui = Ui.Current;
-            var grid = ui.Grid().MinWidth(ColumnWidth).Gap(Gap).Draw();
+            var grid = ui.Grid().MinWidth(ColumnWidth).Gap(Gap);
             grid.Add(1, card);
             var b = grid.Button("B");
             var wide = grid.Button("Wide", span: 2).Primary();
@@ -77,7 +77,7 @@ internal static class LayoutChecks
             Require(wide.Min.Y >= start.Y + card.LastSize.Y + Gap, "line height");
             Require((b.Min.Y == start.Y) == (width == TwoColumns), "wrap before overflow");
 
-            var fixedGrid = ui.Grid().Weights(TrackWeights).Gap(Gap).Draw();
+            var fixedGrid = ui.Grid().Weights(TrackWeights).Gap(Gap);
             var a = fixedGrid.Button("First");
             var middle = fixedGrid.Button("Middle");
             var end = fixedGrid.Button("Last");
@@ -85,7 +85,7 @@ internal static class LayoutChecks
             Require(middle.Max.X - middle.Min.X == 2 * (a.Max.X - a.Min.X), "weighted widths");
             Require(end.Min.X - middle.Max.X == Gap, "weighted gap");
 
-            var flow = ui.Wrap().Gap(Gap).Draw();
+            var flow = ui.Wrap().Gap(Gap);
             var x = flow.Button("Tag A");
             var y = flow.Button("Tag B");
             var z = flow.Button("Tag C");
@@ -93,14 +93,14 @@ internal static class LayoutChecks
             flow.Submit(tagWidth * 2 + Gap);
             Require(x.Min.Y == y.Min.Y && z.Min.X == x.Min.X && z.Min.Y == x.Max.Y + Gap, "exact wrap boundary");
 
-            var stack = ui.Stack().Draw();
-            var back = stack.Button("Background").CaptureResponse();
+            var stack = ui.Stack();
+            var back = stack.Button("Background");
             var top = stack.Button("Top", anchor: Anchor.TopRight).Ghost();
-            stack.Wrap().Anchor(Anchor.TopRight).Draw().Text("*"); // An entire text-only layer is transparent.
+            stack.Wrap().Anchor(Anchor.TopRight).Text("*"); // An entire text-only layer is transparent.
             var extent = stack.Submit();
             Require(stack.ClickedIndex == (top.Clicked ? 1 : null), "loop result matches handle");
             Require(top.Max == back.Max && extent == back.Max - back.Min, "stack extent and anchor");
-            Require(!back.Clicked && !back.Response.Active, "no activation through front layer");
+            Require(!back.Clicked, "no activation through front layer");
             Require(ImGui.GetCursorScreenPos().Y >= back.Max.Y, "stack advances cursor");
             return ((top.Min + top.Max) / 2, top.Clicked, GC.GetAllocatedBytesForCurrentThread() - before);
         }

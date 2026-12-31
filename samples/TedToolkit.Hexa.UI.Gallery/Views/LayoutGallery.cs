@@ -77,7 +77,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
         ui.Draw(_devices);
 
         ui.Separator("Wrap   /   Natural button widths");
-        using (var tags = ui.Wrap().Draw())
+        using (var tags = ui.Wrap())
         {
             for (var i = 0; i < Tags.Length; i++)
             {
@@ -86,7 +86,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
                 if (tag.Clicked()) _selected = i;
             }
         }
-        using (var stack = ui.Stack().Draw())
+        using (var stack = ui.Stack())
         {
             const int ProjectWidthEm = 18;
             var open = stack.Button("Project details", minWidth: ImGui.GetFontSize() * ProjectWidthEm);
@@ -102,7 +102,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
             ImGui.ProgressBar(amount, new Vector2(-1, ImGui.GetTextLineHeight()), "Pinned");
 
         ui.Separator("Grid   /   Weighted tracks and spans");
-        using (var tracks = ui.Grid().Weights(TrackWeights).Draw())
+        using (var tracks = ui.Grid().Weights(TrackWeights))
         {
             if (tracks.Button("Back").Clicked())
                 _selected = (_selected + Tags.Length - 1) % Tags.Length;
@@ -116,7 +116,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
             if (styled) discard.Danger();
             if (discard.Clicked()) Reset();
         }
-        using (var help = ui.Column().Draw())
+        using (var help = ui.Column())
             help.Add(_help);
         if (_help.ClickedRun.HasValue)
             Reset();
@@ -182,7 +182,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
 
         public override void Compose(Layout content)
         {
-            using var grid = content.Grid().MinWidth(ImGui.GetFontSize() * CardWidthEm).Draw();
+            using var grid = content.Grid().MinWidth(ImGui.GetFontSize() * CardWidthEm);
             foreach (var card in _cards)
                 grid.Add(card);
         }

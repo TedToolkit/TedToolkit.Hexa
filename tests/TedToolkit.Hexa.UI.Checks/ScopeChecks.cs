@@ -49,7 +49,7 @@ internal static class ScopeChecks
                 check = origin + new Vector2(height / 2);
                 var previous = count.Draws;
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                using (var row = ui.Row().Draw())
+                using (var row = ui.Row())
                 {
                     var wasEnabled = enabled;
                     var changed = row.CheckBox("Network", ref enabled);
@@ -57,36 +57,39 @@ internal static class ScopeChecks
                     if (changed) checks++;
                     row.Text(enabled ? "Online" : "Offline");
                     row.Spacer();
-                    var button = row.Button("Save").Disabled(!enabled).CaptureResponse();
+                    var button = row.Button("Save").Disabled(!enabled);
                     if (button.Clicked())
                         saves++;
-                    var response = button.Response();
+                    var response = button;
                     Require(response.Max.X == origin.X + width && response.Min.Y == origin.Y, "right aligned after early read");
                     save = (response.Min + response.Max) / 2;
-                    var other = row.Button("Cancel").Response();
+                    var other = row.Button("Cancel");
+                    other.Clicked();
                     if (other.Clicked) cancels++;
                     Require(other.Max.X + ImGui.GetStyle().ItemSpacing.X == response.Min.X &&
                         other.Min.Y == response.Min.Y, "second button consumes spacer on the same line");
                     cancel = (other.Min + other.Max) / 2;
                 }
                 RowButton last;
-                using (var grid = ui.Grid().Columns(2).Draw())
+                using (var grid = ui.Grid().Columns(2))
                 {
                     using (var cell = grid.Cell())
                     {
                         cell.Add(count);
-                        using var row = cell.Row().Draw();
+                        using var row = cell.Row();
                         row.CheckBox("Network", ref second);
                         row.Spacer();
-                        var action = row.Button("Apply").Response();
+                        var action = row.Button("Apply");
+                        action.Clicked();
                         Require(action.Max.X <= origin.X + width / 2, "nested spacer stays in its column");
                     }
-                    using (var wrap = grid.Wrap().Draw())
+                    using (var wrap = grid.Wrap())
                     {
-                        var first = wrap.Button("First").Response();
-                        var next = wrap.Button("Next").CaptureResponse();
+                        var first = wrap.Button("First");
+                        first.Clicked();
+                        var next = wrap.Button("Next");
                         if (next.Clicked()) tagClicks++;
-                        var secondTag = next.Response();
+                        var secondTag = next;
                         Require(secondTag.Min.X > first.Max.X, "sibling after early result");
                         tag = (secondTag.Min + secondTag.Max) / 2;
                         last = wrap.Button("Last");
@@ -95,7 +98,7 @@ internal static class ScopeChecks
                 Require(last.Min.X > tag.X, "dispose submits pending tail");
                 Require(count.Draws == previous + 1 && count.Measures == count.Draws, "once per component");
                 RowButton back, front;
-                using (var stack = ui.Stack().Draw())
+                using (var stack = ui.Stack())
                 {
                     back = stack.Button("Details", minWidth: width);
                     front = stack.Button("Pin", anchor: Anchor.Right);
@@ -109,7 +112,7 @@ internal static class ScopeChecks
                 var column = (width - ImGui.GetStyle().ItemSpacing.X) / 2;
                 input = new(origin.X + height, editorY);
                 slider = new(origin.X + width - column / 2, editorY);
-                using (var form = ui.Grid().Columns(2).Draw())
+                using (var form = ui.Grid().Columns(2))
                 {
                     form.TextInput("Name").Placeholder("Name").Changed(ref nickname);
                     form.Slider("Volume").Range(0, 100).Step(5).Changed(ref volume);
@@ -185,7 +188,7 @@ internal static class ScopeChecks
                 var origin = ImGui.GetCursorScreenPos();
                 var right = origin.X + ImGui.GetContentRegionAvail().X;
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                using (var row = ui.Row().Draw())
+                using (var row = ui.Row())
                 {
                     row.Text("Settings");
                     row.Spacer();
@@ -196,8 +199,10 @@ internal static class ScopeChecks
                     }
                     else
                     {
-                        var save = row.Button(label).Response();
-                        var cancel = row.Button("Cancel").Response();
+                        var save = row.Button(label);
+                        save.Clicked();
+                        var cancel = row.Button("Cancel");
+                        cancel.Clicked();
                         Require(save.Max.X == right && save.Min.Y == origin.Y, "first action anchored on cold and resized frames");
                         Require(narrow
                             ? cancel.Max.X == right && cancel.Min.Y >= save.Max.Y
@@ -207,7 +212,8 @@ internal static class ScopeChecks
                         cancelPoint = (cancel.Min + cancel.Max) / 2;
                         if (extra)
                         {
-                            var other = row.Button("Help").Response();
+                            var other = row.Button("Help");
+                            other.Clicked();
                             var fits = cancel.Min.X - gap - (other.Max.X - other.Min.X) >= origin.X;
                             Require(fits
                                 ? other.Max.X + gap == cancel.Min.X && other.Min.Y == cancel.Min.Y
@@ -216,12 +222,13 @@ internal static class ScopeChecks
                     }
                 }
 
-                using (var row = ui.Row().Draw())
+                using (var row = ui.Row())
                 {
                     row.Spacer();
                     var cancel = row.Button("Cancel");
-                    var save = row.Button("Save").CaptureResponse();
-                    Require(cancel.Response().Max.X + gap == save.Response().Min.X && save.Max.X == right,
+                    var save = row.Button("Save");
+                    cancel.Clicked();
+                    Require(cancel.Max.X + gap == save.Min.X && save.Max.X == right,
                         "a declared pair preserves source order within the scope");
                 }
                 return GC.GetAllocatedBytesForCurrentThread() - before;
@@ -261,13 +268,13 @@ internal static class ScopeChecks
             using var window = ImGuiRaii.Window("Scope guards");
             var ui = Ui.Current;
             var origin = ImGui.GetCursorScreenPos();
-            using (var row = ui.Row().Draw())
+            using (var row = ui.Row())
             {
                 row.Button("Cancelled");
                 row.Cancel();
             }
             Require(origin == ImGui.GetCursorScreenPos(), "cancel before submission");
-            var grid = ui.Grid().Columns(1).Draw();
+            var grid = ui.Grid().Columns(1);
             var cell = grid.Cell();
             var child = cell.Button("Child");
             cell.Dispose();
@@ -278,74 +285,58 @@ internal static class ScopeChecks
             var end = ImGui.GetCursorScreenPos();
             grid.Dispose();
             Require(end == ImGui.GetCursorScreenPos() && child.Min == origin, "idempotent root");
-            using (var stack = ui.Stack().Draw())
+            using (var stack = ui.Stack())
             {
                 var top = stack.Button("Final");
                 _ = top.Clicked();
                 try { stack.Text("Late"); throw new Exception("late layer"); }
                 catch (InvalidOperationException) { }
             }
-            using (var row = ui.Row().Draw())
+            using (var row = ui.Row())
             {
                 var first = row.Button("Read");
                 var clicked = first.Clicked();
                 Require(first.Clicked == clicked && first.Max.X > first.Min.X, "click-only result keeps layout bounds");
-                try { _ = first.Response(); throw new Exception("late full response"); }
-                catch (InvalidOperationException) { }
                 try { first.Disabled(); throw new Exception("mutation after read"); }
                 catch (InvalidOperationException) { }
                 row.Button("Tail");
             }
-            RowButton retained, ordinary;
-            using (var row = ui.Row().Draw())
-            {
-                retained = row.Button("First").CaptureResponse();
-                retained.OnClick(static () => { });
-                ordinary = row.Button("Second");
-                ordinary.OnClick(static () => { });
-            }
-            var snapshot = retained.Response;
-            Require(snapshot.Min == retained.Min && snapshot.Max == retained.Max &&
-                snapshot.Clicked == retained.Clicked, "snapshot and layout agree");
-            try { _ = ordinary.Response; throw new Exception("unrequested callback response"); }
-            catch (InvalidOperationException) { }
-            using (var row = ui.Row().Draw())
-            {
-                const int extraSnapshots = 64;
-                for (var i = 0; i < extraSnapshots; i++)
-                    row.Button("More").CaptureResponse();
-            }
-            Require(retained.Response() == snapshot, "response survives sibling submission and buffer growth");
-            using (var root = ui.Column().Draw())
+            using (var root = ui.Column())
             {
                 RowButton earlier;
-                using (var actions = root.Row().Draw())
+                using (var actions = root.Row())
                     earlier = actions.Button("Earlier");
-                var first = earlier.Response();
-                using var row = root.Row().Draw();
+                var first = earlier;
+                first.Clicked();
+                using var row = root.Row();
                 row.Spacer();
-                var last = row.Button("Last").Response();
+                var last = row.Button("Last");
+                last.Clicked();
                 Require(last.Min.Y >= first.Max.Y, "read a closed child before starting another");
             }
-            using (var row = ui.Row().Draw())
+            using (var row = ui.Row())
             {
                 row.Spacer();
-                var first = row.Button("Right").Response();
-                var next = row.Button("More").Response();
+                var first = row.Button("Right");
+                first.Clicked();
+                var next = row.Button("More");
+                next.Clicked();
                 Require(next.Min.Y == first.Min.Y && next.Max.X < first.Min.X, "rightmost action stays fixed");
             }
-            using (var grid2 = ui.Grid().Columns(2).Draw())
+            using (var grid2 = ui.Grid().Columns(2))
             {
-                using var wrap = grid2.Wrap().Draw();
-                var first = wrap.Button("Anchor").Response();
-                var next = wrap.Button("Other").Response();
+                using var wrap = grid2.Wrap();
+                var first = wrap.Button("Anchor");
+                first.Clicked();
+                var next = wrap.Button("Other");
+                next.Clicked();
                 Require(next.Min.X > first.Max.X, "growth within an open child");
                 wrap.Button("Unrequested tail");
             }
             var beforeException = ImGui.GetCursorScreenPos();
             try
             {
-                using var row = ui.Row().Draw();
+                using var row = ui.Row();
                 try
                 {
                     row.Button("Cancelled on error");

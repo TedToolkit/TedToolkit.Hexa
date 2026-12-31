@@ -7,10 +7,6 @@ using TedToolkit.Hexa.Raii;
 
 namespace TedToolkit.Hexa.UI;
 
-/// <summary>Native button state captured before a tooltip or sibling changes the last item.</summary>
-public readonly record struct ButtonResponse(bool Clicked, bool RightClicked, bool Hovered,
-    bool Focused, bool Active, Vector2 Min, Vector2 Max);
-
 /// <summary>Optional packed ImGui colors and frame border for one native button.</summary>
 public readonly record struct ButtonColors(uint Normal, uint Hovered, uint Active, uint Text, bool Border = false);
 
@@ -108,11 +104,48 @@ public struct ButtonBuilder
         if (WindowScope.Hidden) return false;
         if (!running && Plain)
             return ImGui.Button(_label);
-        return DrawConfigured(0, running || Running, capture: false).Clicked;
+        return DrawConfigured(0, running || Running, false, out _);
     }
 
-    /// <summary>Submits once and captures the complete response.</summary>
-    public readonly ButtonResponse Response() => Submit(0);
+    /// <summary>Submit once and invoke the secondary action on a native right press.</summary>
+    public readonly Ui OnRightClick(Action action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ActivateBoth(0, Running, out var right);
+        if (right) action();
+        return Ui.Current;
+    }
+
+    /// <summary>Submit once with separate activation and right press handlers.</summary>
+    public readonly Ui OnClick(Action action, Action onRightClick)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(onRightClick);
+        var clicked = ActivateBoth(0, Running, out var right);
+        if (clicked) action();
+        if (right) onRightClick();
+        return Ui.Current;
+    }
+
+    /// <summary>Disable both actions while the primary command is busy.</summary>
+    public readonly Ui OnClick(AsyncAction action, Action onRightClick)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(onRightClick);
+        var clicked = ActivateBoth(0, action.IsRunning, out var right);
+        if (clicked) action.Execute();
+        if (right) onRightClick();
+        return Ui.Current;
+    }
+
+    /// <summary>Submit a secondary command, respecting cancellation and busy state.</summary>
+    public readonly Ui OnRightClick(AsyncAction action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ActivateBoth(0, action.IsRunning, out var right);
+        if (right) action.Execute();
+        return Ui.Current;
+    }
 
     private readonly bool Plain => !Running && !DisabledByCaller && !_background && Hint is null;
 
@@ -122,28 +155,23 @@ public struct ButtonBuilder
     {
         if (WindowScope.Hidden) return false;
         return Plain ? ImGui.Button(_label, new Vector2(width, 0))
-            : DrawConfigured(width, Running, capture: false).Clicked;
+            : DrawConfigured(width, Running, false, out _);
     }
 
-    internal readonly ButtonResponse Submit(float width)
+    internal readonly bool ActivateBoth(float width, bool running, out bool right)
     {
-        if (WindowScope.Hidden) return default;
-        if (Plain)
-            return Capture(ImGui.Button(_label, new Vector2(width, 0)), disabled: false);
-        return DrawConfigured(width, Running, capture: true);
+        right = false;
+        if (WindowScope.Hidden) return false;
+        if (running || !Plain) return DrawConfigured(width, running, true, out right);
+        var clicked = ImGui.Button(_label, new Vector2(width, 0));
+        right = ImGui.IsItemClicked(ImGuiMouseButton.Right);
+        return clicked;
     }
 
-    private static ButtonResponse Capture(bool clicked, bool disabled)
-    {
-        var hovered = ImGui.IsItemHovered();
-        return new(clicked, hovered && !disabled && ImGui.IsItemClicked(ImGuiMouseButton.Right),
-            hovered, ImGui.IsItemFocused(), ImGui.IsItemActive(), ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
-    }
-
-    private readonly ButtonResponse DrawConfigured(float width, bool running, bool capture)
+    private readonly bool DrawConfigured(float width, bool running, bool checkRight, out bool right)
     {
         var disabled = DisabledByCaller || running;
-        ButtonResponse result;
+        bool clicked;
         using (ImGuiRaii.Disabled(enable: disabled))
         {
             ref readonly var colors = ref _colors;
@@ -153,19 +181,19 @@ public struct ButtonBuilder
             using var active = ImGuiRaii.StyleColor(ImGuiCol.ButtonActive, colors.Active, enable: _palette);
             using var text = ImGuiRaii.StyleColor(ImGuiCol.Text, colors.Text, enable: _palette);
             using var identity = ImGuiRaii.ID(_label, enable: running && PendingLabel is not null);
-            var clicked = ImGui.Button(Caption(running), new Vector2(width, 0));
-            result = capture ? Capture(clicked, disabled) : default(ButtonResponse) with { Clicked = clicked };
+            clicked = ImGui.Button(Caption(running), new Vector2(width, 0));
+            right = checkRight && !disabled && ImGui.IsItemClicked(ImGuiMouseButton.Right);
         }
 
         // ImGui can focus the first item even when navigation is inactive.
         if (Hint is not null && (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled) ||
-            (ImGui.GetIO().NavVisible && (capture ? result.Focused : ImGui.IsItemFocused()))))
+            (ImGui.GetIO().NavVisible && ImGui.IsItemFocused())))
         {
             using var tooltip = ImGuiRaii.Tooltip();
             if (tooltip)
                 ImGui.TextUnformatted(Hint);
         }
 
-        return result;
+        return clicked;
     }
 }

@@ -33,7 +33,7 @@ internal sealed class ConversationList
     {
         var ui = Ui.Current;
         ui.Separator("Conversations");
-        using (var row = ui.Row().Draw())
+        using (var row = ui.Row())
         {
             var query = row.Edit(ui.TextInput("##query").Placeholder("Filter by number"), _query);
             var find = row.Button("Find");
@@ -50,7 +50,7 @@ internal sealed class ConversationList
             ui.Muted(hint);
         else
             ui.Text(hint);
-        using var area = ui.Child().Draw();
+        using var area = ui.Child();
         if (_scrollToTop && area.ScrollToTop()) _scrollToTop = false;
         if (_count == 0)
             ui.Text("No results");

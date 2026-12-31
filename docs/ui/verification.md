@@ -127,7 +127,46 @@ as `Fluent / native - 1`. Timer resolution and scheduling limit precision.
 [CI checks](../../tests/TedToolkit.Hexa.UI.Checks/CostChecks.cs) run the same
 scenes and gate visual geometry and managed allocation independently of timings.
 
+### Scope and event costs
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --events 12
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --layout 12
+```
+
+On Windows x64, .NET 11 Release, logical processor 12, the row and grid
+handles each measured 16 B. The previous option values measured 80 B
+and 104 B. The native window owner is 16 B including its copy guard.
+These are value sizes, not allocation counts or bytes copied by the JIT.
+
+The table reports five runs per mode, interleaving events, layout and cost.
+The event and layout modes use 160 alternating pairs of 256 frames per run.
+The event benchmark compares four idle buttons to the same click-only native
+control. It includes registration and native input checks. The pointer stays
+outside, so the handlers do not execute during timing.
+
+| Mode and scene | Median extra UI time | UI delta | UI range | CPU frame delta |
+| --- | ---: | ---: | ---: | ---: |
+| Events, primary only | +241 ns | +17.6% | +16.8% to +18.4% | +9.3% |
+| Events, one secondary | +244 ns | +18.0% | +16.8% to +18.9% | +9.4% |
+| Events, four secondary | +304 ns | +22.0% | +20.9% to +23.4% | +11.5% |
+| Layout, remeasured | +245 ns | +17.7% | +16.4% to +19.4% | +9.6% |
+| Layout, known native width | +386 ns | +30.3% | +28.5% to +32.7% | +15.2% |
+| Layout, alternating translations | +395 ns | +25.7% | +24.1% to +27.3% | +14.0% |
+| Layout, alternating sibling count | +304 ns | +23.9% | +22.8% to +27.2% | +11.9% |
+
+[Event checks](../../tests/TedToolkit.Hexa.UI.Checks/ButtonEventChecks.cs)
+exercise real presses on two predeclared buttons and in the gap between
+them, including duplicate labels, disabled controls, wrapping, and disposal
+of copied handles. A further 1,024 warmed frames alternate press and release
+and check zero managed bytes on each frame. Busy and hidden scopes have
+separate coverage. Direct controls and layout submission are compared
+in the [README](../../README.md#cost-compared-with-direct-imgui).
+
 ### Cached text and button rows
+
+Historical measurements at `4e0fd30` follow. Use that revision for the
+retired snapshot benchmark. Current benchmarks use `--events`.
 
 ```powershell
 dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --layout 12
@@ -215,7 +254,7 @@ build because requested snapshots now use a separate reusable list.
 The default path avoids those lookups and keeps a click bit and layout
 bounds. Both paths still measure current captions and maintain native IDs.
 CI checks matching geometry and zero managed allocations for all three
-response policies. See [migration examples](fluent.md#button-results-on-demand).
+response policies. See [migration examples](fluent.md#button-events).
 
 ### Earlier optimization results at `bbea3f5`
 
@@ -296,7 +335,7 @@ on the first button are shared costs.
 enforce a size budget of three references, a packed palette and four flags.
 On x64 the budget is 48 bytes. Row modifiers acquire a fresh reference by
 index for each update, so growing a list cannot invalidate a retained ref.
-The same checks cover unsubmitted builders, borrowed weights, responsive
+The same checks cover scope copies, eagerly copied weights, responsive
 column limits, independent gaps and row alignment over 1,024 warmed frames.
 Timing is informational. The per-frame managed allocation gate runs in CI.
 

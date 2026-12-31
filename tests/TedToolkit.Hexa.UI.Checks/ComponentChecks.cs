@@ -42,7 +42,7 @@ internal static class ComponentChecks
 
         public override void Compose(Layout content)
         {
-            using var grid = content.Grid().Columns(2).Draw();
+            using var grid = content.Grid().Columns(2);
             grid.Add(Swap ? Second : First);
             grid.Add(Swap ? First : Second);
         }
@@ -133,7 +133,7 @@ internal static class ComponentChecks
             using var window = Start(io);
             Require(window.Succeed, "visible mounts");
             var item = new Setting();
-            var grid = Ui.Current.Grid().Columns(2).Draw();
+            var grid = Ui.Current.Grid().Columns(2);
             grid.Add(item);
             try { grid.Add(item); throw new Exception("Duplicate mount accepted."); }
             catch (InvalidOperationException) { }
@@ -163,7 +163,7 @@ internal static class ComponentChecks
                 slider = ImGui.GetCursorScreenPos() + new Vector2(Width * .7f, label + frame / 2);
                 editor = slider + Vector2.UnitY * (label + frame + ImGui.GetStyle().ItemSpacing.Y);
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                var form = Ui.Current.Column().Draw();
+                var form = Ui.Current.Column();
                 form.Slider("Volume").Range(0, 100).Step(5).Draw(volume);
                 form.TextInput("Name").Placeholder("Device").Draw(name);
                 form.Slider("Gain").Range(0f, 1f).Disabled().Draw(gain);

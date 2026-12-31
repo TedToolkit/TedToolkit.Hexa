@@ -8,7 +8,8 @@ using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI;
 
 Console.WriteLine($"ButtonBuilder size: {Unsafe.SizeOf<ButtonBuilder>()} bytes");
-if (args is ["--cost" or "--responses" or "--layout"] or ["--cost" or "--responses" or "--layout", _])
+Console.WriteLine($"Layout handle: {Unsafe.SizeOf<Layout>()} bytes, window owner: {Unsafe.SizeOf<WindowScope>()} bytes");
+if (args is ["--cost" or "--events" or "--layout"] or ["--cost" or "--events" or "--layout", _])
 {
     CostRunner.Run(args);
     return;
@@ -72,7 +73,7 @@ public partial class ButtonBenchmarks
         {
             for (var i = 0; i < count; i++)
             {
-                using var row = Ui.Current.Row().Draw();
+                using var row = Ui.Current.Row();
                 AddButton(row);
             }
         }
@@ -87,15 +88,15 @@ public partial class ButtonBenchmarks
     public void Nested()
     {
         ImGui.NewFrame();
-        using (var window = Ui.Window("Preferences").FillViewport().Borderless().Draw())
-        using (var child = window.Child().Border().Draw())
+        using (var window = Ui.Window("Preferences", WindowOptions.Default.FillViewport().Borderless()))
+        using (var child = window.Child(ChildOptions.Default.Border()))
         {
-            using (var grid = child.Grid().Columns(2).Draw())
+            using (var grid = child.Grid().Columns(2))
             {
                 grid.Cell().Text("Network").CheckBox("Enabled").Draw(ref _disabled);
                 grid.Cell().Text("Status").Button("Refresh").Draw();
             }
-            using var row = child.Row().Align(Alignment.End).Draw();
+            using var row = child.Row(Alignment.End);
             row.Button("Reset").Draw().Button("Save").Colors(in Colors).Draw();
         }
         ImGui.EndFrame();

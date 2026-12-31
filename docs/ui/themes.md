@@ -75,13 +75,13 @@ private bool _sound;
 private void DrawSettings(Ui ui)
 {
     ui.Heading("Workspace preferences");
-    using var grid = ui.Grid().Columns(2).Draw();
-    using (var network = grid.Card().Draw())
+    using var grid = ui.Grid(2);
+    using (var network = grid.Card())
     {
         network.Text("Network");
         network.CheckBox("Show latency", ref _network);
     }
-    using (var sound = grid.Card().Draw())
+    using (var sound = grid.Card())
     {
         sound.Text("Sound");
         sound.CheckBox("Play alerts", ref _sound);

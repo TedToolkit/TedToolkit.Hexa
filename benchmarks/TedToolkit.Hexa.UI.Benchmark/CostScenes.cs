@@ -8,7 +8,7 @@ namespace TedToolkit.Hexa.UI.Benchmark;
 // The checks compile these same workloads without taking a BenchmarkDotNet dependency.
 internal sealed class CostScenes
 {
-    internal enum Scene { Toolbar, Preferences, Documents, Actions, OneResponse, AllResponses, KnownWidth, Translated, Conditional }
+    internal enum Scene { Toolbar, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth, Translated, Conditional }
 
     private const string Title = "Workspace";
     private const int Maximum = 100;
@@ -80,8 +80,8 @@ internal sealed class CostScenes
                     }
                     break;
                 case Scene.Actions:
-                case Scene.OneResponse:
-                case Scene.AllResponses:
+                case Scene.OneRight:
+                case Scene.AllRight:
                 case Scene.KnownWidth:
                 case Scene.Translated:
                 case Scene.Conditional:
@@ -110,7 +110,7 @@ internal sealed class CostScenes
 
     internal void Fluent(Scene scene, int frame)
     {
-        using var window = Ui.Window(Title).Draw();
+        using var window = Ui.Window(Title);
         if (!window.Visible) throw new InvalidOperationException("Benchmark window is hidden.");
         switch (scene)
         {
@@ -135,18 +135,18 @@ internal sealed class CostScenes
             case Scene.KnownWidth:
             case Scene.Translated:
             case Scene.Conditional:
-                using (var row = window.Row().Align(Alignment.End).Draw())
+                using (var row = window.Row(Alignment.End))
                     foreach (var label in Labels(scene, frame))
                         row.Button(label).OnClick(_activate);
                 break;
-            case Scene.OneResponse:
-            case Scene.AllResponses:
-                using (var row = window.Row().Align(Alignment.End).Draw())
+            case Scene.OneRight:
+            case Scene.AllRight:
+                using (var row = window.Row(Alignment.End))
                 {
                     for (var i = 0; i < _actions.Length; i++)
                     {
                         var button = row.Button(_actions[i]);
-                        if (i == 0 || scene == Scene.AllResponses) button.CaptureResponse();
+                        if (i == 0 || scene == Scene.AllRight) button.OnRightClick(_activate);
                         button.OnClick(_activate);
                     }
                 }

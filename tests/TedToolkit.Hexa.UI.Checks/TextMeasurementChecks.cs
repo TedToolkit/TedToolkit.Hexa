@@ -94,9 +94,9 @@ internal static class TextMeasurementChecks
             ImGui.NewFrame();
             try
             {
-                using var window = Ui.Window("Measurements").FillViewport().Borderless().Draw();
-                var row = window.Row().Draw();
-                var first = row.Button("Open").CaptureResponse();
+                using var window = Ui.Window("Measurements", WindowOptions.Default.FillViewport().Borderless());
+                var row = window.Row();
+                var first = row.Button("Open");
                 first.OnClick(static () => _activations++);
                 if (mixed) row.Spacer();
                 row.Button("Open").OnClick(static () => throw new Exception("wrong button activated"));
@@ -115,7 +115,7 @@ internal static class TextMeasurementChecks
         ImGui.NewFrame();
         try
         {
-            using var window = Ui.Window("Measurements").FillViewport().Borderless().Draw();
+            using var window = Ui.Window("Measurements", WindowOptions.Default.FillViewport().Borderless());
             using var active = ImGuiRaii.Font(font, FontSize);
             var origin = ImGui.GetCursorScreenPos();
             var padding = style.FramePadding;
@@ -124,16 +124,16 @@ internal static class TextMeasurementChecks
             var gap = extra ? 7 : 3;
             var expected = MathF.Ceiling(ImGui.CalcTextSize(label, true).X + 2 * padding.X);
             var width = narrow ? expected : Wide;
-            var row = window.Row(Alignment.End).Gap(gap).Draw();
+            var row = window.Row(Alignment.End).Gap(gap);
             if (mixed) row.Text("A##b").Spacer();
-            var cancel = row.Button("Cancel").CaptureResponse();
+            var cancel = row.Button("Cancel");
             cancel.OnClick(static () => throw new Exception("unexpected activation"));
             if (extra) row.Button("Apply").Draw();
-            var save = row.Button(label).CaptureResponse();
+            var save = row.Button(label);
             save.OnClick(static () => throw new Exception("unexpected activation"));
             var size = row.Submit(width);
             Require(save.Max.X - save.Min.X == expected, "measured visible label width");
-            Require(save.Min == save.Response.Min && save.Max == save.Response.Max, "native and measured bounds");
+            Require(ImGui.GetItemRectMax() == origin + size, "native group and measured bounds");
             if (!narrow)
             {
                 Require(save.Max.X == origin.X + width && cancel.Min.Y == save.Min.Y, "current right edge");
@@ -144,10 +144,11 @@ internal static class TextMeasurementChecks
             Require(ImGui.GetCursorScreenPos().Y >= save.Max.Y, "next control below the group");
 
             var enabled = false;
-            using var partial = window.Row().Draw();
+            using var partial = window.Row();
             Require(!partial.CheckBox("Network", ref enabled), "immediate checkbox");
             partial.Spacer();
-            var response = partial.Button(label).Response();
+            var response = partial.Button(label);
+            response.Clicked();
             Require(response.Max.X == origin.X + window.Available.X, "spacer after early submission");
             partial.Button("More").OnClick(static () => throw new Exception("unexpected callback"));
             return expected;

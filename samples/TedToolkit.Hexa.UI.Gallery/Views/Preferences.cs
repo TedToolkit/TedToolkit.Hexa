@@ -19,7 +19,7 @@ internal sealed partial class Preferences
 
     internal void Draw(bool jade, bool chinese, ImFontPtr bold = default)
     {
-        using var window = Ui.Window("Preferences").FillViewport().Borderless().Draw();
+        using var window = Ui.Window("Preferences", WindowOptions.Default.FillViewport().Borderless());
         const float CardWidthEm = 13;
         using (ImGuiRaii.Font(bold, 0, enable: !bold.IsNull))
         {
@@ -27,7 +27,7 @@ internal sealed partial class Preferences
             window.Heading(chinese ? "工作区偏好" : "Workspace preferences");
         }
         window.Spacing();
-        using (var grid = window.Grid().MinWidth(window.FontSize * CardWidthEm).Draw())
+        using (var grid = window.Grid().MinWidth(window.FontSize * CardWidthEm))
         {
             Setting(grid, Badge.Network, chinese ? "网络" : "Network", chinese ? "显示连接延迟" : "Show latency", ref _network);
             Setting(grid, Badge.Display, chinese ? "显示" : "Display", chinese ? "显示分辨率" : "Show resolution", ref _display);
@@ -37,7 +37,7 @@ internal sealed partial class Preferences
         var current = (_network, _display, _sound);
         var count = Convert.ToInt32(_network) + Convert.ToInt32(_display) + Convert.ToInt32(_sound);
         window.Spacing();
-        using (var row = window.Row().Draw())
+        using (var row = window.Row())
         {
             row.Muted(chinese ? ChineseCount[count] : EnglishCount[count]);
             row.Spacer();
@@ -77,7 +77,7 @@ internal sealed partial class Preferences
 
     private static void Setting(Layout grid, Badge badge, string title, string label, ref bool enabled)
     {
-        using var card = grid.Card().Gap(ImGui.GetTextLineHeight() + ImGui.GetStyle().FramePadding.Y).Draw();
+        using var card = grid.Card().Gap(ImGui.GetTextLineHeight() + ImGui.GetStyle().FramePadding.Y);
         card.Add(badge);
         card.Text(title).CheckBox(label).Draw(ref enabled);
     }

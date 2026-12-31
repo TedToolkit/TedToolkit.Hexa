@@ -17,89 +17,23 @@ public readonly ref partial struct Ui
 /// <summary>Direct native groups for functions that submit ImGui items themselves.</summary>
 public readonly struct NativeLayouts
 {
-    /// <summary>Configure an equal-column native table.</summary>
-    public NativeGridBuilder Grid() => default;
+    /// <summary>Enter a native table with equal columns.</summary>
+    public ImmediateLayout Grid(int columns = 1) => columns > 0
+        ? new(LayoutMode.Grid, columns: columns) : throw new ArgumentOutOfRangeException(nameof(columns));
 
-    /// <summary>Configure a grid with equal columns. Equivalent to Grid().Columns(columns).</summary>
-    public NativeGridBuilder Grid(int columns) => Grid().Columns(columns);
+    /// <summary>Group functions on one line using their native extents.</summary>
+    public ImmediateLayout Row(float? gap = null) => new(LayoutMode.Row, gap: gap);
 
-    /// <summary>Group successive functions on one line using their native extents.</summary>
-    public NativeRowBuilder Row() => default;
+    /// <summary>Wrap cells with a shared width or specify the width per cell.</summary>
+    public ImmediateLayout Wrap(float? cellWidth = null, float? gap = null) =>
+        new(LayoutMode.Wrap, cellWidth: cellWidth, gap: gap);
 
-    /// <summary>Wrap at the content edge using known widths.</summary>
-    public NativeWrapBuilder Wrap() => default;
-
-    /// <summary>Configure a stack with known layers.</summary>
-    public NativeStackBuilder Stack() => default;
+    /// <summary>Enter a native stack with explicit bounds for each layer.</summary>
+    public ImmediateLayout Stack(ReadOnlySpan<StackLayer> layers) => !layers.IsEmpty
+        ? new(LayoutMode.Stack, layers: layers) : throw new ArgumentException("Specify at least one layer.", nameof(layers));
 
     /// <summary>Group native items with scoped vertical spacing.</summary>
-    public NativeColumnBuilder Column() => default;
-}
-
-/// <summary>Configure equal native cells.</summary>
-public readonly struct NativeGridBuilder
-{
-    private int Count { get; init; }
-
-    /// <summary>Set a positive number of columns.</summary>
-    public NativeGridBuilder Columns(int count) => count > 0
-        ? this with { Count = count } : throw new ArgumentOutOfRangeException(nameof(count));
-
-    /// <summary>Enter the table. Check Succeed before using native cells.</summary>
-    public ImmediateLayout Draw() => new(LayoutMode.Grid, columns: Math.Max(1, Count));
-}
-
-/// <summary>Configure a native row.</summary>
-public readonly struct NativeRowBuilder
-{
-    private float? Spacing { get; init; }
-
-    /// <summary>Set horizontal spacing in pixels.</summary>
-    public NativeRowBuilder Gap(float pixels) => this with { Spacing = pixels };
-
-    /// <summary>Enter the group.</summary>
-    public ImmediateLayout Draw() => new(LayoutMode.Row, gap: Spacing);
-}
-
-/// <summary>Configure a native column.</summary>
-public readonly struct NativeColumnBuilder
-{
-    private float? Spacing { get; init; }
-
-    /// <summary>Set vertical spacing in pixels.</summary>
-    public NativeColumnBuilder Gap(float pixels) => this with { Spacing = pixels };
-
-    /// <summary>Enter the group.</summary>
-    public ColumnScope Draw() => WindowScope.Hidden ? default : new(Spacing);
-}
-
-/// <summary>Configure native cells that wrap at the available width.</summary>
-public readonly struct NativeWrapBuilder
-{
-    private float? Width { get; init; }
-    private float? Spacing { get; init; }
-
-    /// <summary>Set a common cell width in pixels.</summary>
-    public NativeWrapBuilder CellWidth(float pixels) => this with { Width = pixels };
-
-    /// <summary>Set the gap between cells.</summary>
-    public NativeWrapBuilder Gap(float pixels) => this with { Spacing = pixels };
-
-    /// <summary>Enter the group.</summary>
-    public ImmediateLayout Draw() => new(LayoutMode.Wrap, cellWidth: Width, gap: Spacing);
-}
-
-/// <summary>Configure a native stack with explicit layer bounds.</summary>
-public readonly ref struct NativeStackBuilder
-{
-    private ReadOnlySpan<StackLayer> Items { get; init; }
-
-    /// <summary>Provide layer bounds from back to front, valid for the entire scope.</summary>
-    public NativeStackBuilder Layers(ReadOnlySpan<StackLayer> layers) => this with { Items = layers };
-
-    /// <summary>Enter the stack.</summary>
-    public ImmediateLayout Draw() => !Items.IsEmpty ? new(LayoutMode.Stack, layers: Items)
-        : throw new InvalidOperationException("Specify at least one layer before drawing a native stack.");
+    public ColumnScope Column(float? gap = null) => WindowScope.Hidden ? default : new(gap);
 }
 
 /// <summary>One using-local owns all child groups. Finish each cell before advancing. Do not copy.</summary>

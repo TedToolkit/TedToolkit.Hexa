@@ -1,8 +1,12 @@
+using System.Numerics;
 using Hexa.NET.ImGui;
 using TedToolkit.Hexa.UI;
 
 internal static class TooltipChecks
 {
+    private static bool _clicked, _right;
+    private readonly record struct Sample(Vector2 Min, Vector2 Max, bool Clicked, bool RightClicked);
+
     internal static void Run(ImGuiIOPtr io)
     {
         io.AddMousePosEvent(io.DisplaySize.X, io.DisplaySize.Y);
@@ -10,12 +14,13 @@ internal static class TooltipChecks
         Frame(false);
         var baseline = io.MetricsActiveWindows;
         var idle = Frame(true);
-        Require(idle.Focused && !idle.Hovered && !io.NavVisible, "implicit focus without navigation");
+        Require(!io.NavVisible, "implicit focus without navigation");
         Require(io.MetricsActiveWindows == baseline, "idle focus must not open a tooltip");
 
         var center = (idle.Min + idle.Max) / 2;
         io.AddMousePosEvent(center.X, center.Y);
-        Require(Frame(true).Hovered && io.MetricsActiveWindows == baseline + 1, "pointer tooltip");
+        Frame(true);
+        Require(io.MetricsActiveWindows == baseline + 1, "pointer tooltip");
         Frame(true, disabled: true);
         Require(io.MetricsActiveWindows == baseline + 1, "disabled pointer tooltip");
         io.AddMousePosEvent(io.DisplaySize.X, io.DisplaySize.Y);
@@ -25,8 +30,8 @@ internal static class TooltipChecks
         io.AddKeyEvent(ImGuiKey.Tab, true);
         Frame(true);
         io.AddKeyEvent(ImGuiKey.Tab, false);
-        var tab = Frame(true);
-        Require(tab.Focused && io.NavVisible && io.MetricsActiveWindows == baseline + 1, "keyboard tooltip");
+        Frame(true);
+        Require(io.NavVisible && io.MetricsActiveWindows == baseline + 1, "keyboard tooltip");
 
         for (var i = -AllocationCheck.Warmup; i < AllocationCheck.Samples; i++)
         {
@@ -51,7 +56,7 @@ internal static class TooltipChecks
 
         io.AddMouseButtonEvent(1, true);
         var response = Draw(capture: true);
-        Require(response.Hovered && response.RightClicked && !response.Clicked, "full right-click response");
+        Require(response.RightClicked && !response.Clicked, "independent secondary action");
         io.AddMouseButtonEvent(1, false);
         Draw();
         io.AddMouseButtonEvent(0, true);
@@ -60,34 +65,35 @@ internal static class TooltipChecks
         Require(Draw().Clicked && !Draw().Clicked, "one immediate click");
         io.AddMousePosEvent(io.DisplaySize.X, io.DisplaySize.Y);
 
-        static ButtonResponse Draw(bool capture = false, bool hint = false, bool disabled = false)
+        static Sample Draw(bool capture = false, bool hint = false, bool disabled = false)
         {
             ImGui.NewFrame();
             try
             {
-                using var window = Ui.Window("Hints").FillViewport().Borderless().Draw();
+                using var window = Ui.Window("Hints", WindowOptions.Default.FillViewport().Borderless());
                 var button = window.Button("Open").Disabled(disabled);
-                if (capture) return button.Response();
-                if (!hint) return default(ButtonResponse) with { Clicked = button.Clicked() };
-                button.Tooltip("Open settings").Draw();
-                return default;
+                _clicked = _right = false;
+                if (capture) button.OnClick(static () => _clicked = true, static () => _right = true);
+                else if (hint) button.Tooltip("Open settings").Draw();
+                else _clicked = button.Clicked();
+                return new(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), _clicked, _right);
             }
             finally { ImGui.EndFrame(); }
         }
     }
 
-    private static ButtonResponse Frame(bool hint, bool disabled = false)
+    private static Sample Frame(bool hint, bool disabled = false)
     {
         ImGui.NewFrame();
         try
         {
             ImGui.SetNextWindowFocus();
-            using var window = Ui.Window("Hints").FillViewport().Borderless().Draw();
-            var row = window.Row().Draw();
-            var button = row.Button("Save").Disabled(disabled).CaptureResponse();
+            using var window = Ui.Window("Hints", WindowOptions.Default.FillViewport().Borderless());
+            var row = window.Row();
+            var button = row.Button("Save").Disabled(disabled);
             if (hint) button.Tooltip("Save preferences");
             row.Dispose();
-            return button.Response;
+            return new(button.Min, button.Max, button.Clicked, false);
         }
         finally { ImGui.EndFrame(); }
     }

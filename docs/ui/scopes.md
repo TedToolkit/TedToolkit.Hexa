@@ -7,21 +7,21 @@ previous frame or replay a view to discover its size.
 
 ## Internal submission sequence
 
-1. A container builder holds configuration only. Its `Draw()` opens the scope.
+1. A container factory opens one scope. Configure it before the first result.
    A root rents reusable storage on the render thread. Each child shares
    the root and keeps its own descriptors, cursor, extent and position
    in the grid. Slots identify items by index and frame generation.
 2. A control declaration appends a value descriptor. A terminal call such
-   as `Clicked()`, `Response()`, `Changed(ref value)` or
+   as `Clicked()`, `Changed(ref value)` or
    `CheckBox(label, ref value)` requests the native result immediately.
 3. The first request captures available width, screen origin and ID scope.
    Measure pending siblings and submit them in declaration order. Remember
    the submitted count in each container. On the next request only the
    current branch may grow. Earlier buttons retain their rectangles and
-   click bits. Only requested responses are captured. A row that runs out of space starts a new line.
+   click bits. Only subscribed buttons query secondary clicks. A row that runs out of space starts a new line.
 4. Write the changed value back before returning from the terminal call.
    The reference never enters a reusable list. Repeated button reads use
-   the same click bit or requested snapshot. The application decides when to act on it.
+   the same click bit. The application decides when to act on it.
 5. Child disposal closes its declarations. Root disposal finishes pending
    work once, dispatches callbacks and notifies
    components in child-first order. Results expire on the next frame.
@@ -31,10 +31,10 @@ previous frame or replay a view to discover its size.
 
 ## Right-aligned actions
 
-Declare controls and call `OnClick` or `OnChange` to register a handler.
+Declare controls and call `OnClick`, `OnRightClick` or `OnChange` to register a handler.
 A single reusable list on the root stores the owning container, slot
 index and delegates. No reference to a caller's local is retained.
-The first registration may allocate. Each control accepts one handler.
+The first registration may allocate. Each control accepts one handler per event.
 An immediate query such as `Clicked()` submits the current prefix without
 dispatching registered handlers.
 
@@ -75,12 +75,10 @@ automatically to avoid replaying a partial tree.
 The runtime checks reject stale handles, configuration after submission,
 repeated explicit draws and reading the older passive result properties
 before item submission. The method `button.Clicked()` requests a result.
-The compatibility property `button.Clicked` only reads an already submitted item.
+The passive property `button.Clicked` only reads an already submitted item.
 
-The first call to `Response()` on a pending button requests full capture
-and submits the pending group. To defer that read, call `CaptureResponse()`
-before any sibling requests submission. A late request without a snapshot
-throws. [Examples and migration](fluent.md#button-results-on-demand).
+Register events on one or more declared buttons before the first
+immediate query submits them. See [button events](fluent.md#button-events).
 
 ## Cost
 

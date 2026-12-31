@@ -90,6 +90,7 @@ finally
 
 CostChecks.Run();
 TextMeasurementChecks.Run();
+ButtonEventChecks.Run();
 
 static void CheckGallery(bool styled, bool layouts = false, bool controls = false, bool functions = false)
 {
@@ -128,7 +129,7 @@ static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
         var spacing = ImGui.GetStyle().ItemSpacing;
         var before = GC.GetAllocatedBytesForCurrentThread();
         var ui = Ui.Current;
-        var row = ui.Row().Draw();
+        var row = ui.Row();
         row.Text("Files");
         row.Spacer();
         var open = extra ? row.Button("Open") : default;
@@ -168,19 +169,20 @@ static void CheckHostStyle()
         using var color = ImGuiRaii.StyleColor(ImGuiCol.Button, hostFill);
         ImGui.Button("Save###native");
         var native = ImGui.GetItemRectSize();
-        var immediate = ui.Button("Save###immediate").Response();
-        var row = ui.Row().Draw();
+        ui.Button("Save###immediate").Draw();
+        var immediate = ImGui.GetItemRectSize();
+        var row = ui.Row();
         var first = row.Button("Save###first");
         var second = row.Button("Save###second");
         row.Submit();
-        Require(immediate.Max - immediate.Min == native && first.Max - first.Min == native, "host frame padding");
+        Require(immediate == native && first.Max - first.Min == native, "host frame padding");
         Require(second.Min.X - first.Max.X == hostGap.X, "default row inherits host gap");
         Require(style.ItemSpacing == hostGap && style.Colors[(int)ImGuiCol.Button] == hostFill,
             "native style survives immediate and deferred controls");
 
         var drawList = ImGui.GetWindowDrawList();
         var start = drawList.VtxBuffer.Size;
-        var mixed = ui.Row().Draw();
+        var mixed = ui.Row();
         mixed.Muted("Draft");
         mixed.Spacer();
         mixed.Button("Discard").Danger(Vector4.UnitW);
@@ -226,14 +228,14 @@ static void CheckScopesAndLayout()
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
         DiscardUnsubmittedRow();
-        var empty = Ui.Current.Row().Draw();
+        var empty = Ui.Current.Row();
         empty.Submit();
-        var spaces = Ui.Current.Row().Draw();
+        var spaces = Ui.Current.Row();
         spaces.Spacer();
         spaces.Submit();
         Require(ImGui.GetCursorScreenPos() == start, "empty rows leave cursor unchanged");
 
-        var ui = Ui.Current.Row().Gap(3).Draw();
+        var ui = Ui.Current.Row().Gap(3);
         ui.Spacer();
         var middle = ui.Button("Middle");
         ui.Spacer(2);
@@ -275,7 +277,7 @@ static void CheckScopesAndLayout()
         }
         catch (InvalidOperationException) { }
 
-        var large = Ui.Current.Row().Draw();
+        var large = Ui.Current.Row();
         var firstAction = large.Button("Before growth");
         for (var i = 0; i < 128; i++)
             large.Spacer();
@@ -291,7 +293,7 @@ static void CheckScopesAndLayout()
 
 static void DiscardUnsubmittedRow()
 {
-    var row = Ui.Current.Row().Draw();
+    var row = Ui.Current.Row();
     row.Button("Discard");
 }
 
@@ -302,7 +304,7 @@ static void DrawChild()
         return;
 
     using var spacing = ImGuiRaii.StyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(7));
-    var row = Ui.Current.Row().Gap(4).Draw();
+    var row = Ui.Current.Row().Gap(4);
     row.Spacer();
     var action = row.Button("Child");
     row.Submit();

@@ -8,19 +8,18 @@ The application owns its window, event loop, fonts, styling and state.
 ```csharp
 using TedToolkit.Hexa.UI;
 
-static bool DrawSettings(ref bool open, ref bool sync)
+static void DrawSettings(ref bool open, ref bool sync, Action save, Action showHelp)
 {
-    using var window = Ui.Window("Settings").Draw(ref open);
-    using var child = window.Child().Draw();
-    using var row = child.Row().Draw();
+    using var window = Ui.Window("Settings", ref open);
+    using var child = window.Child();
+    using var row = child.Row();
     row.CheckBox("Sync", ref sync);
     row.Spacer();
-    return row.Button("Save").Disabled(!sync).Clicked();
+    row.Button("Save").Disabled(!sync).OnClick(save, onRightClick: showHelp);
 }
 ```
 
-Call the method inside a frame. Hidden scopes skip controls and callbacks. Results are available on
-the calling line. The closing brace submits remaining controls once.
+Call the method inside a frame. Hidden scopes skip controls and callbacks. The closing brace submits remaining controls once.
 To collect a responsive group, call `row.Button(caption).OnClick(SaveAction)`
 or `row.CheckBox(label).OnChange(enabled, SetEnabledAction)`. Handlers
 run in registration order after the root submits. Use ordinary fields.
@@ -43,23 +42,16 @@ a new string.
 
 ## Naming and cost
 
-- Container names such as `Window`, `Child`, `Row` and `Grid` create builders.
-  Set options such as `Size`, `Columns` and `Gap`, then enter with
-  `using var grid = child.Grid(2).Draw();`. `Grid(2)` and `Row(Alignment.End)`
-  are shortcuts for `Grid().Columns(2)` and `Row().Align(Alignment.End)`.
-- Control names such as `Button` and `Slider` take the label first.
-  Finish with `Draw()` or `Draw(ref value)` to continue on the same level.
-  `Text` and `Separator` already add content. `Cell()` starts another cell.
-- Use one of `Clicked()`, `Changed(ref value)` or `Response()` when you
-  need a result now. Use `OnClick` or `OnChange` with a cached handler
-  when a row needs all sibling widths before submission. `Spacer()`
-  consumes free space. Closing the root submits it once.
-
-For a simple toolbar, direct `Button(...).Clicked()` uses one native
-button call. `Response()` also reads the item's state and bounds.
-`Row()` retains clicks and layout bounds by default. Call `Response()` for
-immediate details or `CaptureResponse()` before submission to read the
-`Response` property later. A late request without a snapshot throws.
+- Open containers directly with `using var grid = child.Grid(2).Gap(8);`.
+  Use `WindowOptions.Default.Size(800, 560)` or `ChildOptions.Default.Border()`
+  as factory arguments when native options are needed.
+- A layout handle shares state across copies. Create a new scope for
+  each independent group. Finish leaf controls with `Draw()` or `Draw(ref value)`.
+- Register `OnClick`, `OnRightClick` and `OnChange` with cached handlers.
+  A direct control acts immediately. A layout dispatches when its root closes.
+- Use `Clicked()` or `Changed(ref value)` only when the next declaration needs
+  the answer. This fixes the pending positions. Use callbacks to preserve
+  source order for several buttons after a `Spacer()`.
 
 Layout measures changed labels with the current font and DPI. The cache
 retains one label per reusable slot. Call `LayoutStorage.InvalidateTextMeasurements()`
