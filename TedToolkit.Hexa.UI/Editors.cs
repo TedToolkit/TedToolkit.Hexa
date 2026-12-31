@@ -1,0 +1,181 @@
+using System.Numerics;
+
+using Hexa.NET.ImGui;
+
+using TedToolkit.Hexa.Raii;
+
+namespace TedToolkit.Hexa.UI;
+
+/// <summary>A native checkbox with caller-owned state.</summary>
+public readonly record struct CheckBoxBuilder
+{
+    private readonly string _label;
+    private bool IsDisabled { get; init; }
+
+    internal CheckBoxBuilder(string label) => _label = label;
+
+    /// <summary>Disables editing.</summary>
+    public CheckBoxBuilder Disabled(bool disabled = true) => this with { IsDisabled = disabled };
+
+    /// <summary>Submits and writes back the current value.</summary>
+    public void Draw(ref bool value) => Changed(ref value);
+
+    /// <summary>Writes back the edited value and reports a change.</summary>
+    public bool Changed(ref bool value)
+    {
+        using var disabled = ImGuiRaii.Disabled(enable: IsDisabled);
+        return ImGui.Checkbox(_label, ref value);
+    }
+
+    /// <summary>Edits a property value without a setter delegate.</summary>
+    public bool Changed(bool value, out bool next)
+    {
+        next = value;
+        return Changed(ref next);
+    }
+}
+
+/// <summary>Configures a numeric slider before choosing the type of its range.</summary>
+public readonly struct SliderBuilder
+{
+    private readonly string _label;
+
+    internal SliderBuilder(string label) => _label = label;
+
+    /// <summary>Accepts int, float or double endpoints. Their type determines the edited type.</summary>
+    public RangedSlider<T> Range<T>(T min, T max) where T : unmanaged, INumber<T> =>
+        new(_label, min, max);
+}
+
+/// <summary>A native numeric slider with optional minimum-relative stepping.</summary>
+public readonly record struct RangedSlider<T> where T : unmanaged, INumber<T>
+{
+    private readonly string _label;
+    private readonly T _min;
+    private readonly T _max;
+    private readonly ImGuiDataType _type;
+    private T Increment { get; init; }
+    private bool IsDisabled { get; init; }
+
+    internal RangedSlider(string label, T min, T max)
+    {
+        _type = typeof(T) == typeof(int) ? ImGuiDataType.S32 :
+            typeof(T) == typeof(float) ? ImGuiDataType.Float :
+            typeof(T) == typeof(double) ? ImGuiDataType.Double :
+            throw new NotSupportedException("Supported slider types are int, float and double.");
+        if (!T.IsFinite(min) || !T.IsFinite(max) || min >= max)
+            throw new ArgumentOutOfRangeException(nameof(max));
+
+        _label = label;
+        _min = min;
+        _max = max;
+    }
+
+    /// <summary>Rounds native edits to the nearest step, preserving both endpoints.</summary>
+    public RangedSlider<T> Step(T step)
+    {
+        if (!T.IsFinite(step) || step <= T.Zero)
+            throw new ArgumentOutOfRangeException(nameof(step));
+        return this with { Increment = step };
+    }
+
+    /// <summary>Disables editing.</summary>
+    public RangedSlider<T> Disabled(bool disabled = true) => this with { IsDisabled = disabled };
+
+    /// <summary>Submits and writes back the edited value.</summary>
+    public void Draw(ref T value) => Changed(ref value);
+
+    /// <summary>Writes a changed value and reports whether it differed after snapping.</summary>
+    public bool Changed(ref T value)
+    {
+        if (!Changed(value, out var next))
+            return false;
+
+        value = next;
+        return true;
+    }
+
+    /// <summary>Returns an edited property value without retaining a reference.</summary>
+    public unsafe bool Changed(T value, out T next)
+    {
+        using var disabled = ImGuiRaii.Disabled(enable: IsDisabled);
+        var current = value;
+        var min = _min;
+        var max = _max;
+        next = value;
+        if (!ImGui.SliderScalar(_label, _type, &current, &min, &max, ImGuiSliderFlags.AlwaysClamp))
+            return false;
+
+        if (Increment > T.Zero && current > min && current < max)
+        {
+            var origin = double.CreateChecked(min);
+            var interval = double.CreateChecked(Increment);
+            var units = (double.CreateChecked(current) - origin) / interval;
+            var snapped = origin + Math.Round(units, MidpointRounding.AwayFromZero) * interval;
+            current = T.Clamp(T.CreateSaturating(snapped), min, max);
+        }
+
+        next = current;
+        return next != value;
+    }
+}
+
+/// <summary>Native selection with caller-owned value and caption pairs.</summary>
+public readonly ref struct SelectBuilder<T>
+{
+    private readonly string _label;
+    private readonly ReadOnlySpan<(T Value, string Text)> _choices;
+
+    internal SelectBuilder(string label, ReadOnlySpan<(T Value, string Text)> choices)
+    {
+        _label = label;
+        _choices = choices;
+    }
+
+    /// <summary>Submits and writes back the selection.</summary>
+    public void Draw(ref T value) => Changed(ref value);
+
+    /// <summary>Reports a changed selection.</summary>
+    public bool Changed(ref T value)
+    {
+        if (!Changed(value, out var next))
+            return false;
+
+        value = next;
+        return true;
+    }
+
+    /// <summary>Returns the selected value while keeping display text separate.</summary>
+    public bool Changed(T value, out T next)
+    {
+        next = value;
+        var selected = -1;
+        for (var i = 0; i < _choices.Length; i++)
+        {
+            if (EqualityComparer<T>.Default.Equals(_choices[i].Value, value))
+            {
+                selected = i;
+                break;
+            }
+        }
+
+        using var combo = ImGuiRaii.Combo(_label, selected < 0 ? "" : _choices[selected].Text);
+        if (!combo)
+            return false;
+
+        for (var i = 0; i < _choices.Length; i++)
+        {
+            using var key = ImGuiRaii.ID(i);
+            if (ImGui.Selectable(_choices[i].Text, i == selected) && i != selected)
+            {
+                next = _choices[i].Value;
+                return !EqualityComparer<T>.Default.Equals(value, next);
+            }
+
+            if (i == selected)
+                ImGui.SetItemDefaultFocus();
+        }
+
+        return false;
+    }
+}

@@ -37,10 +37,12 @@ public ref struct DeferredRow
     }
 
     /// <summary>Records unformatted single-line text.</summary>
-    public void Text(string text)
+    [UnscopedRef]
+    public RowText Text(string text)
     {
         ValidateLabel(text);
         Append(new RowItem { Kind = ItemKind.Text, Label = text });
+        return new RowText(new RowSlot(in _state, ref _items[_count - 1]));
     }
 
     /// <summary>Shares the remaining horizontal space in proportion to positive weights.</summary>
@@ -57,8 +59,17 @@ public ref struct DeferredRow
     {
         ArgumentException.ThrowIfNullOrEmpty(label);
         ValidateLabel(label);
-        Append(new RowItem { Kind = ItemKind.Button, Label = label, Disabled = disabled });
-        return new RowButton(in _state, in _items[_count - 1]);
+        Append(new RowItem { Kind = ItemKind.Button, Button = new ButtonBuilder(label).Disabled(disabled) });
+        return new RowButton(new RowSlot(in _state, ref _items[_count - 1]));
+    }
+
+    /// <summary>Queues a flexible single-line input with a hidden ## ID and a value snapshot.</summary>
+    [UnscopedRef]
+    public RowInput Edit(TextInputBuilder editor, string value)
+    {
+        editor.Validate(value, true);
+        Append(new RowItem { Kind = ItemKind.Editor, Editor = editor, Label = value, Weight = 1 });
+        return new RowInput(new RowSlot(in _state, ref _items[_count - 1]));
     }
 
     /// <summary>Measures and submits the row once, stacking items if the row is too narrow.</summary>
@@ -82,15 +93,19 @@ public ref struct DeferredRow
                 continue;
 
             hasContent = true;
-            var button = item.Kind == ItemKind.Button;
-            var width = ImGui.CalcTextSize(item.Label!, button).X;
-            item.Width = button ? MathF.Max(1, MathF.Ceiling(width + 2 * padding.X)) : width;
+            item.Width = item.Kind switch
+            {
+                ItemKind.Button => item.Button.Measure(padding.X),
+                ItemKind.Editor => MathF.Ceiling(ImGui.GetFrameHeight() * 3),
+                _ => ImGui.CalcTextSize(item.Label!).X,
+            };
         }
 
         if (!hasContent)
             return;
 
-        var horizontal = RowLayout.Arrange(items, ImGui.GetContentRegionAvail().X, gap);
+        var width = ImGui.GetContentRegionAvail().X;
+        var horizontal = RowLayout.Arrange(items, width, gap);
         using var group = ImGuiRaii.Group();
         using var unwrapped = ImGuiRaii.TextWrapPos(-1);
         using var spacing = ImGuiRaii.StyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(gap));
@@ -110,16 +125,13 @@ public ref struct DeferredRow
                     break;
                 case ItemKind.Text:
                     ImGui.AlignTextToFramePadding();
-                    ImGui.TextUnformatted(item.Label!);
+                    new TextBuilder(item.Label!, item.Muted).Draw();
                     break;
                 case ItemKind.Button:
-                    using (ImGuiRaii.Disabled(disabled: item.Disabled))
-                    {
-                        item.Clicked = ImGui.Button(item.Label!, new Vector2(item.Width, 0));
-                        item.Min = ImGui.GetItemRectMin();
-                        item.Max = ImGui.GetItemRectMax();
-                    }
-
+                    item.Activation = item.Button.Submit(item.Width);
+                    break;
+                case ItemKind.Editor:
+                    item.Edit = item.Editor.Submit(item.Label!, horizontal ? item.Width : MathF.Max(1, width));
                     break;
             }
         }
@@ -155,28 +167,28 @@ internal enum RowState : byte
     Complete,
 }
 
-/// <summary>A borrowed snapshot of a button in a locally deferred row.</summary>
-public readonly ref struct RowButton
+internal readonly ref struct RowSlot
 {
     private readonly ref readonly RowState _state;
-    private readonly ref readonly RowItem _item;
+    private readonly ref RowItem _item;
 
-    internal RowButton(ref readonly RowState state, ref readonly RowItem item)
+    internal RowSlot(ref readonly RowState state, ref RowItem item)
     {
         _state = ref state;
         _item = ref item;
     }
 
-    /// <summary>Whether the native button was activated in this draw.</summary>
-    public bool Clicked => Result.Clicked;
+    internal ref RowItem Configuration
+    {
+        get
+        {
+            if (Unsafe.IsNullRef(in _state) || _state != RowState.Collecting)
+                throw new InvalidOperationException("Only a collecting row can be configured.");
+            return ref _item;
+        }
+    }
 
-    /// <summary>Top-left screen coordinate reported by ImGui.</summary>
-    public Vector2 Min => Result.Min;
-
-    /// <summary>Bottom-right screen coordinate reported by ImGui.</summary>
-    public Vector2 Max => Result.Max;
-
-    private ref readonly RowItem Result
+    internal ref readonly RowItem Result
     {
         get
         {

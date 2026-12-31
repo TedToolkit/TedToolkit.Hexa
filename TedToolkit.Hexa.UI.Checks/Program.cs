@@ -64,6 +64,7 @@ try
 
     Console.WriteLine($"Geometry, guards, scopes and native interaction passed. {samples} warmed rows allocated {bytes} managed bytes.");
     Require(bytes == 0, "warmed row allocation budget");
+    FluentChecks.Run(io);
 }
 finally
 {
@@ -84,13 +85,14 @@ static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
         var end = start.X + ImGui.GetContentRegionAvail().X;
         var spacing = ImGui.GetStyle().ItemSpacing;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var ui = new DeferredRow(gap: 8);
-        ui.Text("Files");
-        ui.Spacer();
+        var ui = new Ui();
+        var row = ui.Row().Gap(8).Begin();
+        row.Text("Files").Muted();
+        row.Spacer();
         if (extra)
-            ui.Button("Open");
-        var save = ui.Button(caption, disabled);
-        ui.Draw();
+            row.Button("Open").Ghost();
+        var save = row.Button(caption).Primary().Disabled(disabled).Tooltip("Save the file");
+        row.Draw();
         var clicked = save.Clicked;
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
@@ -143,6 +145,13 @@ static void CheckScopesAndLayout()
         catch (InvalidOperationException) { }
 
         ui.Draw();
+        try
+        {
+            middle.Disabled();
+            throw new Exception("late configuration accepted");
+        }
+        catch (InvalidOperationException) { }
+
         var left = middle.Min.X - start.X - 3;
         var right = last.Min.X - middle.Max.X - 6;
         Require(MathF.Abs(left * 2 - right) <= 1, "weighted spacers");

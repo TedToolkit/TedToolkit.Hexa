@@ -1,5 +1,3 @@
-using System.Numerics;
-
 namespace TedToolkit.Hexa.UI;
 
 internal enum ItemKind : byte
@@ -7,23 +5,25 @@ internal enum ItemKind : byte
     Text,
     Button,
     Spacer,
+    Editor,
 }
 
 internal struct RowItem
 {
     public ItemKind Kind;
     public string? Label;
-    public bool Disabled;
+    public bool Muted;
+    public ButtonBuilder Button;
+    public ButtonResponse Activation;
+    public TextInputBuilder Editor;
+    public TextResponse Edit;
     public int Weight;
     public float Width;
-    public bool Clicked;
-    public Vector2 Min;
-    public Vector2 Max;
 }
 
 internal static class RowLayout
 {
-    // Return false for vertical fallback. Only spacers have nonzero weights.
+    // Reserve minimum editor widths before sharing the rest with spacers.
     internal static bool Arrange(Span<RowItem> items, float available, float gap)
     {
         var free = MathF.Floor(available) - gap * (items.Length - 1);
@@ -46,7 +46,7 @@ internal static class RowLayout
 
             cumulative += item.Weight;
             var boundary = (float)Math.Round((double)free * cumulative / total);
-            item.Width = boundary - used;
+            item.Width += boundary - used;
             used = boundary;
         }
 

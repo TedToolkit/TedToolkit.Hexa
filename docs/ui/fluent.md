@@ -39,6 +39,18 @@ preserving ImGui's current-frame activation. A decision that changes the next
 sibling must run outside this deferred sequence. Native RAII scopes, raw
 ImGui and immediate builders can be mixed between rows.
 
+Use an immediate column for controls whose order depends on preceding input.
+It restores the native spacing and group even on early return.
+
+```csharp
+using (ui.Column().Gap(10).Begin())
+{
+    ui.CheckBox("Advanced").Draw(ref advanced);
+    if (advanced)
+        ui.Slider("Limit").Range(1, 100).Draw(ref limit);
+}
+```
+
 ## Editing
 
 ```csharp
@@ -65,7 +77,10 @@ Single-line editors in a row capture the current string by value. A deferred
 descriptor never stores a ref into application memory. The editor fills the
 space remaining after button measurement. Use the same input builder with
 `Changed(ref value)` or `Changed(value, out var next)` for immediate use.
-Only a changed string needs a new managed string. Text entry, IME composition
+The UTF-8 buffer defaults to 4096 bytes including the terminator.
+`BufferSize` accepts 2 to 16384 bytes. An existing value too large to fit is
+rejected before native submission. Single-line hints require a single-line
+editor. Sliders support int, float and double. Text entry, IME composition
 and native focus belong to the ImGui host. Multiline editors retain native
 newline handling. A host that maps Enter to a send command must distinguish
 IME confirmation and Shift+Enter.
@@ -80,3 +95,19 @@ The allocation budget covers warmed, fixed data on the drawing thread.
 Measure edits and application work separately. A bounded stack buffer,
 inline row storage and direct generic calls avoid per-item closures, boxed
 values and growable scratch collections.
+
+Run the [gallery](../../TedToolkit.Hexa.UI.Gallery/Gallery.cs) to exercise
+the search row, a multiline local composer and settings. The sample builds
+its labels and filter index once. Actual text changes return new strings.
+The native clipper owns native memory for each enumeration. Never copy its
+enumerator. Use `foreach` so it is disposed on an early exit.
+
+```csharp
+foreach (var index in ui.VisibleRows(items.Length, ImGui.GetTextLineHeightWithSpacing()))
+{
+    var item = items[index];
+    using var key = ui.Key(item.Id);
+    if (ImGui.Selectable(item.Name))
+        Open(item);
+}
+```
