@@ -8,6 +8,7 @@ using TedToolkit.Hexa.UI.RichText;
 
 internal static class CompositionChecks
 {
+    private static readonly int[] TrackWeights = [1, 1];
     private const int LargeCount = 257;
 
     internal static void Run(ImGuiIOPtr io)
@@ -52,30 +53,30 @@ internal static class CompositionChecks
             Require(window.Succeed, "automatic layout window");
 
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var grid = new Ui().GridColumns([1, 1]);
-            var tags = grid.Wrap(key: 1);
+            var grid = Ui.Current.Grid().Weights(TrackWeights).Draw();
+            var tags = grid.Wrap().Key(1).Draw();
             var first = tags.Button("First");
-            var stack = tags.Stack(key: 2);
+            var stack = tags.Stack().Key(2).Draw();
             var back = stack.Button("Background");
-            var badge = stack.Wrap(key: 3, anchor: Anchor.TopRight);
+            var badge = stack.Wrap().Key(3).Anchor(Anchor.TopRight).Draw();
             var top = badge.Button("X");
-            var settings = grid.Column(key: 4);
+            var settings = grid.Column().Key(4).Draw();
             settings.Text("Settings");
             var option = settings.CheckBox("Sync", true);
             for (var i = 0; i < count; i++)
                 tags.Text("Item");
             first.Tooltip("Retained across list growth");
             var last = tags.Button("Last");
-            var height = grid.Draw(600).Y;
+            var height = grid.Submit(600).Y;
             Require(top.Max.X == back.Max.X && top.Min.Y == back.Min.Y, "nested top-right anchor");
             Require(!option.Changed && option.Value, "deferred checkbox state");
             Require(first.Min.X <= last.Min.X && first.Min.Y <= last.Min.Y, "handle survived reallocation");
 
-            var row = new Ui().Row();
-            var editor = row.Edit(new Ui().TextInput("##retained"), "value");
+            var row = Ui.Current.Row().Draw();
+            var editor = row.Edit(Ui.Current.TextInput("##retained"), "value");
             for (var i = 0; i < count; i++)
                 row.Spacer();
-            row.Draw();
+            row.Submit();
             Require(editor.Value == "value", "editor survived reallocation");
             Require(!back.Clicked && !back.Response.Active, "nested layer blocks background");
             return (height, GC.GetAllocatedBytesForCurrentThread() - before, (top.Min + top.Max) / 2, top.Clicked);
@@ -89,24 +90,24 @@ internal static class CompositionChecks
     private static void CheckLifetime()
     {
         ImGui.NewFrame();
-        var root = new Ui().Stack();
-        var child = root.Wrap();
-        var nested = child.GridColumns(stackalloc int[] { 1, 2 });
+        var root = Ui.Current.Stack().Draw();
+        var child = root.Wrap().Draw();
+        var nested = child.Grid().Weights(stackalloc int[] { 1, 2 }).Draw();
         var button = nested.Button("Old");
         var right = nested.Button("Right");
-        try { child.Draw(); throw new Exception("child drew separately"); }
+        try { child.Submit(); throw new Exception("child drew separately"); }
         catch (InvalidOperationException) { }
         try { _ = button.Clicked; throw new Exception("early response"); }
         catch (InvalidOperationException) { }
-        root.Draw();
+        root.Submit();
         Require(right.Min.X >= button.Max.X, "grid inside wrap inside stack");
         try { child.Text("late"); throw new Exception("late addition"); }
         catch (InvalidOperationException) { }
         ImGui.EndFrame();
         ImGui.NewFrame();
-        var replacement = new Ui().Stack();
-        replacement.Wrap().Button("New");
-        replacement.Draw();
+        var replacement = Ui.Current.Stack().Draw();
+        replacement.Wrap().Draw().Button("New");
+        replacement.Submit();
         try { _ = button.Clicked; throw new Exception("expired response"); }
         catch (InvalidOperationException) { }
         ImGui.EndFrame();
@@ -147,13 +148,13 @@ internal static class CompositionChecks
                 using var window = ImGuiRaii.Window("Rich text");
                 Require(window.Succeed, "rich text window");
                 var origin = ImGui.GetCursorScreenPos();
-                var ui = new Ui();
-                var block = ui.Vertical();
+                var ui = Ui.Current;
+                var block = ui.Column().Draw();
                 block.Add(1, paragraph);
                 var narrow = ImGui.CalcTextSize("Open").X;
                 var needed = paragraph.Measure(narrow);
                 Require(needed.Y > paragraph.Measure(io.DisplaySize.X).Y, "CJK reflow");
-                block.Draw();
+                block.Submit();
                 if (frame == 0)
                     io.AddMousePosEvent(origin.X + narrow / 2, origin.Y + ImGui.GetTextLineHeight() / 2);
                 Require(paragraph.ClickedRun == (frame == 3 ? 0 : null), "native link activation");

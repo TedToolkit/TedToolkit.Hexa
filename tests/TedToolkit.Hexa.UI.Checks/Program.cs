@@ -80,6 +80,8 @@ try
     ScopeChecks.Run(io);
     CallbackChecks.Run(io);
     WindowActionChecks.Run(io);
+    BuilderChecks.Run();
+    TooltipChecks.Run(io);
 }
 finally
 {
@@ -122,13 +124,13 @@ static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
         var end = start.X + ImGui.GetContentRegionAvail().X;
         var spacing = ImGui.GetStyle().ItemSpacing;
         var before = GC.GetAllocatedBytesForCurrentThread();
-        var ui = new Ui();
-        var row = ui.Row();
+        var ui = Ui.Current;
+        var row = ui.Row().Draw();
         row.Text("Files");
         row.Spacer();
         var open = extra ? row.Button("Open") : default;
         var save = row.Button(caption).Disabled(disabled).Tooltip("Save the file");
-        row.Draw();
+        row.Submit();
         var clicked = save.Clicked;
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
@@ -151,7 +153,7 @@ static void CheckHostStyle()
     ImGui.NewFrame();
     try
     {
-        var ui = new Ui();
+        var ui = Ui.Current;
         ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize / 2);
         using var window = ImGuiRaii.Window("Host style");
         Require(window.Succeed, "host style window");
@@ -164,10 +166,10 @@ static void CheckHostStyle()
         ImGui.Button("Save###native");
         var native = ImGui.GetItemRectSize();
         var immediate = ui.Button("Save###immediate").Response();
-        var row = ui.Row();
+        var row = ui.Row().Draw();
         var first = row.Button("Save###first");
         var second = row.Button("Save###second");
-        row.Draw();
+        row.Submit();
         Require(immediate.Max - immediate.Min == native && first.Max - first.Min == native, "host frame padding");
         Require(second.Min.X - first.Max.X == hostGap.X, "default row inherits host gap");
         Require(style.ItemSpacing == hostGap && style.Colors[(int)ImGuiCol.Button] == hostFill,
@@ -175,12 +177,12 @@ static void CheckHostStyle()
 
         var drawList = ImGui.GetWindowDrawList();
         var start = drawList.VtxBuffer.Size;
-        var mixed = ui.Row();
+        var mixed = ui.Row().Draw();
         mixed.Muted("Draft");
         mixed.Spacer();
         mixed.Button("Discard").Danger(Vector4.UnitW);
         mixed.Button("Keep").Primary();
-        mixed.Draw();
+        mixed.Submit();
         Require(HasColor(start, ImGui.GetColorU32(ImGuiCol.TextDisabled)), "muted caption drawn");
         Require(HasColor(start, ImGui.GetColorU32(Vector4.UnitW)), "custom danger fill drawn");
         Require(HasColor(start, ImGui.GetColorU32(ImGuiCol.ButtonActive)), "primary fill drawn");
@@ -221,14 +223,14 @@ static void CheckScopesAndLayout()
         var start = ImGui.GetCursorScreenPos();
         var width = ImGui.GetContentRegionAvail().X;
         DiscardUnsubmittedRow();
-        var empty = new DeferredRow();
-        empty.Draw();
-        var spaces = new DeferredRow();
+        var empty = Ui.Current.Row().Draw();
+        empty.Submit();
+        var spaces = Ui.Current.Row().Draw();
         spaces.Spacer();
-        spaces.Draw();
+        spaces.Submit();
         Require(ImGui.GetCursorScreenPos() == start, "empty rows leave cursor unchanged");
 
-        var ui = new DeferredRow(gap: 3);
+        var ui = Ui.Current.Row().Gap(3).Draw();
         ui.Spacer();
         var middle = ui.Button("Middle");
         ui.Spacer(2);
@@ -240,7 +242,7 @@ static void CheckScopesAndLayout()
         }
         catch (InvalidOperationException) { }
 
-        ui.Draw();
+        ui.Submit();
         try
         {
             middle.Disabled();
@@ -258,7 +260,7 @@ static void CheckScopesAndLayout()
 
         try
         {
-            ui.Draw();
+            ui.Submit();
             throw new Exception("repeat draw accepted");
         }
         catch (InvalidOperationException) { }
@@ -270,12 +272,12 @@ static void CheckScopesAndLayout()
         }
         catch (InvalidOperationException) { }
 
-        var large = new DeferredRow();
+        var large = Ui.Current.Row().Draw();
         var firstAction = large.Button("Before growth");
         for (var i = 0; i < 128; i++)
             large.Spacer();
         firstAction.Disabled();
-        large.Draw();
+        large.Submit();
         Require(!firstAction.Clicked && firstAction.Max.X > firstAction.Min.X, "row handle survives growth");
     }
     finally
@@ -286,7 +288,7 @@ static void CheckScopesAndLayout()
 
 static void DiscardUnsubmittedRow()
 {
-    var row = new DeferredRow();
+    var row = Ui.Current.Row().Draw();
     row.Button("Discard");
 }
 
@@ -297,10 +299,10 @@ static void DrawChild()
         return;
 
     using var spacing = ImGuiRaii.StyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(7));
-    var row = new DeferredRow(gap: 4);
+    var row = Ui.Current.Row().Gap(4).Draw();
     row.Spacer();
     var action = row.Button("Child");
-    row.Draw();
+    row.Submit();
     if (!action.Clicked)
         return;
 

@@ -97,7 +97,7 @@ public readonly record struct TextInputBuilder
 
     internal unsafe TextResponse Submit(string value, float width)
     {
-        if (Window.Hidden) return new(value, false, false, false);
+        if (WindowScope.Hidden) return new(value, false, false, false);
         Validate(value, false);
         Span<byte> bytes = stackalloc byte[Capacity];
         var length = Encoding.UTF8.GetBytes(value, bytes);

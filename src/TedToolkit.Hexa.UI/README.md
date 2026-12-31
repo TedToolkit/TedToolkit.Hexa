@@ -10,9 +10,9 @@ using TedToolkit.Hexa.UI;
 
 static bool DrawSettings(ref bool open, ref bool sync)
 {
-    using var window = Ui.Window("Settings", ref open);
-    using var child = window.Child();
-    using var row = child.Row();
+    using var window = Ui.Window("Settings").Draw(ref open);
+    using var child = window.Child().Draw();
+    using var row = child.Row().Draw();
     row.CheckBox("Sync", ref sync);
     row.Spacer();
     return row.Button("Save").Disabled(!sync).Clicked();

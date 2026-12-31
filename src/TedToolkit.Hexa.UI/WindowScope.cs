@@ -6,7 +6,7 @@ using TedToolkit.Hexa.Raii;
 namespace TedToolkit.Hexa.UI;
 
 /// <summary>Owns one native window or child. Keep the owner in a single using declaration.</summary>
-public readonly ref struct Window
+public readonly ref struct WindowScope
 {
     // The current native window is thread-local. A failed Begin still owns its matching End.
     [ThreadStatic] private static bool _hidden;
@@ -15,7 +15,7 @@ public readonly ref struct Window
     private readonly ImGuiRaii.WindowDisposable0 _window;
     private readonly ImGuiRaii.ChildDisposable0 _child;
 
-    internal Window(ImGuiRaii.WindowDisposable0 window)
+    internal WindowScope(ImGuiRaii.WindowDisposable0 window)
     {
         _window = window;
         _ownsScope = true;
@@ -23,7 +23,7 @@ public readonly ref struct Window
         _hidden = !window.Succeed;
     }
 
-    private Window(ImGuiRaii.ChildDisposable0 child)
+    internal WindowScope(ImGuiRaii.ChildDisposable0 child)
     {
         _child = child;
         _ownsScope = true;
@@ -36,27 +36,8 @@ public readonly ref struct Window
     /// <summary>Use only to guard custom native calls or expensive application work.</summary>
     public bool Visible => _window.Succeed || _child.Succeed;
 
-    /// <summary>Configure a window before opening it.</summary>
-    public static WindowBuilder Create(string title) => new(title);
-
-    /// <summary>Open a standard window.</summary>
-    public static Window Open(string title) => Create(title).Open();
-
-    /// <summary>Open a closable window and write the close button result back immediately.</summary>
-    public static Window Open(string title, scoped ref bool open) => Create(title).Open(ref open);
-
-    /// <summary>Open a child. Zero dimensions fill the remaining space.</summary>
-    public Window Child(Vector2 size = default, bool border = false, int? key = null) =>
-        Content.Child(size, border, key);
-
-    internal static Window OpenChild(Vector2 size, bool border, int? key)
-    {
-        if (_hidden) return new Window(default(ImGuiRaii.ChildDisposable0));
-        uint id;
-        using (ImGuiRaii.ID(key ?? LayoutStorage.NextScope()))
-            id = ImGui.GetID(key.HasValue ? "##HexaKeyedChild" : "##HexaChild");
-        return new Window(ImGuiRaii.Child(id, size, border ? ImGuiChildFlags.Borders : default));
-    }
+    /// <inheritdoc cref="Ui.Child"/>
+    public ChildBuilder Child() => Content.Child();
 
     /// <summary>Restore the parent content and native stack.</summary>
     public void Dispose()
@@ -69,6 +50,9 @@ public readonly ref struct Window
 
     /// <summary>Access all controls and extensions in the active native scope.</summary>
     public Ui Content => Ui.Current;
+
+    /// <inheritdoc cref="Ui.Native"/>
+    public NativeLayouts Native => Content.Native;
 
     /// <inheritdoc cref="Ui.LineHeight"/>
     public float LineHeight => Content.LineHeight;
@@ -112,25 +96,26 @@ public readonly ref struct Window
     public SliderBuilder Slider(string label) => Content.Slider(label);
     /// <inheritdoc cref="Ui.Select{T}"/>
     public SelectBuilder<T> Select<T>(string label, (T Value, string Text)[] choices) => Content.Select(label, choices);
-    /// <inheritdoc cref="Ui.Row"/>
-    public DeferredRow Row(float? gap = null) => Content.Row(gap);
-    /// <inheritdoc cref="Ui.Grid"/>
-    public Layout Grid(float minWidth, float? gap = null) => Content.Grid(minWidth, gap);
-    /// <inheritdoc cref="Ui.GridColumns(int,float?)"/>
-    public Layout GridColumns(int columns, float? gap = null) => Content.GridColumns(columns, gap);
-    /// <inheritdoc cref="Ui.GridColumns(ReadOnlySpan{int},float?)"/>
-    public Layout GridColumns(scoped ReadOnlySpan<int> weights, float? gap = null) => Content.GridColumns(weights, gap);
-    /// <inheritdoc cref="Ui.Wrap"/>
-    public Layout Wrap(float? gap = null) => Content.Wrap(gap);
-    /// <inheritdoc cref="Ui.Stack"/>
-    public Layout Stack() => Content.Stack();
-    /// <inheritdoc cref="Ui.Vertical"/>
-    public Layout Vertical(float? gap = null) => Content.Vertical(gap);
+    /// <summary>Configure a row before entering its scope with Draw.</summary>
+    public RowBuilder Row() => Content.Row();
+
+    /// <summary>Configure a grid before entering its scope with Draw.</summary>
+    public GridBuilder Grid() => Content.Grid();
+
+    /// <summary>Configure a wrap before entering its scope with Draw.</summary>
+    public LayoutBuilder Wrap() => Content.Wrap();
+
+    /// <summary>Configure a stack before entering its scope with Draw.</summary>
+    public LayoutBuilder Stack() => Content.Stack();
+
+    /// <summary>Configure a column before entering its scope with Draw.</summary>
+    public LayoutBuilder Column() => Content.Column();
+
     /// <inheritdoc cref="Ui.VisibleRows"/>
     public VisibleRows VisibleRows(int count, float rowHeight) => Content.VisibleRows(count, rowHeight);
 }
 
-/// <summary>Immutable configuration consumed by Open.</summary>
+/// <summary>Immutable configuration consumed by Draw.</summary>
 public readonly record struct WindowBuilder
 {
     private readonly string _title;
@@ -173,14 +158,52 @@ public readonly record struct WindowBuilder
     }
 
     /// <summary>Begin the configured window.</summary>
-    public Window Open() => new(ImGuiRaii.Window(_title, Prepare()));
+    public WindowScope Draw() => new(ImGuiRaii.Window(_title, Prepare()));
 
     /// <summary>Skip closed windows and update the caller's close state during Begin.</summary>
-    public Window Open(scoped ref bool open)
+    public WindowScope Draw(scoped ref bool open)
     {
-        if (!open) return new Window(default(ImGuiRaii.WindowDisposable0));
+        if (!open) return new WindowScope(default(ImGuiRaii.WindowDisposable0));
         // The native call consumes the reference here. The returned scope owns only End.
         var visible = ImGui.Begin(_title, ref open, Prepare());
-        return new Window(new ImGuiRaii.WindowDisposable0(visible, entered: true));
+        return new WindowScope(new ImGuiRaii.WindowDisposable0(visible, entered: true));
+    }
+}
+
+/// <summary>Configure a child region. Zero dimensions fill the remaining space.</summary>
+public readonly record struct ChildBuilder
+{
+    private Vector2 Extent { get; init; }
+    private bool Bordered { get; init; }
+    private bool ScrollX { get; init; }
+    private int? Identity { get; init; }
+
+    /// <summary>Set both dimensions in pixels.</summary>
+    public ChildBuilder Size(float width, float height) => this with { Extent = new(width, height) };
+
+    /// <summary>Set the child width.</summary>
+    public ChildBuilder Width(float pixels) => Size(pixels, Extent.Y);
+
+    /// <summary>Set the child height.</summary>
+    public ChildBuilder Height(float pixels) => Size(Extent.X, pixels);
+
+    /// <summary>Draw the native child border.</summary>
+    public ChildBuilder Border(bool enabled = true) => this with { Bordered = enabled };
+
+    /// <summary>Enable the native horizontal scrollbar.</summary>
+    public ChildBuilder HorizontalScroll(bool enabled = true) => this with { ScrollX = enabled };
+
+    /// <summary>Keep the child stable as siblings move.</summary>
+    public ChildBuilder Key(int key) => this with { Identity = key };
+
+    /// <summary>Enter the child and inherit parent visibility.</summary>
+    public WindowScope Draw()
+    {
+        if (WindowScope.Hidden) return new WindowScope(default(ImGuiRaii.ChildDisposable0));
+        uint id;
+        using (ImGuiRaii.ID(Identity ?? LayoutStorage.NextScope()))
+            id = ImGui.GetID(Identity.HasValue ? "##HexaKeyedChild" : "##HexaChild");
+        return new WindowScope(ImGuiRaii.Child(id, Extent, Bordered ? ImGuiChildFlags.Borders : default,
+            ScrollX ? ImGuiWindowFlags.HorizontalScrollbar : default));
     }
 }

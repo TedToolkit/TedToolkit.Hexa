@@ -7,6 +7,7 @@
     <File Path="Directory.Packages.props" />
   </Folder>
   <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/TedToolkit.Hexa.UI.Benchmark/TedToolkit.Hexa.UI.Benchmark.csproj" />
     <Project Path="benchmarks/TedToolkit.Hexa.Raii.Benchmark/TedToolkit.Hexa.Raii.Benchmark.csproj" />
   </Folder>
   <Folder Name="/build/">

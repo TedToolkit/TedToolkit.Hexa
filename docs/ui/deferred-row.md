@@ -15,7 +15,7 @@ Register handlers on the current controls to measure the entire group
 together. The root dispatches them once after native submission.
 
 ```csharp
-using (var row = new Ui().Row())
+using (var row = Ui.Current.Row().Draw())
 {
     row.Text("Project");
     row.Spacer();

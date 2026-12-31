@@ -26,22 +26,21 @@ internal sealed partial class LayoutGallery
     private void DrawFunctions(Ui ui)
     {
         ui.Separator("Grid   /   Draw a function in each cell");
-        using (var grid = ui.GridColumns(2))
+        using (var grid = ui.Grid().Columns(2).Draw())
         {
             Toggle(grid.Cell(), "Network", ref _network);
             Toggle(grid.Cell(), "Audio", ref _audio);
         }
 
         ui.Separator("Row   /   React on the same line");
-        using (var row = ui.Row())
+        using (var row = ui.Row().Draw())
         {
-            row.CheckBox("Alerts", ref _alerts);
-            row.Spacer();
-            row.Text(_alerts ? "Notifications on" : "Notifications off");
+            row.CheckBox("Alerts").Draw(ref _alerts)
+                .Spacer().Text(_alerts ? "Notifications on" : "Notifications off");
         }
 
         ui.Separator("Wrap   /   Natural widths");
-        using (var wrap = ui.Wrap())
+        using (var wrap = ui.Wrap().Draw())
         {
             for (var i = 0; i < Tags.Length; i++)
                 if (wrap.Button(Tags[i]).Clicked())
@@ -53,13 +52,13 @@ internal sealed partial class LayoutGallery
         DrawPin(ui);
 
         ui.Separator("Editors   /   Apply changes when the form closes");
-        using (var form = ui.GridColumns(2))
+        using (var form = ui.Grid().Columns(2).Draw())
         {
             form.TextInput("Nickname").Placeholder("Device name").OnChange(_nickname, RenameAction);
             form.Slider("Volume").Range(0, 100).Step(5).Disabled(!_audio).OnChange(_volume, SetVolumeAction);
         }
 
-        using var actions = ui.Row();
+        using var actions = ui.Row().Draw();
         actions.Text(_network ? "Connected" : "Offline");
         actions.Spacer();
         if (_nickname.Length > 0)
@@ -69,13 +68,12 @@ internal sealed partial class LayoutGallery
 
     private static void Toggle(Layout cell, string title, ref bool value)
     {
-        cell.Text(title);
-        cell.CheckBox("Enabled", ref value);
+        cell.Text(title).CheckBox("Enabled").Draw(ref value);
     }
 
     private void DrawPin(Ui ui)
     {
-        using var stack = ui.Stack();
+        using var stack = ui.Stack().Draw();
         var open = stack.Button("Open project", minWidth: ui.Available.X);
         var pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.Right);
         if (open.Clicked())

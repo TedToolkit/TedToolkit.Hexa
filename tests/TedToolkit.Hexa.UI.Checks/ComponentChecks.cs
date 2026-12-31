@@ -42,7 +42,7 @@ internal static class ComponentChecks
 
         public override void Compose(Layout content)
         {
-            var grid = content.GridColumns(2);
+            using var grid = content.Grid().Columns(2).Draw();
             grid.Add(Swap ? Second : First);
             grid.Add(Swap ? First : Second);
         }
@@ -72,7 +72,7 @@ internal static class ComponentChecks
                 button = check + Vector2.UnitY * (ImGui.GetFrameHeight() + style.ItemSpacing.Y);
                 page.Swap = swap;
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                new Ui().Draw(page, Width);
+                Ui.Current.Draw(page, Width);
                 return GC.GetAllocatedBytesForCurrentThread() - before;
             }
             finally { ImGui.EndFrame(); }
@@ -133,12 +133,12 @@ internal static class ComponentChecks
             using var window = Start(io);
             Require(window.Succeed, "visible mounts");
             var item = new Setting();
-            var grid = new Ui().GridColumns(2);
+            var grid = Ui.Current.Grid().Columns(2).Draw();
             grid.Add(item);
             try { grid.Add(item); throw new Exception("Duplicate mount accepted."); }
             catch (InvalidOperationException) { }
             grid.Add(item, key: 42);
-            grid.Draw();
+            grid.Submit();
             Require(item.Draws == 2, "explicit second mount");
         }
         finally { ImGui.EndFrame(); }
@@ -163,12 +163,12 @@ internal static class ComponentChecks
                 slider = ImGui.GetCursorScreenPos() + new Vector2(Width * .7f, label + frame / 2);
                 editor = slider + Vector2.UnitY * (label + frame + ImGui.GetStyle().ItemSpacing.Y);
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                var form = new Ui().Vertical();
+                var form = Ui.Current.Column().Draw();
                 form.Slider("Volume").Range(0, 100).Step(5).Draw(volume);
                 form.TextInput("Name").Placeholder("Device").Draw(name);
                 form.Slider("Gain").Range(0f, 1f).Disabled().Draw(gain);
                 form.Slider("Balance").Range(0d, 1d).Draw(balance);
-                form.Draw(Width);
+                form.Submit(Width);
                 return GC.GetAllocatedBytesForCurrentThread() - before;
             }
             finally { ImGui.EndFrame(); }
@@ -238,7 +238,7 @@ internal static class ComponentChecks
                     sample.Draw(preset == Theme.Jade, chinese: true);
                     using var window = Start(io);
                     Require(window.Succeed, "semantic button test window");
-                    var ui = new Ui();
+                    var ui = Ui.Current;
                     ui.Button("Link").Link().Draw();
                     ui.Button("Alt").Outline().Draw();
                     ui.Button("More").Secondary().Draw();

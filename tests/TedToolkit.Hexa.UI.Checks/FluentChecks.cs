@@ -72,7 +72,7 @@ internal static class FluentChecks
                     .TextInput("Name").ReadOnly().Draw(ref text)
                     .Button("Submit").Primary().Disabled().Draw()
                     .Text("End");
-                using (var grid = ui.BeginGrid(2))
+                using (var grid = ui.Native.Grid().Columns(2).Draw())
                 {
                     Require(grid.Succeed, "visible table");
                     grid.Cell().Button("First").Draw().Text("In the first cell");
@@ -80,7 +80,7 @@ internal static class FluentChecks
                     grid.Cell().Text("Second");
                     Require(ImGui.TableGetColumnIndex() == 1, "only Cell advances the grid");
                 }
-                using (var row = ui.BeginRow())
+                using (var row = ui.Native.Row().Draw())
                 {
                     var start = ImGui.GetCursorScreenPos();
                     row.Cell().Button("Left").Draw().Text("Detail");
@@ -131,11 +131,11 @@ internal static class FluentChecks
             ImGui.SetNextWindowSize(new Vector2(500, 300));
             using var window = ImGuiRaii.Window("Settings");
             Require(window.Succeed, "settings window");
-            var ui = new Ui();
+            var ui = Ui.Current;
             var old = ImGui.GetStyle().ItemSpacing;
             Vector2 check;
             Vector2 slider;
-            using (ui.Column(7))
+            using (ui.Native.Column().Gap(7).Draw())
             {
                 check = ImGui.GetCursorScreenPos();
                 if (ui.CheckBox("Enable").Changed(enabled, out var next))
@@ -168,23 +168,23 @@ internal static class FluentChecks
             var original = ImGui.GetStyle().Colors[(int)ImGuiCol.Button];
             var foreground = ImGui.GetStyle().Colors[(int)ImGuiCol.Text];
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var ui = new Ui();
-            var row = ui.Row();
+            var ui = Ui.Current;
+            var row = ui.Row().Draw();
             var editor = row.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
             var go = row.Button("Go").Primary().Tooltip("Search");
-            row.Draw();
+            row.Submit();
             Require(go.Max.X == right && go.Min.Y == start.Y, "input fits on first frame");
             var text = editor.Response;
             if (!text.Changed)
                 Require(ReferenceEquals(text.Value, keyword), "reuse unchanged text");
 
             ui.Muted("Settings");
-            var actions = ui.Row();
+            var actions = ui.Row().Draw();
             actions.Muted("100% local");
             actions.Spacer();
             actions.Button("Cancel").Ghost();
             actions.Button("Delete").Danger();
-            actions.Draw();
+            actions.Submit();
             var activation = ui.Button("Remove").Danger().Disabled().Response();
             Require(!activation.Clicked, "disabled immediate action");
             Require(ImGui.GetStyle().Colors[(int)ImGuiCol.Text] == foreground, "restore text color");

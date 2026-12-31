@@ -64,10 +64,10 @@ public static class SemanticColors
     }
 
     /// <inheritdoc cref="Heading(Ui, string)"/>
-    public static Ui Heading(this in Window window, string text) => Ui.Current.Heading(text);
+    public static Ui Heading(this in WindowScope window, string text) => Ui.Current.Heading(text);
 
     /// <inheritdoc cref="Muted(Ui, string)"/>
-    public static Ui Muted(this in Window window, string text) => Ui.Current.Muted(text);
+    public static Ui Muted(this in WindowScope window, string text) => Ui.Current.Muted(text);
 
     /// <summary>Measure and submit a larger title using the same font size.</summary>
     public static Layout Heading(this Layout layout, string text, int span = 1)
@@ -100,8 +100,5 @@ public static class SemanticColors
     public static Ui Muted(this Ui ui, string text) => ui.Text(text, Color(ImGuiCol.TextDisabled));
 
     /// <inheritdoc cref="Muted(Ui, string)"/>
-    public static void Muted(this DeferredRow row, string text) => row.Text(text, Color(ImGuiCol.TextDisabled));
-
-    /// <inheritdoc cref="Muted(Ui, string)"/>
-    public static void Muted(this Layout layout, string text) => layout.Text(text, color: Color(ImGuiCol.TextDisabled));
+    public static Layout Muted(this Layout layout, string text) => layout.Text(text, color: Color(ImGuiCol.TextDisabled));
 }

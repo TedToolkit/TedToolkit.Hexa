@@ -38,8 +38,8 @@ public readonly ref partial struct Ui
     /// <summary>Compose and draw a persistent view once in the current window.</summary>
     public Vector2 Draw(LayoutComponent component, float? width = null)
     {
-        var root = Vertical();
+        var root = Column().Draw();
         root.Add(component);
-        return root.Draw(width);
+        return root.Submit(width);
     }
 }

@@ -22,7 +22,7 @@ See [package checks and performance limits](docs/ui/verification.md) before rele
 | --- | --- |
 | [src](src/) | RAII libraries and Fluent UI |
 | [tests](tests/) | Offscreen interaction, layout and allocation checks |
-| [benchmarks](benchmarks/) | BenchmarkDotNet workloads |
+| [benchmarks](benchmarks/) | RAII and [Fluent UI benchmarks](docs/ui/verification.md#button-and-layout-benchmarks) |
 | [samples](samples/) | RAII console and SDL3 gallery |
 | [build](build/) | RAII generator that writes ignored sources into `src/` |
 
@@ -113,9 +113,9 @@ frame. Its children automatically inherit visibility.
 using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 
-using var window = Ui.Window("Settings", ref open);
-using var content = window.Child();
-using (var row = content.Row())
+using var window = Ui.Window("Settings").Size(800, 560).Draw(ref open);
+using var content = window.Child().Border().Draw();
+using (var row = content.Row().Draw())
 {
     if (row.CheckBox("Network", ref enabled))
         UpdateNetwork(enabled);

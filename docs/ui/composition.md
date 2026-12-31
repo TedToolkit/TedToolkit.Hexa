@@ -46,14 +46,14 @@ For long lists, virtualize rows first and lay out each visible row separately.
 ## Nested declarations
 
 ```csharp
-using var root = new Ui().GridColumns(2);
-using (var tags = root.Wrap())
+using var root = Ui.Current.Grid().Columns(2).Draw();
+using (var tags = root.Wrap().Draw())
 {
     for (var i = 0; i < labels.Length; i++)
         if (tags.Button(labels[i]).Clicked())
             Select(i);
 }
-using var badge = root.Stack();
+using var badge = root.Stack().Draw();
 badge.Button("Inbox");
 badge.Text("3", anchor: Anchor.TopRight);
 ```
@@ -92,14 +92,14 @@ sealed class SettingsPage : LayoutComponent
 
     public override void Compose(Layout content)
     {
-        var grid = content.GridColumns(2);
+        using var grid = content.Grid().Columns(2).Draw();
         grid.Add(_network);
         grid.Add(_display);
     }
 }
 ```
 
-Keep the page on the window and call `new Ui().Draw(_page)` each frame.
+Keep the page on the window and call `Ui.Current.Draw(_page)` each frame.
 Sibling instances keep their own ImGui identity when reordered under the
 same parent. Labels can repeat across cards. State belongs to the view,
 not a global dictionary. Recreating the view each frame loses its identity
@@ -122,7 +122,7 @@ private int _volume = 50;
 
 private void DrawAudio(Ui ui)
 {
-    using var form = ui.Vertical();
+    using var form = ui.Column().Draw();
     form.TextInput("Device").Placeholder("System default").Changed(ref _name);
     form.Slider("Volume").Range(0, 100).Step(5).Changed(ref _volume);
 }
@@ -136,15 +136,32 @@ a result handle without writable state.
 
 ## Grid
 
-`GridColumns(3)` fixes the column count. `GridColumns([1, 2, 1])` uses
-positive relative widths. Spans wrap as a unit and clamp to the current
+`Grid().Columns(3).Draw()` fixes the column count. `Grid().Weights(Tracks).Draw()` uses
+positive relative widths. Store fixed weights once, for example as
+`private static readonly int[] Tracks = [1, 2, 1];`. A collection expression
+at the call site can allocate on .NET 8 before tiered optimization.
+`Draw()` consumes the span and stores prefix sums in reusable layout storage. Spans wrap as a unit and clamp to the current
 column count. A row advances by its tallest item. Responsive grids recalculate
 from the current content width on every submission.
+
+```csharp
+using var grid = window.Grid()
+    .MinWidth(240)
+    .MaxColumns(4)
+    .HorizontalGap(12)
+    .VerticalGap(16)
+    .Draw();
+```
+
+A grid defaults to one column. The last call to `Columns`, `Weights` or
+`MinWidth` selects the sizing rule. `MaxColumns` caps responsive grids.
+The weighted builder borrows the span until Draw copies its prefix sums
+into reusable storage. Cells can then outlive the input span within the frame.
 
 ## Wrap
 
 ```csharp
-using var tags = new Ui().Wrap();
+using var tags = Ui.Current.Wrap().Draw();
 tags.Button("Design").Ghost();
 tags.Button("Test");
 if (tags.Button("Release").Primary().Clicked()) Release();
@@ -157,7 +174,7 @@ the available width. Use `Row` for a weighted spacer or a flexible editor.
 ## Stack
 
 ```csharp
-using var stack = new Ui().Stack();
+using var stack = Ui.Current.Stack().Draw();
 stack.Add(_avatar);
 stack.Text("3", anchor: Anchor.TopRight);
 ```

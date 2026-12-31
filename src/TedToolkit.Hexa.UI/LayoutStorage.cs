@@ -57,14 +57,14 @@ public static class LayoutStorage
         return CollectionsMarshal.GetValueRefOrAddDefault(frame.Scopes, parent, out _)++;
     }
 
-    internal static LayoutLease Rent(LayoutMode mode, float? gap, LayoutData? root = null)
+    internal static LayoutData Rent(LayoutMode mode, LayoutData? parent)
     {
         var frame = CurrentFrame();
         var data = frame.At(frame.Used++);
         data.Mode = mode;
-        data.Gap = gap;
-        data.Root = root ?? data;
-        return new LayoutLease(data, data.Generation);
+        data.Parent = parent;
+        data.Root = parent?.Root ?? data;
+        return data;
     }
 
     internal static bool InFrame => _current is { } frame &&
@@ -119,7 +119,9 @@ internal sealed class LayoutData
     internal long Generation;
     internal RowState State;
     internal LayoutMode Mode;
-    internal float? Gap;
+    internal Alignment Alignment;
+    internal float? HorizontalGap, VerticalGap;
+    internal int MaxColumns;
     internal float MinWidth;
     internal int Columns;
     internal int? ClickedIndex;

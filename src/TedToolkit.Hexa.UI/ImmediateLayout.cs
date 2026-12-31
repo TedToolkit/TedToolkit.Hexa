@@ -10,26 +10,93 @@ public readonly record struct StackLayer(Vector2 Size, Anchor Anchor = Anchor.To
 
 public readonly ref partial struct Ui
 {
-    /// <summary>Start an equal-column native table. Check visibility before drawing cells.</summary>
-    public ImmediateLayout BeginGrid(int columns)
-    {
-        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
-        return new(LayoutMode.Grid, columns: columns);
-    }
+    /// <summary>Use native cells for custom drawing with known geometry.</summary>
+    public NativeLayouts Native => default;
+}
 
-    /// <summary>Group successive function calls on one line using their actual native extents.</summary>
-    public ImmediateLayout BeginRow(float? gap = null) => new(LayoutMode.Row, gap: gap);
+/// <summary>Direct native groups for functions that submit ImGui items themselves.</summary>
+public readonly struct NativeLayouts
+{
+    /// <summary>Configure an equal-column native table.</summary>
+    public NativeGridBuilder Grid() => default;
 
-    /// <summary>Wrap at the current content edge. Supply widths for arbitrary drawing functions.</summary>
-    public ImmediateLayout BeginWrap(float? cellWidth = null, float? gap = null) =>
-        new(LayoutMode.Wrap, cellWidth: cellWidth, gap: gap);
+    /// <summary>Group successive functions on one line using their native extents.</summary>
+    public NativeRowBuilder Row() => default;
 
-    /// <summary>Start a stack with known layers. For content-dependent sizes use Stack instead.</summary>
-    public ImmediateLayout BeginStack(ReadOnlySpan<StackLayer> layers)
-    {
-        if (layers.IsEmpty) throw new ArgumentOutOfRangeException(nameof(layers));
-        return new(LayoutMode.Stack, layers: layers);
-    }
+    /// <summary>Wrap at the content edge using known widths.</summary>
+    public NativeWrapBuilder Wrap() => default;
+
+    /// <summary>Configure a stack with known layers.</summary>
+    public NativeStackBuilder Stack() => default;
+
+    /// <summary>Group native items with scoped vertical spacing.</summary>
+    public NativeColumnBuilder Column() => default;
+}
+
+/// <summary>Configure equal native cells.</summary>
+public readonly struct NativeGridBuilder
+{
+    private int Count { get; init; }
+
+    /// <summary>Set a positive number of columns.</summary>
+    public NativeGridBuilder Columns(int count) => count > 0
+        ? this with { Count = count } : throw new ArgumentOutOfRangeException(nameof(count));
+
+    /// <summary>Enter the table. Check Succeed before using native cells.</summary>
+    public ImmediateLayout Draw() => new(LayoutMode.Grid, columns: Math.Max(1, Count));
+}
+
+/// <summary>Configure a native row.</summary>
+public readonly struct NativeRowBuilder
+{
+    private float? Spacing { get; init; }
+
+    /// <summary>Set horizontal spacing in pixels.</summary>
+    public NativeRowBuilder Gap(float pixels) => this with { Spacing = pixels };
+
+    /// <summary>Enter the group.</summary>
+    public ImmediateLayout Draw() => new(LayoutMode.Row, gap: Spacing);
+}
+
+/// <summary>Configure a native column.</summary>
+public readonly struct NativeColumnBuilder
+{
+    private float? Spacing { get; init; }
+
+    /// <summary>Set vertical spacing in pixels.</summary>
+    public NativeColumnBuilder Gap(float pixels) => this with { Spacing = pixels };
+
+    /// <summary>Enter the group.</summary>
+    public ColumnScope Draw() => WindowScope.Hidden ? default : new(Spacing);
+}
+
+/// <summary>Configure native cells that wrap at the available width.</summary>
+public readonly struct NativeWrapBuilder
+{
+    private float? Width { get; init; }
+    private float? Spacing { get; init; }
+
+    /// <summary>Set a common cell width in pixels.</summary>
+    public NativeWrapBuilder CellWidth(float pixels) => this with { Width = pixels };
+
+    /// <summary>Set the gap between cells.</summary>
+    public NativeWrapBuilder Gap(float pixels) => this with { Spacing = pixels };
+
+    /// <summary>Enter the group.</summary>
+    public ImmediateLayout Draw() => new(LayoutMode.Wrap, cellWidth: Width, gap: Spacing);
+}
+
+/// <summary>Configure a native stack with explicit layer bounds.</summary>
+public readonly ref struct NativeStackBuilder
+{
+    private ReadOnlySpan<StackLayer> Items { get; init; }
+
+    /// <summary>Provide layer bounds from back to front, valid for the entire scope.</summary>
+    public NativeStackBuilder Layers(ReadOnlySpan<StackLayer> layers) => this with { Items = layers };
+
+    /// <summary>Enter the stack.</summary>
+    public ImmediateLayout Draw() => !Items.IsEmpty ? new(LayoutMode.Stack, layers: Items)
+        : throw new InvalidOperationException("Specify at least one layer before drawing a native stack.");
 }
 
 /// <summary>One using-local owns all child groups. Finish each cell before advancing. Do not copy.</summary>
@@ -60,7 +127,7 @@ public ref struct ImmediateLayout
     internal ImmediateLayout(LayoutMode mode, int columns = 0, float? gap = null,
         float? cellWidth = null, ReadOnlySpan<StackLayer> layers = default)
     {
-        if (Window.Hidden) return;
+        if (WindowScope.Hidden) return;
         if (cellWidth.HasValue)
             Layout.AvailableWidth(cellWidth);
         _mode = mode;
@@ -114,7 +181,7 @@ public ref struct ImmediateLayout
     /// <summary>Advance and return the current immediate UI. A wrap cell needs a width known before submission.</summary>
     public Ui Cell(float? width = null, int? key = null)
     {
-        if (Window.Hidden) return Ui.Current;
+        if (WindowScope.Hidden) return Ui.Current;
         if (!Succeed)
             throw new InvalidOperationException("The immediate layout is not open.");
         if (_mode == LayoutMode.Stack && _index >= _layers.Length)
@@ -189,7 +256,7 @@ public ref struct ImmediateLayout
     private Ui EditorCell(string label)
     {
         ArgumentNullException.ThrowIfNull(label);
-        if (Window.Hidden) return Ui.Current;
+        if (WindowScope.Hidden) return Ui.Current;
         var ui = Cell();
         if (_mode != LayoutMode.Row)
         {
@@ -261,9 +328,10 @@ internal readonly ref struct CoveredScope
 
     internal CoveredScope(bool covered)
     {
-        _overlap = ImGuiRaii.ItemFlag((ImGuiItemFlags)ImGuiItemFlagsPrivate.AllowOverlap, true, enable: covered);
-        _alpha = ImGuiRaii.StyleVar(ImGuiStyleVar.DisabledAlpha, 1f, enable: covered);
-        _disabled = ImGuiRaii.Disabled(enable: covered);
+        if (!covered) return;
+        _overlap = ImGuiRaii.ItemFlag((ImGuiItemFlags)ImGuiItemFlagsPrivate.AllowOverlap, true);
+        _alpha = ImGuiRaii.StyleVar(ImGuiStyleVar.DisabledAlpha, 1f);
+        _disabled = ImGuiRaii.Disabled();
     }
 
     public void Dispose()

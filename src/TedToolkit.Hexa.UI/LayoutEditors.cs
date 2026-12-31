@@ -24,7 +24,7 @@ public readonly ref partial struct Layout
 
     internal ItemSlot Queue(RowItem item)
     {
-        DeferredRow.ValidateLabel(item.Label!);
+        ValidateLabel(item.Label!);
         return Append(item, 1, default);
     }
 

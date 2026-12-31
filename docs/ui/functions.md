@@ -8,7 +8,7 @@ normal C# branches or callbacks for actions. No explicit binding is needed.
 ```csharp
 static bool Toolbar(Ui ui, ref bool enabled)
 {
-    using var row = ui.Row();
+    using var row = ui.Row().Draw();
     if (row.CheckBox("Network", ref enabled))
         row.Text(enabled ? "Online" : "Offline");
 
@@ -27,7 +27,7 @@ method in an ordinary `if` block. No handler is kept by the layout.
 ```csharp
 static void Preferences(Ui ui, ref bool network, ref bool sound)
 {
-    using var grid = ui.GridColumns(2);
+    using var grid = ui.Grid().Columns(2).Draw();
     Setting(grid.Cell(), "Network", ref network);
     Setting(grid.Cell(), "Sound", ref sound);
 }
@@ -40,7 +40,7 @@ static void Setting(Layout cell, string title, ref bool enabled)
 
 static void Switches(Ui ui, Span<bool> values)
 {
-    using var grid = ui.GridColumns(3);
+    using var grid = ui.Grid().Columns(3).Draw();
     foreach (ref var value in values)
         grid.CheckBox("Enabled", ref value);
 }
@@ -57,14 +57,14 @@ an entire moving group. For large collections clip to visible rows first.
 static void Options(Ui ui, string[] tags, ref int selected,
     ref bool enabled, ref string nickname, ref int volume)
 {
-    using var grid = ui.GridColumns(2);
-    using (var row = grid.Row())
+    using var grid = ui.Grid().Columns(2).Draw();
+    using (var row = grid.Row().Draw())
     {
         row.CheckBox("Audio", ref enabled);
         row.Spacer();
         row.Text(enabled ? "On" : "Off");
     }
-    using (var wrap = grid.Wrap())
+    using (var wrap = grid.Wrap().Draw())
     {
         for (var i = 0; i < tags.Length; i++)
             if (wrap.Button(tags[i]).Clicked())
@@ -76,8 +76,20 @@ static void Options(Ui ui, string[] tags, ref int selected,
 ```
 
 A method can take a `Layout` by value. Finish a child before starting its
-next sibling. Add children through the parent, e.g. `grid.Row()`. Calling
-`ui.Row()` creates a separate root in the native window.
+next sibling. Add children through the parent, e.g. `grid.Row().Draw()`. Calling
+`ui.Row().Draw()` creates a separate root in the native window.
+
+## Align a fixed group
+
+```csharp
+using var row = window.Row().Gap(8).Align(Alignment.End).Draw();
+row.Button("Cancel").OnClick(CancelAction)
+   .Button("Save").OnClick(SaveAction);
+```
+
+Use `Alignment.Center` to center the group. A flexible spacer or inline
+editor consumes spare width first. Alignment applies to the group known
+when the layout submits. Reading a click inline fixes that item's position.
 
 ## Several actions at the right edge
 
@@ -91,7 +103,7 @@ if it still cannot fit.
 static void Actions(Ui ui, string cancelText, string saveText, bool showSave,
     Action cancel, Action save)
 {
-    using var row = ui.Row();
+    using var row = ui.Row().Draw();
     row.Text("Settings");
     row.Spacer();
     row.Button(cancelText).OnClick(cancel);
@@ -132,12 +144,12 @@ sealed partial class Preferences
 
     public void Draw(Ui ui, bool chinese, bool canSave)
     {
-        using var form = ui.Vertical();
+        using var form = ui.Column().Draw();
         form.CheckBox("Network").OnChange(_enabled, SetEnabledAction);
         form.Slider("Volume").Range(0, 100).OnChange(_volume, SetVolumeAction);
         form.TextInput("Name").OnChange(_name, RenameAction);
 
-        using var row = form.Row();
+        using var row = form.Row().Draw();
         row.Text(chinese ? "设置" : "Settings");
         row.Spacer();
         row.Button(chinese ? "取消" : "Cancel").OnClick(CancelAction);
@@ -177,9 +189,9 @@ sealed partial class Settings
 
     public void Draw()
     {
-        using var window = Ui.Window("Settings", ref _open);
+        using var window = Ui.Window("Settings").Draw(ref _open);
         window.CheckBox("Network").Draw(ref _network);
-        using (var row = window.Row())
+        using (var row = window.Row().Draw())
         {
             row.Spacer();
             if (SaveAction.IsRunning)
@@ -246,7 +258,7 @@ The top button owns the covered area.
 ```csharp
 static bool Project(Ui ui, float width, ref bool pinned)
 {
-    using var stack = ui.Stack();
+    using var stack = ui.Stack().Draw();
     var open = stack.Button("Open project", minWidth: width);
     var pin = stack.Button("Pin", anchor: Anchor.Right);
     if (pin.Clicked())
@@ -257,13 +269,14 @@ static bool Project(Ui ui, float width, ref bool pinned)
 
 ## Advanced integration
 
-- Use the native `BeginGrid`, `BeginRow`, `BeginWrap` and `BeginStack`
-  helpers when a function works directly with ImGui's cursor. A wrap
+- Use `ui.Native.Grid().Columns(2).Draw()`, `ui.Native.Row().Draw()`,
+  `ui.Native.Wrap().CellWidth(width).Draw()` or `ui.Native.Stack().Layers(layers).Draw()`
+  when a function works directly with ImGui's cursor. A wrap
   function needs a known width. A native stack needs its layer rectangles.
 - On .NET 9 and later the optional stack-only bindings remain available. For a fixed set of
   edits requiring layout of all siblings before write-back, collect
   `var edit = form.CheckBox("Sync").Bind(ref value)` and pass it to
-  `form.Draw(edit)`. Finish all explicit edits together. Avoid inline
+  `form.Submit(edit)`. Finish all explicit edits together. Avoid inline
   result requests while that set is pending.
 - See [scope lifetime](scopes.md) for cancellation, ordering and costs.
   The [Functions gallery](../../samples/TedToolkit.Hexa.UI.Gallery/Views/LayoutGallery.Functions.cs)

@@ -7,8 +7,8 @@ in the core UI package transitively. Use the core alone for native defaults.
 using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
 
-var ui = new Ui();
-using (var actions = ui.Row())
+var ui = Ui.Current;
+using (var actions = ui.Row().Draw())
 {
     if (actions.Button("Clear").Danger().Clicked())
         Clear();

@@ -15,9 +15,8 @@ private readonly RichTextBlock _help = new(
 
 public void Draw()
 {
-    var body = new Ui().Vertical();
-    body.Add(1, _help);
-    body.Draw();
+    using (var body = Ui.Current.Column().Draw())
+        body.Add(1, _help);
     if (_help.ClickedRun == 1)
         Reset();
 }

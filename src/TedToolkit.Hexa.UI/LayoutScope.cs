@@ -7,10 +7,6 @@ namespace TedToolkit.Hexa.UI;
 
 public readonly ref partial struct Layout
 {
-    /// <summary>Lay out the children of a cell horizontally.</summary>
-    public Layout Row(float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
-        Nest(LayoutMode.Row, gap, key, span, anchor);
-
     /// <summary>Share row width. Use OnClick for a group of trailing actions in source order.</summary>
     public Layout Spacer(int weight = 1)
     {
@@ -31,7 +27,7 @@ public readonly ref partial struct Layout
     {
         var root = source.Root;
         if (root.EditCount != 0)
-            throw new InvalidOperationException("Finish explicit edits with Draw before reading their results.");
+            throw new InvalidOperationException("Finish explicit edits with Submit before reading their results.");
         LayoutData? seal = null;
         for (var node = source; node != null; node = node.Parent)
         {
@@ -75,7 +71,7 @@ public readonly ref partial struct Layout
             var size = Arrange(root, root.Width);
             ImGui.SetCursorScreenPos(root.Origin);
             using var id = ImGuiRaii.ID(root.Scope);
-            Submit(root, size);
+            Submit(root, size, root.Origin);
             return size;
         }
         catch

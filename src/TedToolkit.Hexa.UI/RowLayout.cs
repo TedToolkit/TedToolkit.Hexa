@@ -87,13 +87,20 @@ internal static class RowLayout
         data.ActionLeft = null;
         if (!hasContent) return data.Extent;
         var cursor = data.Cursor;
-        var horizontal = Arrange(items, width - cursor.X, gap.X);
+        var horizontal = Arrange(items, width - cursor.X, gap.X, out var unused);
         if (!horizontal && cursor.X > 0)
         {
             cursor = new(0, data.Extent.Y + gap.Y);
-            horizontal = Arrange(items, width, gap.X);
+            horizontal = Arrange(items, width, gap.X, out unused);
         }
         if (cursor.X > 0) height = Math.Max(height, data.Extent.Y - cursor.Y);
+        if (horizontal && unused > 0)
+            cursor.X += data.Alignment switch
+            {
+                Alignment.Center => MathF.Floor(unused / 2),
+                Alignment.End => unused,
+                _ => 0,
+            };
         var alignRight = false;
         for (var i = 0; i < items.Length; i++)
         {
@@ -107,7 +114,7 @@ internal static class RowLayout
                     // Keep a trailing group together below the title whenever it fits.
                     var tail = items[(i + 1)..];
                     alignRight = true;
-                    if (tail.Length > 1 && Arrange(tail, width, gap.X))
+                    if (tail.Length > 1 && Arrange(tail, width, gap.X, out _))
                     {
                         horizontal = true;
                         cursor.X = width - gap.X * (tail.Length - 1);
@@ -165,7 +172,7 @@ internal static class RowLayout
     }
 
     // Reserve minimum editor widths before sharing the rest with spacers.
-    internal static bool Arrange(Span<RowItem> items, float available, float gap)
+    private static bool Arrange(Span<RowItem> items, float available, float gap, out float unused)
     {
         var free = MathF.Floor(available) - gap * (items.Length - 1);
         long total = 0;
@@ -177,6 +184,7 @@ internal static class RowLayout
             free -= item.Width;
         }
 
+        unused = total == 0 ? free : 0;
         if (free < 0)
             return false;
 

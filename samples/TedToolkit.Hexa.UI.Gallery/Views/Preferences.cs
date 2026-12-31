@@ -19,7 +19,7 @@ internal sealed partial class Preferences
 
     internal void Draw(bool jade, bool chinese, ImFontPtr bold = default)
     {
-        using var window = Window.Create("Preferences").FillViewport().Borderless().Open();
+        using var window = Ui.Window("Preferences").FillViewport().Borderless().Draw();
         const float CardWidthEm = 13;
         using (ImGuiRaii.Font(bold, 0, enable: !bold.IsNull))
         {
@@ -27,7 +27,7 @@ internal sealed partial class Preferences
             window.Heading(chinese ? "工作区偏好" : "Workspace preferences");
         }
         window.Spacing();
-        using (var grid = window.Grid(window.FontSize * CardWidthEm))
+        using (var grid = window.Grid().MinWidth(window.FontSize * CardWidthEm).Draw())
         {
             Setting(grid, Badge.Network, chinese ? "网络" : "Network", chinese ? "显示连接延迟" : "Show latency", ref _network);
             Setting(grid, Badge.Display, chinese ? "显示" : "Display", chinese ? "显示分辨率" : "Show resolution", ref _display);
@@ -37,7 +37,7 @@ internal sealed partial class Preferences
         var current = (_network, _display, _sound);
         var count = Convert.ToInt32(_network) + Convert.ToInt32(_display) + Convert.ToInt32(_sound);
         window.Spacing();
-        using (var row = window.Row())
+        using (var row = window.Row().Draw())
         {
             row.Muted(chinese ? ChineseCount[count] : EnglishCount[count]);
             row.Spacer();
@@ -77,10 +77,9 @@ internal sealed partial class Preferences
 
     private static void Setting(Layout grid, Badge badge, string title, string label, ref bool enabled)
     {
-        using var card = grid.Card(gap: ImGui.GetTextLineHeight() + ImGui.GetStyle().FramePadding.Y);
+        using var card = grid.Card().Gap(ImGui.GetTextLineHeight() + ImGui.GetStyle().FramePadding.Y).Draw();
         card.Add(badge);
-        card.Text(title);
-        card.CheckBox(label, ref enabled);
+        card.Text(title).CheckBox(label).Draw(ref enabled);
     }
 
     // Only the custom vector artwork needs a measured native leaf.

@@ -23,8 +23,8 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
 
     internal void Draw()
     {
-        using var window = Window.Create("Hexa").FillViewport().Borderless().Open();
-        using (var header = window.Row())
+        using var window = Ui.Window("Hexa").FillViewport().Borderless().Draw();
+        using (var header = window.Row().Draw())
         {
             header.Text("HEXA   /   UI Gallery");
             header.Spacer();
@@ -62,12 +62,12 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
         }
         var available = window.Available;
         var wide = available.X >= window.FontSize * WideLayoutEm;
-        using (window.Child(new(wide ? available.X * ListWidthShare : 0,
-                   wide ? 0 : window.LineHeight * NarrowListLines), border: true))
+        using (window.Child().Size(wide ? available.X * ListWidthShare : 0,
+                   wide ? 0 : window.LineHeight * NarrowListLines).Border().Draw())
             _conversations.Draw();
 
         if (wide) window.SameLine();
-        using var details = window.Child(new(0, wide ? 0 : window.LineHeight * NarrowDetailsLines), border: true);
+        using var details = window.Child().Height(wide ? 0 : window.LineHeight * NarrowDetailsLines).Border().Draw();
         _composer.Draw(_conversations.SelectedTitle, _settings.Gap, _settings.ShowExample);
         _settings.Draw();
     }

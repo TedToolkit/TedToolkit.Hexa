@@ -7,7 +7,8 @@ previous frame or replay a view to discover its size.
 
 ## Internal submission sequence
 
-1. A root rents reusable storage on the render thread. Each child shares
+1. A container builder holds configuration only. Its `Draw()` opens the scope.
+   A root rents reusable storage on the render thread. Each child shares
    the root and keeps its own descriptors, cursor, extent and position
    in the grid. Slots identify items by index and frame generation.
 2. A control declaration appends a value descriptor. A terminal call such
@@ -22,9 +23,11 @@ previous frame or replay a view to discover its size.
    The reference never enters a reusable list. Repeated button reads use
    the same captured response. The application decides when to act on it.
 5. Child disposal closes its declarations. Root disposal finishes pending
-   work once, applies explicit edits, dispatches callbacks and notifies
+   work once, dispatches callbacks and notifies
    components in child-first order. Results expire on the next frame.
-   A copied scope shares the same state. Dispose only the owner.
+   When using explicit edits, call `Submit(edits)` before disposal. It applies
+   the edits before callbacks. Disposal then skips the completed root.
+   A copied layout scope shares the same state. Dispose only the owner.
 
 ## Right-aligned actions
 

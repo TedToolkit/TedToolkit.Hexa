@@ -7,6 +7,7 @@ using TedToolkit.Hexa.UI.Styles;
 
 internal static class LayoutChecks
 {
+    private static readonly int[] TrackWeights = [1, 2, 1];
     private const int Gap = 4;
     private const int ColumnWidth = 80;
     private const int TwoColumns = ColumnWidth * 2 + Gap;
@@ -22,11 +23,11 @@ internal static class LayoutChecks
         {
             Draws++;
             LastSize = size;
-            var row = new Ui().Row();
+            var row = Ui.Current.Row().Draw();
             row.Text("Card");
             row.Spacer();
             var close = row.Button("X");
-            row.Draw(size.X);
+            row.Submit(size.X);
             Require(close.Max.X == ImGui.GetItemRectMax().X, "nested row respects cell width");
         }
     }
@@ -65,38 +66,38 @@ internal static class LayoutChecks
             using var window = ImGuiRaii.Window("Layouts");
             Require(window.Succeed, "visible layout window");
             var before = GC.GetAllocatedBytesForCurrentThread();
-            var ui = new Ui();
-            var grid = ui.Grid(ColumnWidth, gap: Gap);
+            var ui = Ui.Current;
+            var grid = ui.Grid().MinWidth(ColumnWidth).Gap(Gap).Draw();
             grid.Add(1, card);
             var b = grid.Button("B");
             var wide = grid.Button("Wide", span: 2).Primary();
             var start = ImGui.GetCursorScreenPos();
-            grid.Draw(width);
+            grid.Submit(width);
             Require(b.Max.X == start.X + width && wide.Max.X == b.Max.X, "right edges and span");
             Require(wide.Min.Y >= start.Y + card.LastSize.Y + Gap, "line height");
             Require((b.Min.Y == start.Y) == (width == TwoColumns), "wrap before overflow");
 
-            var fixedGrid = ui.GridColumns([1, 2, 1], gap: Gap);
+            var fixedGrid = ui.Grid().Weights(TrackWeights).Gap(Gap).Draw();
             var a = fixedGrid.Button("First");
             var middle = fixedGrid.Button("Middle");
             var end = fixedGrid.Button("Last");
-            fixedGrid.Draw(4 * ColumnWidth + 2 * Gap);
+            fixedGrid.Submit(4 * ColumnWidth + 2 * Gap);
             Require(middle.Max.X - middle.Min.X == 2 * (a.Max.X - a.Min.X), "weighted widths");
             Require(end.Min.X - middle.Max.X == Gap, "weighted gap");
 
-            var flow = ui.Wrap(gap: Gap);
+            var flow = ui.Wrap().Gap(Gap).Draw();
             var x = flow.Button("Tag A");
             var y = flow.Button("Tag B");
             var z = flow.Button("Tag C");
             var tagWidth = MathF.Ceiling(ImGui.CalcTextSize("Tag A").X + 2 * ImGui.GetStyle().FramePadding.X);
-            flow.Draw(tagWidth * 2 + Gap);
+            flow.Submit(tagWidth * 2 + Gap);
             Require(x.Min.Y == y.Min.Y && z.Min.X == x.Min.X && z.Min.Y == x.Max.Y + Gap, "exact wrap boundary");
 
-            var stack = ui.Stack();
+            var stack = ui.Stack().Draw();
             var back = stack.Button("Background");
             var top = stack.Button("Top", anchor: Anchor.TopRight).Ghost();
-            stack.Wrap(anchor: Anchor.TopRight).Text("*"); // An entire text-only layer is transparent.
-            var extent = stack.Draw();
+            stack.Wrap().Anchor(Anchor.TopRight).Draw().Text("*"); // An entire text-only layer is transparent.
+            var extent = stack.Submit();
             Require(stack.ClickedIndex == (top.Clicked ? 1 : null), "loop result matches handle");
             Require(top.Max == back.Max && extent == back.Max - back.Min, "stack extent and anchor");
             Require(!back.Clicked && !back.Response.Active, "no activation through front layer");

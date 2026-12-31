@@ -6,25 +6,32 @@ owns the ImGui context, event loop, theme and application state.
 
 ## Windows, cells and chaining
 
-Enter containers with `using`. A window or child owns the matching native
+Configure a container, then call `Draw()` in a `using` statement.
+Creating a builder does not enter ImGui, allocate a layout slot or change
+the cursor. A control's terminal call returns the current level. A container's
+`Draw()` returns the new scope. `Cell()` advances within a grid directly.
+Only use `Submit()` on an open layout when you need its final size, a
+specific width or explicit stack edits before the end of the scope.
+
+A window or child owns the matching native
 end call. The outer layout submits remaining items when its scope closes.
 
 ```csharp
-using var window = Ui.Window("Workspace", ref open);
-using var child = window.Child(border: true);
+using var window = Ui.Window("Workspace").Draw(ref open);
+using var child = window.Child().Border().Draw();
 child.Separator("Settings").CheckBox("Network").Draw(ref network);
-using (var grid = child.GridColumns(2))
+using (var grid = child.Grid().Columns(2).Draw())
 {
     grid.Cell().Heading("Sound").CheckBox("Alerts").Draw(ref alerts);
     grid.Cell().Heading("Display").Slider("Scale").Range(75, 200).Draw(ref scale);
 }
-using var row = child.Row();
+using var row = child.Row().Draw();
 row.Text("Ready").Spacer().Button("Save").Primary().OnClick(SaveAction);
 ```
 
 `Heading` and `Primary` come from Styles. For initial sizing use
-`using var window = Window.Create("Workspace").Size(800, 560).Open(ref open);`.
-For a full viewport use `Window.Create("Workspace").FillViewport().Borderless().Open()`.
+`using var window = Ui.Window("Workspace").Size(800, 560).Draw(ref open);`.
+For a full viewport use `Ui.Window("Workspace").FillViewport().Borderless().Draw()`.
 Omit the open flag to hide the close button. An optional integer child key
 preserves identity when sibling order changes.
 
@@ -56,7 +63,7 @@ next `Cell()`. It does not advance or dispose a parent. Use `using` to
 end rows and grids. A measured editor's `Draw(ref value)` writes back on
 the calling line. A measured button's `Draw()` finishes its declaration and
 returns its parent, preserving the ability to measure later siblings. For
-existing code using explicit edits, layout `Draw(edits)` submits a whole root.
+existing code using explicit edits, layout `Submit(edits)` submits a whole root.
 Use `Clicked()`, `Changed(ref value)` or `Response()` for results.
 
 Editors take scoped references to caller data. Button palette extensions
@@ -80,7 +87,7 @@ using TedToolkit.Hexa.UI.Styles;
 static bool DrawDraft(Ui ui, ref string text)
 {
     ui.TextArea("##draft").Draw(ref text);
-    using var row = ui.Row();
+    using var row = ui.Row().Draw();
     if (row.Button("Clear").Ghost().Clicked())
         text = "";
     row.Spacer();
@@ -143,7 +150,7 @@ ui.Muted("Only you can see this draft.");
 if (ui.Button("Preview").Ghost().Clicked())
     Preview();
 
-using (var actions = ui.Row())
+using (var actions = ui.Row().Draw())
 {
     if (actions.Button("Clear").Danger().Clicked()) Clear();
     actions.Spacer();
@@ -174,7 +181,7 @@ register their actions before the group closes. Pass cached delegates or
 use the [UiAction generator](functions.md#cached-actions-and-ordinary-fields).
 
 ```csharp
-using (var row = ui.Row())
+using (var row = ui.Row().Draw())
 {
     row.Text("Files");
     row.Spacer();
@@ -193,7 +200,7 @@ if (ui.Slider("Opacity").Range(0f, 1f).Step(0.05f).Changed(ref opacity))
 if (ui.Select("Theme", themes).Changed(settings.Theme, out var next))
     settings.Theme = next;
 
-using (var search = ui.Row())
+using (var search = ui.Row().Draw())
 {
     var query = search.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
     var go = search.Button("Go").Clicked();

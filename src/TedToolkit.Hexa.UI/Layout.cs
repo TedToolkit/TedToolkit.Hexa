@@ -50,70 +50,24 @@ public readonly ref partial struct Layout
 
     internal Layout(LayoutData data) => _lease = new(data, data.Generation);
 
-    internal Layout(LayoutMode mode, float? gap, float minWidth = 1, int columns = 0,
-        scoped ReadOnlySpan<int> weights = default, LayoutData? root = null)
-    {
-        if (Window.Hidden) return;
-        if (!float.IsFinite(minWidth) || minWidth < 1)
-            throw new ArgumentOutOfRangeException(nameof(minWidth));
-        _lease = LayoutStorage.Rent(mode, LayoutGap.Validate(gap), root);
-        var data = _lease.Data;
-        data.Columns = columns;
-        data.MinWidth = minWidth;
-        long total = 0;
-        foreach (var weight in weights)
-        {
-            if (weight <= 0) throw new ArgumentOutOfRangeException(nameof(weight));
-            total += weight;
-            data.PrefixWeights.Add(total);
-        }
-    }
+    /// <summary>Configure a row before entering its scope with Draw.</summary>
+    public RowBuilder Row() => new(new LayoutBuilder(LayoutMode.Row, _lease));
 
-    /// <summary>Adds a responsive grid to this container.</summary>
-    public Layout Grid(float minWidth, float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
-        Nest(LayoutMode.Grid, gap, key, span, anchor, minWidth);
+    /// <summary>Configure a grid before entering its scope with Draw.</summary>
+    public GridBuilder Grid() => new(new LayoutBuilder(LayoutMode.Grid, _lease));
 
-    /// <summary>Adds a fixed grid to this container.</summary>
-    public Layout GridColumns(int columns, float? gap = null, int? key = null, int span = 1, Anchor anchor = default)
-    {
-        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
-        return Nest(LayoutMode.Grid, gap, key, span, anchor, columns: columns);
-    }
+    /// <summary>Configure a wrap before entering its scope with Draw.</summary>
+    public LayoutBuilder Wrap() => new(LayoutMode.Wrap, _lease);
 
-    /// <summary>Adds a grid of weighted columns.</summary>
-    public Layout GridColumns(scoped ReadOnlySpan<int> weights, float? gap = null, int? key = null, int span = 1, Anchor anchor = default)
-    {
-        if (weights.IsEmpty) throw new ArgumentOutOfRangeException(nameof(weights));
-        return Nest(LayoutMode.Grid, gap, key, span, anchor, columns: weights.Length, weights: weights);
-    }
+    /// <summary>Configure a stack before entering its scope with Draw.</summary>
+    public LayoutBuilder Stack() => new(LayoutMode.Stack, _lease);
 
-    /// <summary>Adds a content-sized wrapping flow.</summary>
-    public Layout Wrap(float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
-        Nest(LayoutMode.Wrap, gap, key, span, anchor);
+    /// <summary>Configure a column before entering its scope with Draw.</summary>
+    public LayoutBuilder Column() => new(LayoutMode.Column, _lease);
 
-    /// <summary>Adds a content-sized stack of layers.</summary>
-    public Layout Stack(int? key = null, int span = 1, Anchor anchor = default) =>
-        Nest(LayoutMode.Stack, null, key, span, anchor);
-
-    /// <summary>Returns a measured cell to pass to a layout function.</summary>
+    /// <summary>Advance to a measured cell with no separate submission step.</summary>
     public Layout Cell(int span = 1, Anchor anchor = default, int? key = null) =>
-        Column(key: key, span: span, anchor: anchor);
-
-    /// <summary>Adds a column whose height follows its children.</summary>
-    public Layout Column(float? gap = null, int? key = null, int span = 1, Anchor anchor = default) =>
-        Nest(LayoutMode.Column, gap, key, span, anchor);
-
-    private Layout Nest(LayoutMode mode, float? gap, int? key, int span, Anchor anchor, float minWidth = 1,
-        int columns = 0, scoped ReadOnlySpan<int> weights = default)
-    {
-        if (_lease.Data is null) return default;
-        var parent = _lease.Get(RowState.Collecting);
-        parent.EnsureOpen();
-        var child = new Layout(mode, gap, minWidth, columns, weights, parent.Root);
-        child._lease.Data.Parent = parent;
-        Append(new RowItem { Kind = ItemKind.Container, Key = key ?? parent.Items.Count, Child = child._lease.Data }, span, anchor);
-        return child;
-    }
+        new LayoutBuilder(LayoutMode.Column, _lease, key, span, anchor).Draw();
 
     /// <summary>Paint this container with a reusable padded background.</summary>
     public void Surface(LayoutSurface surface)
@@ -136,7 +90,7 @@ public readonly ref partial struct Layout
         if (!(parent.Mounts ??= []).Add((automatic, id)))
             throw new InvalidOperationException("Use a distinct key for each additional mount of the same component.");
         RuntimeHelpers.EnsureSufficientExecutionStack();
-        var child = Column(key: id, span: span, anchor: anchor);
+        var child = Cell(span, anchor, id);
         parent.Span[^1].Automatic = automatic;
         child._lease.Data.Owner = component;
         parent.Root.HasComponents = true;
@@ -160,7 +114,7 @@ public readonly ref partial struct Layout
     /// <summary>Queues a single-line, pointer-transparent label.</summary>
     public Layout Text(string text, int span = 1, Anchor anchor = default, Vector4? color = null, float fontSize = 0)
     {
-        DeferredRow.ValidateLabel(text);
+        ValidateLabel(text);
         if (!float.IsFinite(fontSize) || fontSize < 0)
             throw new ArgumentOutOfRangeException(nameof(fontSize));
         Append(new RowItem { Kind = ItemKind.Text, Label = text, TextColor = color, FontSize = fontSize }, span, anchor);
@@ -171,21 +125,21 @@ public readonly ref partial struct Layout
     public LayoutCheckBox CheckBox(string label, UiState<bool> state, int span = 1, Anchor anchor = default)
     {
         ArgumentNullException.ThrowIfNull(state);
-        DeferredRow.ValidateLabel(label);
+        ValidateLabel(label);
         return new(Append(new RowItem { Kind = ItemKind.CheckBox, Label = label, Binding = state }, span, anchor));
     }
 
     /// <summary>Queues a checkbox snapshot. Read Value or Changed after the root draws.</summary>
     public LayoutCheckBox CheckBox(string label, bool value, int span = 1, Anchor anchor = default)
     {
-        DeferredRow.ValidateLabel(label);
+        ValidateLabel(label);
         return new(Append(new RowItem { Kind = ItemKind.CheckBox, Label = label, Checked = value }, span, anchor));
     }
 
     /// <summary>Queues a native button. Read its result after the root draws.</summary>
     public RowButton Button(string label, int span = 1, Anchor anchor = default, float minWidth = 0)
     {
-        DeferredRow.ValidateLabel(label);
+        ValidateLabel(label);
         if (!float.IsFinite(minWidth) || minWidth < 0)
             throw new ArgumentOutOfRangeException(nameof(minWidth));
         return new(Append(new RowItem
@@ -245,16 +199,20 @@ public readonly ref partial struct Layout
         if (data != data.Root)
             data.State = RowState.Closed;
         else
-            Draw();
+            SubmitRoot(data, null);
     }
 
     /// <summary>Measure and submit once, then dispatch registered actions.</summary>
-    public Vector2 Draw(float? width = null)
+    public Vector2 Submit(float? width = null)
     {
         if (_lease.Data is null) return default;
-        var root = GetRoot();
+        return SubmitRoot(GetRoot(), width);
+    }
+
+    private static Vector2 SubmitRoot(LayoutData root, float? width)
+    {
         if (root.EditCount != 0)
-            throw new InvalidOperationException("Pass every bound edit to the root Draw call.");
+            throw new InvalidOperationException("Pass every bound edit to the root Submit call.");
         var size = Present(root, width);
         root.State = RowState.Complete;
         Dispatch(root);
@@ -297,7 +255,9 @@ public readonly ref partial struct Layout
         inset.X = Math.Min(inset.X, MathF.Floor((width - 1) / 2));
         width -= 2 * inset.X;
         var style = ImGui.GetStyle();
-        var gap = data.Gap.HasValue ? new Vector2(data.Gap.Value) : style.ItemSpacing;
+        var gap = style.ItemSpacing;
+        gap.X = data.HorizontalGap ?? gap.X;
+        gap.Y = data.VerticalGap ?? gap.Y;
         if (data.ResumeChild)
             GrowChild(data, width, gap);
         if (items.IsEmpty)
@@ -317,7 +277,7 @@ public readonly ref partial struct Layout
         if (data.Mode == LayoutMode.Grid)
         {
             if (columns == 0)
-                columns = Math.Max(1, (int)((width + gap.X) / (data.MinWidth + gap.X)));
+                columns = Math.Clamp((int)((width + gap.X) / (data.MinWidth + gap.X)), 1, data.MaxColumns);
             // Reserve at least one pixel per cell even in a nearly collapsed pane.
             columns = Math.Min(columns, (int)width);
             if (columns > 1)
@@ -417,7 +377,7 @@ public readonly ref partial struct Layout
         return (float)Math.Round((double)width * before / total) + (gap + 1) * column;
     }
 
-    internal static void Submit(LayoutData data, Vector2 size)
+    private static void Submit(LayoutData data, Vector2 size, Vector2 origin)
     {
         data.Pending = false;
         if (size == Vector2.Zero)
@@ -427,9 +387,8 @@ public readonly ref partial struct Layout
         }
         RuntimeHelpers.EnsureSufficientExecutionStack();
         var items = data.Span;
-        var origin = ImGui.GetCursorScreenPos();
         data.Surface?.Paint(origin, size);
-        var mouse = ImGui.GetMousePos() - origin;
+        var mouse = data.Mode == LayoutMode.Stack ? ImGui.GetMousePos() - origin : default;
         var front = data.Mode == LayoutMode.Stack ? Hit(items, mouse) : -1;
         using var group = ImGuiRaii.Group();
         var startIndex = data.ResumeChild ? data.Submitted - 1 : data.Submitted;
@@ -446,7 +405,7 @@ public readonly ref partial struct Layout
             using var domain = ImGuiRaii.ID("##HexaView", enable: item.Automatic);
             using var id = ImGuiRaii.ID(item.Key ?? index);
             if (item.Child is { } child)
-                Submit(child, item.Size);
+                Submit(child, item.Size, start);
             else if (item.View is { } view)
             {
                 using var content = ImGuiRaii.Group();

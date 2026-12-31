@@ -19,7 +19,7 @@ public sealed class DatePicker
     /// <summary>Draws an ISO date field and returns true only when the selected date changes.</summary>
     public bool Changed(string label, ref DateOnly value)
     {
-        if (Window.Hidden) return false;
+        if (WindowScope.Hidden) return false;
         if (_caption is null || _last != value)
         {
             _last = value;
@@ -32,13 +32,13 @@ public sealed class DatePicker
             ShowMonth(new DateOnly(value.Year, value.Month, 1));
 
         using var id = ImGuiRaii.ID(label);
-        var navigation = new Ui().Row();
+        var navigation = Ui.Current.Row().Draw();
         var previous = navigation.Button("<").Disabled(_month == DateOnly.MinValue);
         navigation.Spacer();
         navigation.Text(_heading!);
         navigation.Spacer();
         var next = navigation.Button(">").Disabled(_month.Year == DateOnly.MaxValue.Year && _month.Month == DateOnly.MaxValue.Month);
-        navigation.Draw();
+        navigation.Submit();
         if (previous.Clicked || next.Clicked)
             ShowMonth(_month.AddMonths(previous.Clicked ? -1 : 1));
 

@@ -95,6 +95,65 @@ The fluent chain check draws a sequence of immediate controls, verifies
 that only `Cell()` advances a native row or table, and checks the same
 allocation budget on every measured frame.
 
+## Button and layout benchmarks
+
+```powershell
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --filter '*' --job short --inProcess --artifacts artifacts/bench-ui
+dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --profile
+```
+
+[ButtonBenchmarks](../../benchmarks/TedToolkit.Hexa.UI.Benchmark/Program.cs)
+prints the managed value size. `Configure` returns a configured button and
+includes the value transfer. `EmptyWindow` measures the ImGui frame and window.
+`Row` adds one measured button with a palette and tooltip. `Rows` draws 16
+visible rows in one frame and reports time per row. `Nested` covers window,
+child, grid, cells, ref editing and row alignment. All cases run offscreen
+without a renderer. Keep the same runtime, CPU affinity and workload order
+when comparing builds. Repeat in reverse order to check for drift.
+
+[`--profile`](../../benchmarks/TedToolkit.Hexa.UI.Benchmark/RowProfile.cs)
+separates frame and window entry, row rental, control declaration, submission
+and frame exit. Each of five samples measures 32,768 frames after three
+warmup passes and fails on any managed allocation. Timings include the
+timestamp calls. Compare the same stage across runs. `Configure` in the
+profile includes appending the row slot and updating it by reference.
+
+[Tooltip checks](../../tests/TedToolkit.Hexa.UI.Checks/TooltipChecks.cs)
+compare native active window counts against a button without help text.
+An implicit focus ID must leave the count unchanged. Pointer hover, hover
+on a disabled button and visible keyboard focus must open a tooltip. The
+visible keyboard case also runs through the warmed allocation gate.
+
+### Local comparison
+
+The Windows x64 Release run used .NET 11.0.1, the same ImGui binary and
+a fixed logical processor. Four interleaved runs per variant yielded
+20 sample means per column. Values below are medians in microseconds.
+Independent medians need not sum to the frame total.
+
+| One button with a tooltip, pointer outside | Begin frame and window | Declare button | Submit row | Whole frame |
+| --- | ---: | ---: | ---: | ---: |
+| Previous API (`5c1a04f`, 72 B) | 3.688 | 0.437 | 3.056 | 7.622 |
+| Fluent builders (48 B) | 3.555 | 0.244 | 2.936 | 7.290 |
+| Fluent builders with the tooltip fix alone | 3.572 | 0.241 | 1.511 | 5.841 |
+| Final including layout cleanup | 3.594 | 0.240 | 1.506 | 5.872 |
+
+Before the fix, both APIs opened an extra window on all 32,768 idle
+frames in a separate count check. After the fix, the count matched a
+button without a tooltip on every frame. Most of the measurable saving
+came from skipping that window. The remaining layout changes have no
+clear independent timing benefit in this run. Do not extrapolate the
+per-frame saving to every row in a list. Frame entry and implicit focus
+on the first button are shared costs.
+
+[Builder checks](../../tests/TedToolkit.Hexa.UI.Checks/BuilderChecks.cs)
+enforce a size budget of three references, a packed palette and four flags.
+On x64 the budget is 48 bytes. Row modifiers acquire a fresh reference by
+index for each update, so growing a list cannot invalidate a retained ref.
+The same checks cover unsubmitted builders, borrowed weights, responsive
+column limits, independent gaps and row alignment over 1,024 warmed frames.
+Timing is informational. The per-frame managed allocation gate runs in CI.
+
 ## Package contract
 
 Release builds use the same NuGet props as the RAII packages. Each UI package

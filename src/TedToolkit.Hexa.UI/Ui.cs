@@ -4,7 +4,6 @@ using System.Runtime.CompilerServices;
 using Hexa.NET.ImGui;
 
 using TedToolkit.Hexa.Raii;
-using WindowScope = TedToolkit.Hexa.UI.Window;
 
 namespace TedToolkit.Hexa.UI;
 
@@ -16,15 +15,11 @@ public readonly ref partial struct Ui
     /// <summary>Stateless access to the current native window or cell. Does not open a window.</summary>
     public static Ui Current => default;
 
-    /// <summary>Enter a standard window with the same using pattern as Child, Row and Grid.</summary>
-    public static Window Window(string title) => WindowScope.Open(title);
+    /// <summary>Configure a top-level window. Draw opens it with an optional close flag.</summary>
+    public static WindowBuilder Window(string title) => new(title);
 
-    /// <summary>Enter a closable window and write back the user's close request.</summary>
-    public static Window Window(string title, scoped ref bool open) => WindowScope.Open(title, ref open);
-
-    /// <summary>Open a scrolling child in the current window or immediate cell.</summary>
-    public Window Child(Vector2 size = default, bool border = false, int? key = null) =>
-        WindowScope.OpenChild(size, border, key);
+    /// <summary>Configure a scrolling child in the current window or native cell.</summary>
+    public ChildBuilder Child() => default;
 
     /// <summary>Whether the current UI scope accepts controls.</summary>
     public bool Visible => !WindowScope.Hidden;
@@ -71,38 +66,20 @@ public readonly ref partial struct Ui
         return this;
     }
 
-    /// <summary>Fits as many equal columns as the minimum width allows.</summary>
-    public Layout Grid(float minWidth, float? gap = null) => new(LayoutMode.Grid, gap, minWidth);
+    /// <summary>Configure a row before entering its scope with Draw.</summary>
+    public RowBuilder Row() => new(new LayoutBuilder(LayoutMode.Row));
 
-    /// <summary>Starts a fixed count of equal columns.</summary>
-    public Layout GridColumns(int columns, float? gap = null)
-    {
-        if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
-        return new(LayoutMode.Grid, gap, columns: columns);
-    }
+    /// <summary>Configure a grid before entering its scope with Draw.</summary>
+    public GridBuilder Grid() => new(new LayoutBuilder(LayoutMode.Grid));
 
-    /// <summary>Records positive column weights for this grid.</summary>
-    public Layout GridColumns(scoped ReadOnlySpan<int> weights, float? gap = null)
-    {
-        if (weights.IsEmpty) throw new ArgumentOutOfRangeException(nameof(weights));
-        return new(LayoutMode.Grid, gap, columns: weights.Length, weights: weights);
-    }
+    /// <summary>Configure a wrap before entering its scope with Draw.</summary>
+    public LayoutBuilder Wrap() => new(LayoutMode.Wrap);
 
-    /// <summary>Flows items to a new line when the next item would overflow.</summary>
-    public Layout Wrap(float? gap = null) => new(LayoutMode.Wrap, gap);
+    /// <summary>Configure a stack before entering its scope with Draw.</summary>
+    public LayoutBuilder Stack() => new(LayoutMode.Stack);
 
-    /// <summary>Layers children within their maximum measured extent.</summary>
-    public Layout Stack() => new(LayoutMode.Stack, null);
-
-    /// <summary>Starts a vertical group of automatically measured children.</summary>
-    public Layout Vertical(float? gap = null) => new(LayoutMode.Column, gap);
-
-    /// <summary>Starts a locally measured row.</summary>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public DeferredRow Row(float? gap = null) => new(gap);
-
-    /// <summary>Groups immediate items with scoped vertical spacing.</summary>
-    public ColumnScope Column(float? gap = null) => WindowScope.Hidden ? default : new(gap);
+    /// <summary>Configure a column before entering its scope with Draw.</summary>
+    public LayoutBuilder Column() => new(LayoutMode.Column);
 
     /// <summary>Creates an immediate button. Use ### for a stable hidden ID.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

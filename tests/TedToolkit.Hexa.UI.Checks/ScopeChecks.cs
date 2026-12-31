@@ -42,14 +42,14 @@ internal static class ScopeChecks
                 ImGui.SetNextWindowPos(Vector2.Zero);
                 ImGui.SetNextWindowSize(io.DisplaySize);
                 using var window = ImGuiRaii.Window("Scoped controls");
-                var ui = new Ui();
+                var ui = Ui.Current;
                 var origin = ImGui.GetCursorScreenPos();
                 var width = ImGui.GetContentRegionAvail().X;
                 var height = ImGui.GetFrameHeight();
                 check = origin + new Vector2(height / 2);
                 var previous = count.Draws;
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                using (var row = ui.Row())
+                using (var row = ui.Row().Draw())
                 {
                     var wasEnabled = enabled;
                     var changed = row.CheckBox("Network", ref enabled);
@@ -70,18 +70,18 @@ internal static class ScopeChecks
                     cancel = (other.Min + other.Max) / 2;
                 }
                 RowButton last;
-                using (var grid = ui.GridColumns(2))
+                using (var grid = ui.Grid().Columns(2).Draw())
                 {
                     using (var cell = grid.Cell())
                     {
                         cell.Add(count);
-                        using var row = cell.Row();
+                        using var row = cell.Row().Draw();
                         row.CheckBox("Network", ref second);
                         row.Spacer();
                         var action = row.Button("Apply").Response();
                         Require(action.Max.X <= origin.X + width / 2, "nested spacer stays in its column");
                     }
-                    using (var wrap = grid.Wrap())
+                    using (var wrap = grid.Wrap().Draw())
                     {
                         var first = wrap.Button("First").Response();
                         var next = wrap.Button("Next");
@@ -95,7 +95,7 @@ internal static class ScopeChecks
                 Require(last.Min.X > tag.X, "dispose submits pending tail");
                 Require(count.Draws == previous + 1 && count.Measures == count.Draws, "once per component");
                 RowButton back, front;
-                using (var stack = ui.Stack())
+                using (var stack = ui.Stack().Draw())
                 {
                     back = stack.Button("Details", minWidth: width);
                     front = stack.Button("Pin", anchor: Anchor.Right);
@@ -109,7 +109,7 @@ internal static class ScopeChecks
                 var column = (width - ImGui.GetStyle().ItemSpacing.X) / 2;
                 input = new(origin.X + height, editorY);
                 slider = new(origin.X + width - column / 2, editorY);
-                using (var form = ui.GridColumns(2))
+                using (var form = ui.Grid().Columns(2).Draw())
                 {
                     form.TextInput("Name").Placeholder("Name").Changed(ref nickname);
                     form.Slider("Volume").Range(0, 100).Step(5).Changed(ref volume);
@@ -172,7 +172,7 @@ internal static class ScopeChecks
                 ImGui.SetNextWindowPos(Vector2.Zero);
                 ImGui.SetNextWindowSize(io.DisplaySize);
                 using var window = ImGuiRaii.Window("Right edge");
-                var ui = new Ui();
+                var ui = Ui.Current;
                 var label = longer ? longerLabel : saveLabel;
                 var gap = ImGui.GetStyle().ItemSpacing.X;
                 var padding = ImGui.GetStyle().FramePadding.X;
@@ -185,7 +185,7 @@ internal static class ScopeChecks
                 var origin = ImGui.GetCursorScreenPos();
                 var right = origin.X + ImGui.GetContentRegionAvail().X;
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                using (var row = ui.Row())
+                using (var row = ui.Row().Draw())
                 {
                     row.Text("Settings");
                     row.Spacer();
@@ -216,7 +216,7 @@ internal static class ScopeChecks
                     }
                 }
 
-                using (var row = ui.Row())
+                using (var row = ui.Row().Draw())
                 {
                     row.Spacer();
                     var cancel = row.Button("Cancel");
@@ -259,15 +259,15 @@ internal static class ScopeChecks
         {
             ImGui.SetNextWindowSize(ImGui.GetIO().DisplaySize);
             using var window = ImGuiRaii.Window("Scope guards");
-            var ui = new Ui();
+            var ui = Ui.Current;
             var origin = ImGui.GetCursorScreenPos();
-            using (var row = ui.Row())
+            using (var row = ui.Row().Draw())
             {
                 row.Button("Cancelled");
                 row.Cancel();
             }
             Require(origin == ImGui.GetCursorScreenPos(), "cancel before submission");
-            var grid = ui.GridColumns(1);
+            var grid = ui.Grid().Columns(1).Draw();
             var cell = grid.Cell();
             var child = cell.Button("Child");
             cell.Dispose();
@@ -278,14 +278,14 @@ internal static class ScopeChecks
             var end = ImGui.GetCursorScreenPos();
             grid.Dispose();
             Require(end == ImGui.GetCursorScreenPos() && child.Min == origin, "idempotent root");
-            using (var stack = ui.Stack())
+            using (var stack = ui.Stack().Draw())
             {
                 var top = stack.Button("Final");
                 _ = top.Clicked();
                 try { stack.Text("Late"); throw new Exception("late layer"); }
                 catch (InvalidOperationException) { }
             }
-            using (var row = ui.Row())
+            using (var row = ui.Row().Draw())
             {
                 var first = row.Button("Read");
                 _ = first.Clicked();
@@ -293,27 +293,27 @@ internal static class ScopeChecks
                 catch (InvalidOperationException) { }
                 row.Button("Tail");
             }
-            using (var root = ui.Vertical())
+            using (var root = ui.Column().Draw())
             {
                 RowButton earlier;
-                using (var actions = root.Row())
+                using (var actions = root.Row().Draw())
                     earlier = actions.Button("Earlier");
                 var first = earlier.Response();
-                using var row = root.Row();
+                using var row = root.Row().Draw();
                 row.Spacer();
                 var last = row.Button("Last").Response();
                 Require(last.Min.Y >= first.Max.Y, "read a closed child before starting another");
             }
-            using (var row = ui.Row())
+            using (var row = ui.Row().Draw())
             {
                 row.Spacer();
                 var first = row.Button("Right").Response();
                 var next = row.Button("More").Response();
                 Require(next.Min.Y == first.Min.Y && next.Max.X < first.Min.X, "rightmost action stays fixed");
             }
-            using (var grid2 = ui.GridColumns(2))
+            using (var grid2 = ui.Grid().Columns(2).Draw())
             {
-                using var wrap = grid2.Wrap();
+                using var wrap = grid2.Wrap().Draw();
                 var first = wrap.Button("Anchor").Response();
                 var next = wrap.Button("Other").Response();
                 Require(next.Min.X > first.Max.X, "growth within an open child");
@@ -322,7 +322,7 @@ internal static class ScopeChecks
             var beforeException = ImGui.GetCursorScreenPos();
             try
             {
-                using var row = ui.Row();
+                using var row = ui.Row().Draw();
                 try
                 {
                     row.Button("Cancelled on error");

@@ -10,7 +10,7 @@ public interface ILayoutEdits
     internal void Apply();
 }
 
-/// <summary>One caller-owned reference and a frame-local value slot. Pass to Draw in the same frame.</summary>
+/// <summary>One caller-owned reference and a frame-local value slot. Pass to Submit in the same frame.</summary>
 public readonly ref struct LayoutEdit<T> : ILayoutEdits
 {
     private readonly ItemSlot _slot;
@@ -72,13 +72,13 @@ public static class Edits
 public readonly ref partial struct Layout
 {
     /// <summary>Apply explicit stack edits before callbacks and component notifications.</summary>
-    public Vector2 Draw<T>(scoped T edits, float? width = null) where T : ILayoutEdits, allows ref struct
+    public Vector2 Submit<T>(scoped T edits, float? width = null) where T : ILayoutEdits, allows ref struct
     {
         if (_lease.Data is null) return default;
         var root = GetRoot();
         root.ValidationPass++;
         if (edits.Validate(root) != root.EditCount)
-            throw new InvalidOperationException("Pass every bound edit to the root Draw call.");
+            throw new InvalidOperationException("Pass every bound edit to the root Submit call.");
         var size = Present(root, width);
         root.State = RowState.Complete;
         edits.Apply();
@@ -87,22 +87,15 @@ public readonly ref partial struct Layout
     }
 
     /// <summary>Submit two bindings and write back before component notification.</summary>
-    public Vector2 Draw<T1, T2>(scoped T1 first, scoped T2 second, float? width = null)
+    public Vector2 Submit<T1, T2>(scoped T1 first, scoped T2 second, float? width = null)
         where T1 : ILayoutEdits, allows ref struct
-        where T2 : ILayoutEdits, allows ref struct => Draw(Edits.Combine(first, second), width);
+        where T2 : ILayoutEdits, allows ref struct => Submit(Edits.Combine(first, second), width);
 
     /// <summary>Submit three bindings and write back before component notification.</summary>
-    public Vector2 Draw<T1, T2, T3>(scoped T1 first, scoped T2 second, scoped T3 third, float? width = null)
+    public Vector2 Submit<T1, T2, T3>(scoped T1 first, scoped T2 second, scoped T3 third, float? width = null)
         where T1 : ILayoutEdits, allows ref struct
         where T2 : ILayoutEdits, allows ref struct
-        where T3 : ILayoutEdits, allows ref struct => Draw(Edits.Combine(first, second), third, width);
-}
-
-public readonly ref partial struct DeferredRow
-{
-    /// <summary>Submit the row, apply edits and notify nested components.</summary>
-    public void Draw<T>(scoped T edits, float? width = null) where T : ILayoutEdits, allows ref struct =>
-        Content.Draw(edits, width);
+        where T3 : ILayoutEdits, allows ref struct => Submit(Edits.Combine(first, second), third, width);
 
     /// <summary>Bind a flexible single-line editor to a caller-owned string.</summary>
     public LayoutEdit<string> Bind(TextInputBuilder editor, ref string value) =>
@@ -110,16 +103,6 @@ public readonly ref partial struct DeferredRow
 
     private static string Read(in RowItem item) => item.Edit.Value;
 
-    /// <summary>Submit two bindings, including those declared in child cells.</summary>
-    public void Draw<T1, T2>(scoped T1 first, scoped T2 second, float? width = null)
-        where T1 : ILayoutEdits, allows ref struct
-        where T2 : ILayoutEdits, allows ref struct => Draw(Edits.Combine(first, second), width);
-
-    /// <summary>Submit three bindings, including those declared in child cells.</summary>
-    public void Draw<T1, T2, T3>(scoped T1 first, scoped T2 second, scoped T3 third, float? width = null)
-        where T1 : ILayoutEdits, allows ref struct
-        where T2 : ILayoutEdits, allows ref struct
-        where T3 : ILayoutEdits, allows ref struct => Draw(Edits.Combine(first, second), third, width);
 }
 
 public readonly ref partial struct LayoutCheck
@@ -130,13 +113,13 @@ public readonly ref partial struct LayoutCheck
 
 public readonly ref partial struct LayoutTextInput
 {
-    /// <summary>Bind a string snapshot for write-back by the owning Draw.</summary>
+    /// <summary>Bind a string snapshot for write-back by the owning Submit.</summary>
     public LayoutEdit<string> Bind(ref string value) => new(Queue(value), ref value, Read);
 }
 
 public readonly ref partial struct LayoutRange<T>
 {
-    /// <summary>Bind a numeric snapshot for write-back by the owning Draw.</summary>
+    /// <summary>Bind a numeric snapshot for write-back by the owning Submit.</summary>
     public LayoutEdit<T> Bind(ref T value) => new(Queue(value), ref value, Read);
 }
 #endif

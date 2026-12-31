@@ -15,28 +15,46 @@ public readonly ref struct RowButton
 
     internal RowButton(ItemSlot slot) => _slot = slot;
 
-    private RowButton Set(ButtonBuilder builder)
+    // Reacquire by index after every call. List growth can move the backing array.
+    private ref ButtonBuilder Button => ref _slot.Configuration.Action.Button;
+
+    /// <summary>Disables activation.</summary>
+    public RowButton Disabled(bool disabled = true)
     {
-        _slot.Configuration.Action.Button = builder;
+        if (!_slot.Skipped) Button.DisabledByCaller = disabled;
         return this;
     }
 
-    /// <summary>Disables activation.</summary>
-    public RowButton Disabled(bool disabled = true) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.Disabled(disabled));
-
     /// <summary>Sets literal help text.</summary>
-    public RowButton Tooltip(string text) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.Tooltip(text));
+    public RowButton Tooltip(string text)
+    {
+        if (!_slot.Skipped) Button.Hint = text;
+        return this;
+    }
 
     /// <summary>Overrides only this button's idle background during submission.</summary>
-    public RowButton Background(Vector4 color) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.Background(color));
+    public RowButton Background(scoped in Vector4 color)
+    {
+        if (!_slot.Skipped) Button.SetBackground(in color);
+        return this;
+    }
 
     /// <summary>Use a palette for this button only.</summary>
-    public RowButton Colors(ButtonColors colors) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.Colors(colors));
+    public RowButton Colors(scoped in ButtonColors colors)
+    {
+        if (!_slot.Skipped) Button.SetColors(in colors);
+        return this;
+    }
 
     internal ButtonResponse ReadNow() => _slot.ReadNow().Action.Activation;
 
     /// <summary>Show an alternate label during asynchronous execution.</summary>
-    public RowButton BusyText(string text) => _slot.Skipped ? this : Set(_slot.Configuration.Action.Button.BusyText(text));
+    public RowButton BusyText(string text)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(text);
+        if (!_slot.Skipped) Button.PendingLabel = text;
+        return this;
+    }
 
     /// <summary>Finish this declaration and continue in its parent. The root submits it once.</summary>
     public Layout Draw() => _slot.Parent;
@@ -45,7 +63,8 @@ public readonly ref struct RowButton
     public Layout OnClick(AsyncAction action)
     {
         if (_slot.Skipped) return default;
-        Set(_slot.Configuration.Action.Button.For(action));
+        ArgumentNullException.ThrowIfNull(action);
+        Button.Running = action.IsRunning;
         _slot.OnClick(action, static command => command.Execute());
         return Draw();
     }

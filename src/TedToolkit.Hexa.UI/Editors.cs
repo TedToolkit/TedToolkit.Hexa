@@ -33,7 +33,7 @@ public readonly record struct CheckBoxBuilder
     /// <summary>Writes back the edited value and reports a change.</summary>
     public bool Changed(ref bool value)
     {
-        if (Window.Hidden) return false;
+        if (WindowScope.Hidden) return false;
         using var disabled = ImGuiRaii.Disabled(enable: IsDisabled);
         return ImGui.Checkbox(_label, ref value);
     }
@@ -117,7 +117,7 @@ public readonly record struct RangedSlider<T> where T : unmanaged, INumber<T>
     public unsafe bool Changed(T value, out T next)
     {
         next = value;
-        if (Window.Hidden) return false;
+        if (WindowScope.Hidden) return false;
         using var disabled = ImGuiRaii.Disabled(enable: IsDisabled);
         var current = value;
         var min = _min;
@@ -172,7 +172,7 @@ public readonly ref struct SelectBuilder<T>
     public bool Changed(T value, out T next)
     {
         next = value;
-        if (Window.Hidden) return false;
+        if (WindowScope.Hidden) return false;
         var selected = -1;
         for (var i = 0; i < _choices.Length; i++)
         {
