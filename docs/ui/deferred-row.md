@@ -84,6 +84,18 @@ are outside this slice. A future editor can measure its trailing buttons,
 draw the editor immediately in the remaining width and then submit the buttons.
 Never store a managed pointer in a queued descriptor.
 
+## Run the offscreen checks
+
+From the repository root with the .NET 11 SDK, generate the ignored RAII
+sources first, as required by the existing solution. The UI library targets
+net9.0 for this experiment. The check executable follows the net11.0 console
+sample. Neither choice commits the public package to a support matrix.
+
+```powershell
+dotnet run --project tools/TedToolkit.Hexa.Raii.Generator -c Release
+dotnet run --project TedToolkit.Hexa.UI.Checks -c Release
+```
+
 ## Evidence required
 
 Use a real offscreen ImGui context. Check cold geometry, dynamic siblings,

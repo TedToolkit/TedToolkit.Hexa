@@ -5,6 +5,8 @@
     <File Path="Directory.Build.props" />
     <File Path="Directory.Packages.props" />
   </Folder>
+  <Project Path="TedToolkit.Hexa.UI.Checks/TedToolkit.Hexa.UI.Checks.csproj" />
+  <Project Path="TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
   <Project Path="tools/TedToolkit.Hexa.Raii.Generator/TedToolkit.Hexa.Raii.Generator.csproj">
     <Build Project="false" />
   </Project>

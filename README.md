@@ -4,6 +4,9 @@
 
 Zero-allocation `readonly ref struct` RAII scope wrappers for the [Hexa.NET](https://github.com/HexaEngine) family of ImGui bindings. Replace manual `Begin`/`End` and `Push`/`Pop` call pairs with C# `using` statements that guarantee cleanup on scope exit.
 
+The [deferred row experiment](docs/ui/deferred-row.md) explores first-frame
+layout with native ImGui interaction. It is separate from the published RAII packages.
+
 ## Packages
 
 | Package | NuGet | Wraps |

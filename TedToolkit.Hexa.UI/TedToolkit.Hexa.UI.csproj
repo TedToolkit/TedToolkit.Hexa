@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Hexa.NET.ImGui" />
+    <ProjectReference Include="../TedToolkit.Hexa.Raii.ImGui/TedToolkit.Hexa.Raii.ImGui.csproj" />
+  </ItemGroup>
+</Project>

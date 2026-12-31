@@ -1,0 +1,213 @@
+using System.Numerics;
+
+using Hexa.NET.ImGui;
+
+using TedToolkit.Hexa.Raii;
+using TedToolkit.Hexa.UI;
+
+var context = ImGui.CreateContext();
+try
+{
+    ImGui.SetCurrentContext(context);
+    var io = ImGui.GetIO();
+    io.DisplaySize = new Vector2(1024, 768);
+    io.BackendFlags |= ImGuiBackendFlags.RendererHasTextures;
+    io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+    io.ConfigInputTrickleEventQueue = false;
+    unsafe
+    {
+        io.IniFilename = null;
+    }
+
+    var first = Frame();
+    Require(first.RightAligned, "cold right edge");
+    Require(Frame(width: 410, extra: true).RightAligned, "new sibling on resize");
+    Require(Frame(width: 410, caption: "Save changes###save").RightAligned, "translated width");
+    Require(Frame(width: 118, extra: true).Stacked, "narrow row");
+    ImGui.GetStyle().FontScaleDpi = 1.25f;
+    Require(Frame(width: 517, extra: true).RightAligned, "fractional font scale");
+    ImGui.GetStyle().FontScaleDpi = 1;
+    CheckScopesAndLayout();
+
+    var target = Frame();
+    io.AddMousePosEvent(target.Center.X, target.Center.Y);
+    Require(!Frame().Clicked, "hover does not activate");
+    io.AddMouseButtonEvent(0, true);
+    Require(!Frame().Clicked, "press does not activate");
+    io.AddMouseButtonEvent(0, false);
+    Require(Frame(caption: "Keep###save").Clicked, "release with stable ID");
+    Require(!Frame().Clicked, "no repeated activation");
+
+    io.AddMouseButtonEvent(0, true);
+    Require(!Frame(disabled: true).Clicked, "disabled press");
+    io.AddMouseButtonEvent(0, false);
+    Require(!Frame(disabled: true).Clicked, "disabled release");
+
+    io.AddMousePosEvent(900, 700);
+    io.AddKeyEvent(ImGuiKey.Tab, true);
+    Frame();
+    io.AddKeyEvent(ImGuiKey.Tab, false);
+    Frame();
+    Require(io.NavActive && io.NavVisible, "Tab enters keyboard navigation");
+    io.AddKeyEvent(ImGuiKey.Space, true);
+    Require(Frame().Clicked, "keyboard activation with pointer outside the window");
+    io.AddKeyEvent(ImGuiKey.Space, false);
+    Require(!Frame().Clicked, "keyboard release does not repeat activation");
+
+    for (var i = 0; i < 128; i++)
+        Frame();
+
+    long bytes = 0;
+    const int samples = 1024;
+    for (var i = 0; i < samples; i++)
+        bytes += Frame().Allocated;
+
+    Console.WriteLine($"Geometry, guards, scopes and native interaction passed. {samples} warmed rows allocated {bytes} managed bytes.");
+    Require(bytes == 0, "warmed row allocation budget");
+}
+finally
+{
+    ImGui.DestroyContext(context);
+}
+
+static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
+    string caption = "Save###save")
+{
+    ImGui.NewFrame();
+    try
+    {
+        ImGui.SetNextWindowPos(new Vector2(20, 20));
+        ImGui.SetNextWindowSize(new Vector2(width, 320));
+        using var window = ImGuiRaii.Window("Toolbar");
+        Require(window.Succeed, "visible toolbar");
+        var start = ImGui.GetCursorScreenPos();
+        var end = start.X + ImGui.GetContentRegionAvail().X;
+        var spacing = ImGui.GetStyle().ItemSpacing;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var ui = new DeferredRow(gap: 8);
+        ui.Text("Files");
+        ui.Spacer();
+        if (extra)
+            ui.Button("Open");
+        var save = ui.Button(caption, disabled);
+        ui.Draw();
+        var clicked = save.Clicked;
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Require(ImGui.GetStyle().ItemSpacing == spacing, "restore spacing");
+        ImGui.TextUnformatted("Native item after row");
+        Require(ImGui.GetItemRectMin().Y >= save.Max.Y, "advance parent cursor");
+        Require(save.Clicked == clicked, "snapshot after another item");
+        return new Sample(save.Max.X == end, save.Min.Y > start.Y && save.Min.X == start.X,
+            (save.Min + save.Max) / 2, clicked, allocated);
+    }
+    finally
+    {
+        ImGui.EndFrame();
+    }
+}
+
+static void CheckScopesAndLayout()
+{
+    ImGui.NewFrame();
+    try
+    {
+        ImGui.SetNextWindowSize(new Vector2(280, 140));
+        ImGui.SetNextWindowCollapsed(true);
+        using (var collapsed = ImGuiRaii.Window("Collapsed"))
+            Require(!collapsed, "collapsed window");
+
+        ImGui.SetNextWindowSize(new Vector2(620, 400));
+        using var window = ImGuiRaii.Window("Layout");
+        Require(window.Succeed, "second window");
+        var start = ImGui.GetCursorScreenPos();
+        var width = ImGui.GetContentRegionAvail().X;
+        DiscardUnsubmittedRow();
+        var empty = new DeferredRow();
+        empty.Draw();
+        var spaces = new DeferredRow();
+        spaces.Spacer();
+        spaces.Draw();
+        Require(ImGui.GetCursorScreenPos() == start, "empty rows leave cursor unchanged");
+
+        var ui = new DeferredRow(gap: 3);
+        ui.Spacer();
+        var middle = ui.Button("Middle");
+        ui.Spacer(2);
+        var last = ui.Button("Last");
+        try
+        {
+            _ = middle.Clicked;
+            throw new Exception("premature read accepted");
+        }
+        catch (InvalidOperationException) { }
+
+        ui.Draw();
+        var left = middle.Min.X - start.X - 3;
+        var right = last.Min.X - middle.Max.X - 6;
+        Require(MathF.Abs(left * 2 - right) <= 1, "weighted spacers");
+        Require(last.Max.X == start.X + width, "cumulative rounding");
+        var spacing = ImGui.GetStyle().ItemSpacing;
+        DrawChild();
+        Require(ImGui.GetStyle().ItemSpacing == spacing, "early return from child");
+
+        try
+        {
+            ui.Draw();
+            throw new Exception("repeat draw accepted");
+        }
+        catch (InvalidOperationException) { }
+
+        try
+        {
+            ui.Spacer();
+            throw new Exception("late item accepted");
+        }
+        catch (InvalidOperationException) { }
+
+        var full = new DeferredRow();
+        for (var i = 0; i < DeferredRow.Capacity; i++)
+            full.Spacer();
+        try
+        {
+            full.Text("Overflow");
+            throw new Exception("overflow accepted");
+        }
+        catch (InvalidOperationException) { }
+    }
+    finally
+    {
+        ImGui.EndFrame();
+    }
+}
+
+static void DiscardUnsubmittedRow()
+{
+    var row = new DeferredRow();
+    row.Button("Discard");
+}
+
+static void DrawChild()
+{
+    using var child = ImGuiRaii.Child("nested", new Vector2(300, 100));
+    if (!child)
+        return;
+
+    using var spacing = ImGuiRaii.StyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(7));
+    var row = new DeferredRow(gap: 4);
+    row.Spacer();
+    var action = row.Button("Child");
+    row.Draw();
+    if (!action.Clicked)
+        return;
+
+    throw new InvalidOperationException("Unexpected child activation.");
+}
+
+static void Require(bool condition, string check)
+{
+    if (!condition)
+        throw new InvalidOperationException($"Failed check: {check}");
+}
+
+internal readonly record struct Sample(bool RightAligned, bool Stacked, Vector2 Center, bool Clicked, long Allocated);
