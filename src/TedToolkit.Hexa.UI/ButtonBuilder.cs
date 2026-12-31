@@ -16,6 +16,7 @@ public readonly record struct ButtonBuilder
     private readonly string _label;
     private bool IsDisabled { get; init; }
     private string? Hint { get; init; }
+    private Vector4? Fill { get; init; }
 
     internal ButtonBuilder(string label)
     {
@@ -28,6 +29,9 @@ public readonly record struct ButtonBuilder
 
     /// <summary>Sets literal help text for hover or keyboard focus.</summary>
     public ButtonBuilder Tooltip(string text) => this with { Hint = text };
+
+    /// <summary>Overrides only the idle background of this native button.</summary>
+    public ButtonBuilder Background(Vector4 color) => this with { Fill = color };
 
     /// <summary>Submits once and discards the result.</summary>
     public void Draw() => _ = Response();
@@ -46,6 +50,7 @@ public readonly record struct ButtonBuilder
         ButtonResponse result;
         using (ImGuiRaii.Disabled(enable: IsDisabled))
         {
+            using var background = ImGuiRaii.StyleColor(ImGuiCol.Button, Fill.GetValueOrDefault(), enable: Fill.HasValue);
             var clicked = ImGui.Button(_label, new Vector2(width, 0));
             result = new ButtonResponse(clicked, !IsDisabled && ImGui.IsItemClicked(ImGuiMouseButton.Right),
                 ImGui.IsItemHovered(), ImGui.IsItemFocused(), ImGui.IsItemActive(),

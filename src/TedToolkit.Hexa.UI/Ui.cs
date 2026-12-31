@@ -1,3 +1,5 @@
+using System.Numerics;
+
 using Hexa.NET.ImGui;
 
 using TedToolkit.Hexa.Raii;
@@ -19,9 +21,10 @@ public readonly ref struct Ui
     public ButtonBuilder Button(string label) => new(label);
 
     /// <summary>Draws literal, unformatted text.</summary>
-    public void Text(string text)
+    public void Text(string text, Vector4? color = null)
     {
         ArgumentNullException.ThrowIfNull(text);
+        using var foreground = ImGuiRaii.StyleColor(ImGuiCol.Text, color.GetValueOrDefault(), enable: color.HasValue);
         ImGui.TextUnformatted(text);
     }
 

@@ -8,6 +8,7 @@
   <ItemGroup>
     <None Update="GalleryTheme.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj" />
     <PackageReference Include="Hexa.NET.ImGui.Backends.SDL3" />
     <PackageReference Include="Hexa.NET.SDL3" />
   </ItemGroup>

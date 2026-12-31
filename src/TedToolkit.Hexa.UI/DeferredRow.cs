@@ -31,10 +31,10 @@ public ref struct DeferredRow
     public DeferredRow(float? gap) => _gap = LayoutGap.Validate(gap);
 
     /// <summary>Records unformatted single-line text.</summary>
-    public void Text(string text)
+    public void Text(string text, Vector4? color = null)
     {
         ValidateLabel(text);
-        Append(new RowItem { Kind = ItemKind.Text, Label = text });
+        Append(new RowItem { Kind = ItemKind.Text, Label = text, TextColor = color });
     }
 
     /// <summary>Shares the remaining horizontal space in proportion to positive weights.</summary>
@@ -115,7 +115,7 @@ public ref struct DeferredRow
                     break;
                 case ItemKind.Text:
                     ImGui.AlignTextToFramePadding();
-                    ImGui.TextUnformatted(item.Label!);
+                    new Ui().Text(item.Label!, item.TextColor);
                     break;
                 case ItemKind.Button:
                     item.Activation = item.Button.Submit(item.Width);

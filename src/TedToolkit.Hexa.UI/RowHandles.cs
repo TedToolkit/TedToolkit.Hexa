@@ -21,6 +21,9 @@ public readonly ref struct RowButton
     /// <summary>Sets literal help text.</summary>
     public RowButton Tooltip(string text) => Set(_slot.Configuration.Button.Tooltip(text));
 
+    /// <summary>Overrides only this button's idle background during submission.</summary>
+    public RowButton Background(Vector4 color) => Set(_slot.Configuration.Button.Background(color));
+
     /// <summary>Native state captured when the row drew this item.</summary>
     public ButtonResponse Response => _slot.Result.Activation;
 

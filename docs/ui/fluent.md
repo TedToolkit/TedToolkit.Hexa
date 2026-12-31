@@ -13,10 +13,44 @@ Use the host's own ImGui theme or a scoped `ImGuiRaii.StyleColor` around
 an immediate call or around the actual `row.Draw()`. A scope around just
 the declaration ends before the queued button is submitted.
 
-The draft's `Primary`, `Danger`, `Ghost` and `Muted` shortcuts were removed.
-Use `ui.Text(message)` for plain text. The gallery's optional
+## Optional semantic colors
+
+Reference [TedToolkit.Hexa.UI.Styles](../../src/TedToolkit.Hexa.UI.Styles/)
+to use the shortcuts. The dependency goes from Styles to UI to RAII.
+An application that references only UI gets native ImGui defaults.
+
+```csharp
+using TedToolkit.Hexa.UI.Styles;
+
+ui.Muted("Only you can see this draft.");
+if (ui.Button("Preview").Ghost().Clicked())
+    Preview();
+
+var actions = ui.Row();
+var clear = actions.Button("Clear").Danger();
+actions.Spacer();
+var save = actions.Button("Save").Primary().Disabled(!canSave);
+actions.Draw();
+if (clear.Clicked) Clear();
+if (save.Clicked) Save();
+```
+
+The extensions capture one color value from the current palette at declaration.
+`Primary` uses the active button color, `Ghost` leaves the idle background
+transparent and `Muted` uses the disabled text color without disabling the item.
+ImGui has no destructive-action slot. `Danger` defaults to the coral plot hover
+color in the built-in dark theme. Pass a host color to `Danger(color)` to override it.
+Both `ui.Muted(text)` and `row.Muted(text)` submit literal text.
+
+Core UI scopes a supplied background or text color to one native call at
+submission. It never selects a palette. Hover, press, focus and disabled
+behavior stay native. Color cannot change the measured width. Fonts and
+padding must already be active when the row measures and draws.
+
+The gallery's optional
 [appearance preset](../../samples/TedToolkit.Hexa.UI.Gallery/GalleryTheme.json) is
-read once at startup with `--styled`. It is never loaded by the library.
+read once at startup with `--styled`, which also enables the shortcuts in
+the sample. Neither library loads theme files.
 
 ## Choose the boundary by data dependency
 

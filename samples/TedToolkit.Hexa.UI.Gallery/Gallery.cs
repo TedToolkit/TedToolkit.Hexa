@@ -3,6 +3,7 @@ using System.Numerics;
 using Hexa.NET.ImGui;
 
 using TedToolkit.Hexa.Raii;
+using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
 
@@ -18,6 +19,7 @@ internal sealed class Gallery
     private const int MaximumGap = 24;
     private readonly string[] _names = new string[ConversationCount];
     private readonly int[] _matches = new int[ConversationCount];
+    private readonly bool _styled;
     private int _count;
     private int _selected;
     private readonly int _defaultGap = (int)ImGui.GetStyle().ItemSpacing.X;
@@ -31,8 +33,9 @@ internal sealed class Gallery
 
     internal bool Light { get; private set; }
 
-    internal Gallery()
+    internal Gallery(bool styled)
     {
+        _styled = styled;
         _spacing = [(_defaultGap, "Standard"), (_defaultGap / 2, "Compact"), (_defaultGap * 2, "Spacious")];
         for (var i = 0; i < _names.Length; i++)
             _names[i] = $"Conversation {i + 1:D5}";
@@ -64,6 +67,11 @@ internal sealed class Gallery
         header.Spacer();
         var theme = header.Button(Light ? "Dark theme###theme" : "Light theme###theme");
         var reset = header.Button("Reset").Tooltip("Restore the sample to its initial state");
+        if (_styled)
+        {
+            theme.Ghost();
+            reset.Danger();
+        }
         header.Draw();
         if (theme.Clicked)
             Light = !Light;
@@ -94,13 +102,19 @@ internal sealed class Gallery
         var row = ui.Row();
         var query = row.Edit(ui.TextInput("##query").Placeholder("Filter by number"), _query);
         var find = row.Button("Find");
+        if (_styled)
+            find.Primary();
         row.Draw();
         if (query.Changed)
             _query = query.Value;
         if (query.Submitted || find.Clicked)
             Search();
 
-        ui.Text("10,000 rows   /   Enter to filter");
+        const string hint = "10,000 rows   /   Enter to filter";
+        if (_styled)
+            ui.Muted(hint);
+        else
+            ui.Text(hint);
         using var area = ImGuiRaii.Child("Results", Vector2.Zero);
         if (!area)
             return;
@@ -131,6 +145,11 @@ internal sealed class Gallery
         actions.Spacer();
         var example = _extra ? actions.Button("Example") : default;
         var send = actions.Button("Send").Disabled(string.IsNullOrWhiteSpace(_draft));
+        if (_styled)
+        {
+            clear.Ghost();
+            send.Primary();
+        }
         actions.Draw();
         if (clear.Clicked)
             _draft = "";

@@ -4,6 +4,7 @@ using Hexa.NET.ImGui;
 
 using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI;
+using TedToolkit.Hexa.UI.Styles;
 
 var context = ImGui.CreateContext();
 try
@@ -122,7 +123,8 @@ static void CheckHostStyle()
         var hostGap = style.ItemSpacing * 2;
         using var spacing = ImGuiRaii.StyleVar(ImGuiStyleVar.ItemSpacing, hostGap);
         using var padding = ImGuiRaii.StyleVar(ImGuiStyleVar.FramePadding, style.FramePadding * 2);
-        using var color = ImGuiRaii.StyleColor(ImGuiCol.Button, Vector4.UnitY);
+        var hostFill = new Vector4(Vector3.UnitY, 1);
+        using var color = ImGuiRaii.StyleColor(ImGuiCol.Button, hostFill);
         ImGui.Button("Save###native");
         var native = ImGui.GetItemRectSize();
         var immediate = ui.Button("Save###immediate").Response();
@@ -132,8 +134,34 @@ static void CheckHostStyle()
         row.Draw();
         Require(immediate.Max - immediate.Min == native && first.Max - first.Min == native, "host frame padding");
         Require(second.Min.X - first.Max.X == hostGap.X, "default row inherits host gap");
-        Require(style.ItemSpacing == hostGap && style.Colors[(int)ImGuiCol.Button] == Vector4.UnitY,
+        Require(style.ItemSpacing == hostGap && style.Colors[(int)ImGuiCol.Button] == hostFill,
             "native style survives immediate and deferred controls");
+
+        var drawList = ImGui.GetWindowDrawList();
+        var start = drawList.VtxBuffer.Size;
+        var mixed = ui.Row();
+        mixed.Muted("Draft");
+        mixed.Spacer();
+        mixed.Button("Discard").Danger(Vector4.UnitW);
+        mixed.Button("Keep").Primary();
+        mixed.Draw();
+        Require(HasColor(start, ImGui.GetColorU32(ImGuiCol.TextDisabled)), "muted caption drawn");
+        Require(HasColor(start, ImGui.GetColorU32(Vector4.UnitW)), "custom danger fill drawn");
+        Require(HasColor(start, ImGui.GetColorU32(ImGuiCol.ButtonActive)), "primary fill drawn");
+
+        start = drawList.VtxBuffer.Size;
+        ui.Button("Back").Ghost().Draw();
+        Require(!HasColor(start, ImGui.GetColorU32(ImGuiCol.Button)), "no idle ghost fill");
+        Require(style.Colors[(int)ImGuiCol.Button] == hostFill, "restore host after mixed styles");
+
+        static bool HasColor(int from, uint expected)
+        {
+            var vertices = ImGui.GetWindowDrawList().VtxBuffer;
+            for (var i = from; i < vertices.Size; i++)
+                if (vertices[i].Col == expected)
+                    return true;
+            return false;
+        }
     }
     finally
     {

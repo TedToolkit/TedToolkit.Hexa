@@ -53,7 +53,7 @@ static unsafe void Run(string? snapshot, bool styled)
         ImGui.GetStyle().ScaleAllSizes(scale);
         ImGui.GetStyle().FontScaleDpi = scale;
 
-        var gallery = new Gallery();
+        var gallery = new Gallery(styled);
         Hexa.NET.SDL3.SDLEvent e = default;
         var settle = SettleFrames;
         var minimized = false;

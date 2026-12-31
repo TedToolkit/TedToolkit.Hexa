@@ -4,6 +4,7 @@ using Hexa.NET.ImGui;
 
 using TedToolkit.Hexa.Raii;
 using TedToolkit.Hexa.UI;
+using TedToolkit.Hexa.UI.Styles;
 
 internal static class FluentChecks
 {
@@ -118,20 +119,28 @@ internal static class FluentChecks
             var start = ImGui.GetCursorScreenPos();
             var right = start.X + ImGui.GetContentRegionAvail().X;
             var original = ImGui.GetStyle().Colors[(int)ImGuiCol.Button];
+            var foreground = ImGui.GetStyle().Colors[(int)ImGuiCol.Text];
             var before = GC.GetAllocatedBytesForCurrentThread();
             var ui = new Ui();
             var row = ui.Row();
             var editor = row.Edit(ui.TextInput("##query").Placeholder("Search"), keyword);
-            var go = row.Button("Go").Tooltip("Search");
+            var go = row.Button("Go").Primary().Tooltip("Search");
             row.Draw();
             Require(go.Max.X == right && go.Min.Y == start.Y, "input fits on first frame");
             var text = editor.Response;
             if (!text.Changed)
                 Require(ReferenceEquals(text.Value, keyword), "reuse unchanged text");
 
-            ui.Text("Settings");
-            var activation = ui.Button("Remove").Disabled().Response();
+            ui.Muted("Settings");
+            var actions = ui.Row();
+            actions.Muted("100% local");
+            actions.Spacer();
+            actions.Button("Cancel").Ghost();
+            actions.Button("Delete").Danger();
+            actions.Draw();
+            var activation = ui.Button("Remove").Danger().Disabled().Response();
             Require(!activation.Clicked, "disabled immediate action");
+            Require(ImGui.GetStyle().Colors[(int)ImGuiCol.Text] == foreground, "restore text color");
             Require(ImGui.GetStyle().Colors[(int)ImGuiCol.Button] == original, "restore button colors");
 
             var enabled = true;
