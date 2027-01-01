@@ -29,15 +29,13 @@ internal sealed class ConversationList
         Search();
     }
 
-    internal void Draw()
+    internal void Draw(Ui ui)
     {
-        var ui = Ui.Current;
         ui.Separator("Conversations");
         using (var row = ui.Row())
         {
             var query = row.Edit(ui.TextInput("##query").Placeholder("Filter by number"), _query);
-            var find = row.Button("Find");
-            if (_styled) find.Primary();
+            var find = row.Button("Find").Primary(_styled);
             var clicked = find.Clicked();
             if (query.Changed)
                 _query = query.Value;

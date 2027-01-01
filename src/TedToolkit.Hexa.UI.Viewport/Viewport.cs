@@ -94,8 +94,12 @@ public sealed class Viewport : IDisposable
 public static class ViewportExtensions
 {
     /// <summary>Use the remaining content area by default.</summary>
+    public static ViewportBuilder Viewport(this Ui ui, Viewport panel) =>
+        ui.Visible ? new(panel, ui.Available) : default;
+
+    /// <inheritdoc cref="Viewport(Ui, Viewport)"/>
     public static ViewportBuilder Viewport(this in WindowScope window, Viewport panel) =>
-        window.Visible ? new(panel, window.Available) : default;
+        window.Visible ? window.Content.Viewport(panel) : default;
 }
 
 /// <summary>Stack-only viewport settings. Draw enters the mesh scope.</summary>

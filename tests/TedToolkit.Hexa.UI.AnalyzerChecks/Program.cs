@@ -77,3 +77,67 @@ for (var remaining = expected; remaining >= 0; remaining--)
 var actual = (await document.GetTextAsync()).ToString();
 if (actual != fixture.Replace(marker, ".Draw()")) throw new InvalidOperationException(actual);
 Console.WriteLine($"HEXUI001 fixed {expected} omissions, preserved trivia and recompiled without diagnostics.");
+
+// Match diagnostics by source line as well as ID so unrelated calls stay legal.
+const string usage = """
+    using System;
+    using System.Threading.Tasks;
+    using TedToolkit.Hexa.UI;
+
+    class Screen
+    {
+        static Task SaveAsync() => Task.CompletedTask;
+        static ValueTask MenuAsync() => ValueTask.CompletedTask;
+        static async void Lost() => await SaveAsync();
+
+        static void Draw(Ui ui)
+        {
+            using var row = ui.Row();
+            ui.Button("A").OnClick(async () => await SaveAsync()).Draw(); // HEXUI002
+            row.Button("B").OnRightClick(() => SaveAsync()).Draw(); // HEXUI002
+            row.Button("C").OnClick("state", static _ => { MenuAsync(); }).Draw(); // HEXUI002
+            ui.Button("D").OnRightClick(Lost).Draw(); // HEXUI002
+            row.Button("E").OnClick(() => { _ = SaveAsync(); }).Draw(); // HEXUI002
+            ui.CheckBox("Async").OnChange(async _ => await SaveAsync()).Draw(false); // HEXUI002
+            ui.CheckBox("Disabled").Disabled(); // HEXUI003
+            ui.Child().Border(); // HEXUI003
+            row.Slider("Scale").Range(1, 5).Step(1); // HEXUI003
+            ui.Button("Save").Disabled(); // HEXUI003
+            ui.Button("Style").Primary(); // HEXUI003
+            row.Button("Style").Primary(); // HEXUI003
+            var held = row.Button("Save");
+            held.Tooltip("Changes"); // HEXUI003
+            row.CheckBox("Flag").OnChange(static _ => { }); // HEXUI003
+            using var grid = ui.Grid(2);
+            using (grid.Cell()) ui.Text("Outside"); // HEXUI004
+            _ = grid.Cell(); // HEXUI004
+            grid.Cell(); // HEXUI004
+            grid.Cell().Text("Inside");
+            using (var cell = grid.Cell()) cell.Text("Inside");
+            held = held.Disabled(false);
+            held.Draw();
+            var command = new AsyncAction(async () => await SaveAsync());
+            ui.Button("Good").OnClick(command).OnRightClick(AsyncAction.FromValueTask(MenuAsync)).Draw();
+            row.Button("Sync").OnClick(() => Console.WriteLine("ok")).Draw();
+            ui.Button("Nested").OnClick(() => { Func<Task> work = async () => await SaveAsync(); GC.KeepAlive(work); }).Draw();
+            new Other().OnClick(async () => await SaveAsync());
+        }
+    }
+    static class Styles
+    {
+        public static ButtonBuilder Primary(this in ButtonBuilder button) => button;
+        public static RowButton Primary(this RowButton button) => button;
+    }
+    sealed class Other { public void OnClick(Action action) { } }
+    """;
+var consumer = await project.AddDocument("Usage.cs", usage).Project.GetCompilationAsync() ?? throw new InvalidOperationException();
+var invalid = consumer.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+if (invalid.Length != 0) throw new InvalidOperationException(string.Join("\n", invalid.AsEnumerable()));
+var diagnostics = await consumer.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
+var expectedUsage = usage.Split('\n').Select((line, i) => (Line: i, Id: line.Split("// ").Last()))
+    .Where(x => x.Id.StartsWith("HEXUI", StringComparison.Ordinal)).ToArray();
+var found = diagnostics.OrderBy(d => d.Location.SourceSpan.Start)
+    .Select(d => (d.Location.GetLineSpan().StartLinePosition.Line, d.Id));
+if (!expectedUsage.SequenceEqual(found) || diagnostics.Any(d => d.Severity != DiagnosticSeverity.Error))
+    throw new InvalidOperationException(string.Join("\n", diagnostics));
+Console.WriteLine($"HEXUI002-004 matched {expectedUsage.Length} errors and accepted valid UI and unrelated methods.");

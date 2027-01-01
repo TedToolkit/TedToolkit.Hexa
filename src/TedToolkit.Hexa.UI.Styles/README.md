@@ -22,7 +22,10 @@ The extensions capture native colors at declaration and apply them only to
 the submitted item. Primary and Danger choose contrasting text, Secondary
 uses a neutral fill, and Ghost, Outline and Link have transparent idle
 backgrounds. Use `ui.Heading(text)` or `layout.Heading(text)` for titles.
-Pass a host warning color to `Danger(color)` to override the default. For
+Use `Primary(styled)` or `Ghost(styled)` to apply a style conditionally.
+A false condition preserves the previous configuration. Keep the return
+value on both window and layout buttons. Use `Danger(color: warningColor)`
+to override the default. For
 optional presets and cards add TedToolkit.Hexa.UI.Themes.
 
 [API and examples](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/fluent.md) ·

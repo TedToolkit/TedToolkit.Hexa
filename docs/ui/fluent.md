@@ -23,6 +23,28 @@ nor the returned scope retains a reference to the flag.
 Only use `Submit()` on an open layout when you need its final size, a
 specific width or explicit stack edits before the end of the scope.
 
+## Public contract
+
+- Keep owners in a single `using` local. Pass a window or child to a function
+  taking `Ui` for the active native content. Pass `Layout` for measured content.
+  A cell is a layout returned to the caller. It never redirects the window.
+- Keep the result of Fluent configuration, even when a handle shares storage.
+  Use conditional styles such as `Primary(canSave)` instead of branching on a copy.
+- Finish commands with `Draw()` and put editor data last. Use
+  `OnChange(SetVolumeAction).Draw(volume)` for notifications or
+  `Draw(ref volume)` for direct edits. Use `Clicked()` or `Changed(ref value)`
+  to make a decision on the calling line. Querying another control never
+  suppresses a registered event.
+- For a trailing group, register all handlers before any result request.
+  An inline result fixes the submitted positions. Later declarations cannot
+  move a button whose hit test already ran.
+- Keep component state in ordinary fields. Start with functions and cached
+  actions. Use explicit edits or a stateful component only when a form needs it.
+- Keep render backends, styles and platform event loops outside core UI.
+  Extensions belong to the package providing the feature and accept `Ui`.
+  Frame-local slots never retain caller references. After warmup and capacity
+  growth, drawing unchanged content must allocate zero managed bytes.
+
 ## Windows, cells and chaining
 
 A window or child owns the matching native
@@ -77,7 +99,8 @@ component composition, callbacks and writes in the subtree. The enclosing
 scope is restored even on an early return. C# still evaluates arguments and
 ordinary statements. Use `window.Visible` for expensive application work or
 direct calls into third-party renderers. Keep the owner in a single local,
-on the rendering thread, inside one frame. Pass `window.Content` to a helper.
+on the rendering thread, inside one frame. Pass the owner directly to a helper taking `Ui`. Its conversion borrows the owner by `in`.
+The helper receives only stateless content and cannot dispose the owner.
 
 `Ui.Current` is a stateless value. It opens no window and stores no
 native pointer. Each command uses the active ImGui window or child at
@@ -134,8 +157,10 @@ rechecks busy state each time. Pass it to helpers by `scoped in`.
 A layout returns a `RowButton` handle. Copies share one slot. `Draw()`
 finishes that declaration and returns the parent layout. It leaves sibling
 positions open. The root submits siblings in source order and dispatches
-handlers once, after write-back. Finish a slot before asking for a result
-that could submit it. Two predeclared buttons have independent event bits.
+handlers once, after write-back. Register handlers before asking for a result
+that could submit the group. Every slot samples its subscriptions during its
+own native call. A sibling may trigger that call without an explicit `Draw()`.
+Repeated `Clicked()` reads never dispatch a second time.
 
 ```csharp
 var cancel = row.Button("Cancel");
@@ -153,7 +178,18 @@ Append `Draw()` even for one event. A discarded chain containing
 `OnClick` or `OnRightClick` produces **HEXUI001** on Roslyn 5.0+.
 The IDE fix appends `.Draw()`. Returning or storing a builder is valid.
 The analyzer does not track whether that value is eventually drawn.
-Editor `OnChange` remains a terminal operation.
+Use `Clicked()` in place of the passive click property. Replace
+`OnChange(value, handler)` with `OnChange(handler).Draw(value)`. The same
+pattern works on direct and measured checkbox, slider and text builders.
+The layout overload `OnChange(owner, staticHandler).Draw(value)` stores
+the owner separately. Typed stack-only declarations avoid boxing numeric
+values or enlarging the ordinary `ref` path.
+
+**HEXUI002** rejects inline asynchronous callbacks, dropped tasks and
+async-void method groups. It cannot prove the origin of a delegate passed
+through another variable. **HEXUI003** catches discarded Fluent options
+and incomplete editor events. **HEXUI004** catches discarded cells,
+including `using (grid.Cell())`. Keep and use the cell instead.
 
 Use `if (row.Button("Details").Clicked()) expanded = !expanded;` if the
 next declaration depends on that result. The pending prefix is submitted
@@ -259,7 +295,7 @@ neutral fill. Ghost, Link and Outline use transparent idle backgrounds.
 Muted uses the secondary text color. Heading measures and draws a larger
 title with the active font. Each color or border override is scoped to the
 native item. A disabled button still uses native input and alpha rules.
-`Danger(color)` overrides the default plot hover color. Host metrics must
+`Danger(color: warningColor)` overrides the default plot hover color. Host metrics must
 remain stable until submission. See [Themes](themes.md) for full presets.
 
 The gallery's optional

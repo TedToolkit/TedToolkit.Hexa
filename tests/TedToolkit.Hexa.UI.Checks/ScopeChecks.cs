@@ -65,7 +65,7 @@ internal static class ScopeChecks
                     save = (response.Min + response.Max) / 2;
                     var other = row.Button("Cancel");
                     other.Clicked();
-                    if (other.Clicked) cancels++;
+                    if (other.Clicked()) cancels++;
                     Require(other.Max.X + ImGui.GetStyle().ItemSpacing.X == response.Min.X &&
                         other.Min.Y == response.Min.Y, "second button consumes spacer on the same line");
                     cancel = (other.Min + other.Max) / 2;
@@ -296,8 +296,8 @@ internal static class ScopeChecks
             {
                 var first = row.Button("Read");
                 var clicked = first.Clicked();
-                Require(first.Clicked == clicked && first.Max.X > first.Min.X, "click-only result keeps layout bounds");
-                try { first.Disabled(); throw new Exception("mutation after read"); }
+                Require(first.Clicked() == clicked && first.Max.X > first.Min.X, "click-only result keeps layout bounds");
+                try { first = first.Disabled(); throw new Exception("mutation after read"); }
                 catch (InvalidOperationException) { }
                 row.Button("Tail");
             }

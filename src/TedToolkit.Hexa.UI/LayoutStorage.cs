@@ -229,7 +229,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
     internal Layout FinishButton()
     {
         if (Skipped) return default;
-        Configuration.Action.Finished = true;
+        Configuration.Action.Sealed = true;
         return new Layout(lease.Data);
     }
 
@@ -268,12 +268,8 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
     internal void OnClick<TState>(TState state, Action<TState> action) where TState : class =>
         Register(action, state, null, static (in LayoutCallback c) => ((Action<TState>)c.Handler)((TState)c.State!));
 
-    internal void OnChange<T>(Action<T> action, ReadValue<T> read) =>
-        Register(action, null, read, static (in LayoutCallback c) => ((Action<T>)c.Handler)(c.Value<T>()));
-
-    internal void OnChange<TState, T>(TState state, Action<TState, T> action, ReadValue<T> read)
-        where TState : class =>
-        Register(action, state, read, static (in LayoutCallback c) => ((Action<TState, T>)c.Handler)((TState)c.State!, c.Value<T>()));
+    internal void OnChange<T>(in ChangeHandler<T> handler, ReadValue<T> read) =>
+        Register(handler.Action, handler.State, read, handler.Invoke);
 
     private void Register(Delegate handler, object? state, Delegate? reader, InvokeCallback invoke)
     {
@@ -308,7 +304,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         {
             var data = lease.Get(RowState.Collecting);
             ref var item = ref data.Span[index];
-            if (index < data.Submitted || item.Action.Finished)
+            if (index < data.Submitted || item.Action.Sealed)
                 throw new InvalidOperationException("This control has already been submitted.");
             return ref item;
         }
@@ -339,10 +335,7 @@ internal readonly ref struct ItemSlot(LayoutLease lease, int index)
         if (Skipped) return ref Empty;
         var data = lease.Current();
         if (request && data.Root.State == RowState.Collecting && index >= data.Submitted)
-        {
-            if (data.Span[index].Kind == ItemKind.Button) data.Span[index].Action.Finished = true;
             Layout.Flush(data);
-        }
         if (data.Root.State is not (RowState.Collecting or RowState.Complete) || index >= data.Submitted)
             throw new InvalidOperationException("The control has no result.");
         return ref data.Span[index];

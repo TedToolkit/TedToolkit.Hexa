@@ -94,7 +94,7 @@ public partial class ButtonBenchmarks
     }
 
     private void AddButton(Layout row) =>
-        row.Button("Save").Colors(Colors).Tooltip("Save settings").BusyText("Working").Disabled(_disabled);
+        row.Button("Save").Colors(Colors).Tooltip("Save settings").BusyText("Working").Disabled(_disabled).Draw();
 
     /// <summary>Exercise nested scope construction, ref writes and automatic submission.</summary>
     [Benchmark]

@@ -17,10 +17,10 @@ public sealed class AsyncAction
     public AsyncAction(Func<CancellationToken, Task> handler) : this((Delegate)handler) { }
 
     /// <summary>Cache a value task handler.</summary>
-    public AsyncAction(Func<ValueTask> handler) : this((Delegate)handler) { }
+    public static AsyncAction FromValueTask(Func<ValueTask> handler) => new((Delegate)handler);
 
     /// <summary>Cache a cancellable value task handler.</summary>
-    public AsyncAction(Func<CancellationToken, ValueTask> handler) : this((Delegate)handler) { }
+    public static AsyncAction FromValueTask(Func<CancellationToken, ValueTask> handler) => new((Delegate)handler);
 
     private AsyncAction(Delegate handler)
     {

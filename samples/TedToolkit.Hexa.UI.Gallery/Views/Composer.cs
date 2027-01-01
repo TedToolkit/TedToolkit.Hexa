@@ -2,7 +2,7 @@ using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
 
-internal sealed class Composer(bool styled)
+internal sealed partial class Composer(bool styled)
 {
     private const int PreviewLines = 4;
     private string _draft = "";
@@ -14,31 +14,31 @@ internal sealed class Composer(bool styled)
         _last = null;
     }
 
-    internal void Draw(string title, int gap, bool showExample)
+    internal void Draw(Ui ui, string title, int gap, bool showExample)
     {
-        var ui = Ui.Current;
         ui.Separator("Composer");
         ui.Text(title);
         ui.TextArea("##message").Draw(ref _draft);
         using (var actions = ui.Row().Gap(gap))
         {
-            var clear = actions.Button("Clear").Disabled(_draft.Length == 0);
-            if (styled) clear.Ghost();
-            if (clear.Clicked()) _draft = "";
-
-            actions.Spacer();
-            var send = actions.Button("Send").Disabled(string.IsNullOrWhiteSpace(_draft));
-            if (styled) send.Primary();
-            if (send.Clicked())
-            {
-                _last = _draft;
-                _draft = "";
-            }
-            if (showExample && actions.Button("Example").Clicked())
-                _draft = "Could we review the layout together?";
+            actions.Button("Clear").Ghost(styled).Disabled(_draft.Length == 0).OnClick(ClearAction).Draw()
+                .Spacer()
+                .Button("Send").Primary(styled).Disabled(string.IsNullOrWhiteSpace(_draft)).OnClick(SendAction).Draw();
+            if (showExample)
+                actions.Button("Example").OnClick(ExampleAction).Draw();
         }
 
         using var preview = ui.Child().Height(ui.LineHeight * PreviewLines).Draw();
         preview.WrappedText(_last ?? "No messages yet");
     }
+
+    [UiAction] private void Clear() => _draft = "";
+
+    [UiAction] private void Send()
+    {
+        _last = _draft;
+        Clear();
+    }
+
+    [UiAction] private void Example() => _draft = "Could we review the layout together?";
 }

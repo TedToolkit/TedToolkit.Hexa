@@ -39,8 +39,8 @@ public sealed class DatePicker
         navigation.Spacer();
         var next = navigation.Button(">").Disabled(_month.Year == DateOnly.MaxValue.Year && _month.Month == DateOnly.MaxValue.Month);
         navigation.Submit();
-        if (previous.Clicked || next.Clicked)
-            ShowMonth(_month.AddMonths(previous.Clicked ? -1 : 1));
+        if (previous.Clicked()) ShowMonth(_month.AddMonths(-1));
+        else if (next.Clicked()) ShowMonth(_month.AddMonths(1));
 
         using var table = ImGuiRaii.Table("##days", Weekdays.Length, ImGuiTableFlags.SizingStretchSame);
         if (!table)

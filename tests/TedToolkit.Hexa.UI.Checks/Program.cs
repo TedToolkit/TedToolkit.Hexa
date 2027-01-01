@@ -137,13 +137,13 @@ static Sample Frame(int width = 600, bool extra = false, bool disabled = false,
         var open = extra ? row.Button("Open") : default;
         var save = row.Button(caption).Disabled(disabled).Tooltip("Save the file");
         row.Submit();
-        var clicked = save.Clicked;
+        var clicked = save.Clicked();
         var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Require(ImGui.GetStyle().ItemSpacing == spacing, "restore spacing");
         ImGui.TextUnformatted("Native item after row");
         Require(ImGui.GetItemRectMin().Y >= save.Max.Y, "advance parent cursor");
-        Require(save.Clicked == clicked, "snapshot after another item");
+        Require(save.Clicked() == clicked, "snapshot after another item");
         return new Sample(save.Max.X == end, extra && save.Min.Y > start.Y && open.Min.Y == save.Min.Y &&
             open.Max.X + spacing.X == save.Min.X && save.Max.X == end,
             (save.Min + save.Max) / 2, clicked, allocated);
@@ -187,8 +187,8 @@ static void CheckHostStyle()
         var mixed = ui.Row();
         mixed.Muted("Draft");
         mixed.Spacer();
-        mixed.Button("Discard").Danger(Vector4.UnitW);
-        mixed.Button("Keep").Primary();
+        mixed.Button("Discard").Danger(color: Vector4.UnitW).Draw();
+        mixed.Button("Keep").Primary().Draw();
         mixed.Submit();
         Require(HasColor(start, ImGui.GetColorU32(ImGuiCol.TextDisabled)), "muted caption drawn");
         Require(HasColor(start, ImGui.GetColorU32(Vector4.UnitW)), "custom danger fill drawn");
@@ -244,7 +244,7 @@ static void CheckScopesAndLayout()
         var last = ui.Button("Last");
         try
         {
-            _ = middle.Clicked;
+            _ = middle.Min;
             throw new Exception("premature read accepted");
         }
         catch (InvalidOperationException) { }
@@ -252,7 +252,7 @@ static void CheckScopesAndLayout()
         ui.Submit();
         try
         {
-            middle.Disabled();
+            middle = middle.Disabled();
             throw new Exception("late configuration accepted");
         }
         catch (InvalidOperationException) { }
@@ -283,9 +283,9 @@ static void CheckScopesAndLayout()
         var firstAction = large.Button("Before growth");
         for (var i = 0; i < 128; i++)
             large.Spacer();
-        firstAction.Disabled();
+        firstAction = firstAction.Disabled();
         large.Submit();
-        Require(!firstAction.Clicked && firstAction.Max.X > firstAction.Min.X, "row handle survives growth");
+        Require(!firstAction.Clicked() && firstAction.Max.X > firstAction.Min.X, "row handle survives growth");
     }
     finally
     {
@@ -310,7 +310,7 @@ static void DrawChild()
     row.Spacer();
     var action = row.Button("Child");
     row.Submit();
-    if (!action.Clicked)
+    if (!action.Clicked())
         return;
 
     throw new InvalidOperationException("Unexpected child activation.");

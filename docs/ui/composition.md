@@ -81,7 +81,7 @@ sealed class Setting(string title, string label) : LayoutComponent
     public override void Compose(Layout content)
     {
         content.Text(title);
-        content.CheckBox(label).OnChange(Enabled, this, static (view, value) => view.Enabled = value);
+        content.CheckBox(label).OnChange(this, static (view, value) => view.Enabled = value).Draw(Enabled);
     }
 }
 
@@ -161,7 +161,7 @@ into reusable storage. Cells can then outlive the input span within the frame.
 
 ```csharp
 using var tags = Ui.Current.Wrap();
-tags.Button("Design").Ghost();
+tags.Button("Design").Ghost().Draw();
 tags.Button("Test");
 if (tags.Button("Release").Primary().Clicked()) Release();
 ```

@@ -22,23 +22,24 @@ internal static class ButtonEventChecks
             io.Fonts.AddFontDefault();
             foreach (var width in new[] { Wide, TitleWrap, ButtonWrap })
             {
-                for (var variant = 0; variant < 4; variant++)
+                for (var variant = 0; variant < 8; variant++)
                 {
                     bool identical = (variant & 1) != 0, disabled = (variant & 2) != 0;
-                    var (first, second, gap) = Draw(width, identical, disabled);
+                    bool sibling = (variant & 4) != 0;
+                    var (first, second, gap) = Draw(width, identical, disabled, sibling);
                     foreach (var target in new[] { first, second, gap })
                     {
                         _first = _second = _primary = 0;
                         io.AddMousePosEvent(target.X, target.Y);
-                        Draw(width, identical, disabled);
+                        Draw(width, identical, disabled, sibling);
                         io.AddMouseButtonEvent(1, true);
-                        Draw(width, identical, disabled);
+                        Draw(width, identical, disabled, sibling);
                         var a = target == first && !disabled ? 1 : 0;
                         var b = target == second ? 1 : 0;
                         Require(_first == a && _second == b && _primary == 0, "right press routes by slot");
-                        Draw(width, identical, disabled);
+                        Draw(width, identical, disabled, sibling);
                         io.AddMouseButtonEvent(1, false);
-                        Draw(width, identical, disabled);
+                        Draw(width, identical, disabled, sibling);
                         Require(_first == a && _second == b && _primary == 0, "hold and release do not repeat");
                     }
                 }
@@ -60,7 +61,7 @@ internal static class ButtonEventChecks
             {
                 var before = GC.GetAllocatedBytesForCurrentThread();
                 io.AddMouseButtonEvent(1, (i & 1) == 0);
-                Draw(Wide, true, false);
+                Draw(Wide, true, false, sibling: (i & 2) != 0);
                 Require(i < 0 || GC.GetAllocatedBytesForCurrentThread() == before, "event allocation");
                 if (i == -1) _second = 0;
             }
@@ -81,22 +82,29 @@ internal static class ButtonEventChecks
         var sequence = new List<int>(2);
         Action primary = () => sequence.Add(1);
         Action secondary = () => sequence.Add(2);
-        Vector2 Frame(bool explicitState, bool reverse)
+        Vector2 Frame(bool explicitState, bool reverse, bool querySibling)
         {
             ImGui.NewFrame();
             try
             {
+                ImGui.SetNextWindowSize(new(Wide, 320));
                 using var window = Ui.Window("Events").Borderless().Draw();
                 using var root = window.Column();
                 using var row = root.Row();
+                row.Text("Settings").Spacer();
+                var cancel = row.Button("Cancel");
                 var button = row.Button("Both");
                 if (reverse) button = button.OnRightClick(secondary);
                 button = explicitState
                     ? button.OnClick(sequence, static events => events.Add(1))
                     : button.OnClick(primary);
                 if (!reverse) button = button.OnRightClick(secondary);
-                button.Draw();
-                _ = button.Clicked();
+                if (querySibling)
+                    Require(!cancel.Clicked(), "earlier sibling queries its own native result");
+                else
+                    button.Draw();
+                var clicked = button.Clicked();
+                Require(button.Clicked() == clicked && cancel.Max.X < button.Min.X, "one result in source order");
                 Require(sequence.Count == 0, "defer both events until the root closes");
                 return (button.Min + button.Max) / 2;
             }
@@ -107,25 +115,26 @@ internal static class ButtonEventChecks
         io.ConfigInputTrickleEventQueue = false;
         try
         {
-            for (var variant = 0; variant < 4; variant++)
+            for (var variant = 0; variant < 8; variant++)
             {
                 var state = (variant & 1) != 0;
                 var reverse = (variant & 2) != 0;
-                var point = Frame(state, reverse);
+                var sibling = (variant & 4) != 0;
+                var point = Frame(state, reverse, sibling);
                 io.AddMousePosEvent(point.X, point.Y);
-                Frame(state, reverse);
+                Frame(state, reverse, sibling);
                 io.AddMouseButtonEvent(0, true);
-                Frame(state, reverse);
+                Frame(state, reverse, sibling);
                 io.AddMouseButtonEvent(0, false);
                 io.AddMouseButtonEvent(1, true);
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                Frame(state, reverse);
+                Frame(state, reverse, sibling);
                 Require(GC.GetAllocatedBytesForCurrentThread() == before, "first simultaneous activation allocated");
                 Require(sequence.Count == 2 && sequence[0] == (reverse ? 2 : 1) &&
                     sequence[1] == (reverse ? 1 : 2), "dispatch in subscription order");
                 sequence.Clear();
                 io.AddMouseButtonEvent(1, false);
-                Frame(state, reverse);
+                Frame(state, reverse, sibling);
                 Require(sequence.Count == 0, "no event replay");
             }
         }
@@ -179,7 +188,7 @@ internal static class ButtonEventChecks
     private static void CheckBusySecondary(ImGuiIOPtr io)
     {
         var completion = new TaskCompletionSource();
-        var command = new AsyncAction((Func<Task>)(() => completion.Task));
+        var command = new AsyncAction(() => completion.Task);
         var activations = 0;
         Action activate = () => activations++;
         var retained = Ui.Current.Button("Direct").OnRightClick(command).BusyText("Running").OnClick(activate);
@@ -227,7 +236,7 @@ internal static class ButtonEventChecks
         Require(activations == 2, "retained and measured buttons recover after completion");
     }
 
-    private static (Vector2 First, Vector2 Second, Vector2 Gap) Draw(int width, bool identical, bool disabled)
+    private static (Vector2 First, Vector2 Second, Vector2 Gap) Draw(int width, bool identical, bool disabled, bool sibling = false)
     {
         ImGui.NewFrame();
         try
@@ -239,8 +248,18 @@ internal static class ButtonEventChecks
             row.Text("Settings").Spacer();
             var first = copy.Button("Cancel").Disabled(disabled);
             var second = row.Button(identical ? "Cancel" : "Save");
-            first.OnRightClick(static () => _first++).OnClick(static () => _primary++).Draw();
-            second.OnClick(static () => _primary++).OnRightClick(static () => _second++).Draw();
+            first = first.OnRightClick(static () => _first++).OnClick(static () => _primary++);
+            second = second.OnClick(static () => _primary++).OnRightClick(static () => _second++);
+            if (sibling)
+            {
+                _ = first.Clicked();
+                _ = second.Clicked();
+            }
+            else
+            {
+                first.Draw();
+                second.Draw();
+            }
             var before = _first + _second + _primary;
             copy.Dispose();
             row.Dispose();

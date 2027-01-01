@@ -182,8 +182,8 @@ internal static class FluentChecks
             var actions = ui.Row();
             actions.Muted("100% local");
             actions.Spacer();
-            actions.Button("Cancel").Ghost();
-            actions.Button("Delete").Danger();
+            actions.Button("Cancel").Ghost().Draw();
+            actions.Button("Delete").Danger().Draw();
             actions.Submit();
             var activation = ui.Button("Remove").Danger().Disabled().Clicked();
             Require(!activation, "disabled immediate action");
@@ -216,7 +216,7 @@ internal static class FluentChecks
                 Require(rendered is > 0 and < 100, "list clipping");
             }
 
-            return (start, text, (go.Min, go.Max, go.Clicked), GC.GetAllocatedBytesForCurrentThread() - before);
+            return (start, text, (go.Min, go.Max, go.Clicked()), GC.GetAllocatedBytesForCurrentThread() - before);
         }
         finally
         {

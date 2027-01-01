@@ -50,7 +50,7 @@ static void Preferences(ref bool open, ref bool sync, ref int volume, Action sav
 | `Cell()`, `Spacer()`, `SameLine()` | Start another grid cell, distribute free row width, or put the next native control on the same line. |
 | `Button`, `CheckBox`, `Slider`, `TextInput` | Configure a control. `Draw()` finishes the control at the current level. `Draw(ref value)` writes the edit back on this line. |
 | `OnClick`, `OnRightClick` | Configure either or both in any order. `Draw()` submits a direct button or completes a layout declaration. |
-| `OnChange` | Finish an editor with a handler. The root dispatches layout events once when it closes. |
+| `OnChange(handler).Draw(value)` | Supply data last. Direct editors notify on change during the call. Layouts dispatch once when the root closes. |
 | `Clicked()`, `Changed(ref value)` | Get an answer on this line when subsequent declarations depend on it. This fixes the submitted prefix. |
 | `Key`, `VisibleRows` | Give changing items stable identity or enumerate only the visible portion of a fixed-height list. |
 | `Submit()` | Explicitly finish a root layout for its size, a width override or a set of edits. Normally `using` handles this. |
@@ -77,13 +77,38 @@ using (var row = child.Row())
 }
 ```
 
-The same chain works on windows, children and layouts. For example,
-`window.Button("Save").OnClick(SaveAction).OnRightClick(MenuAction).Draw();`
-handles both events on one native item. A single handler also needs `Draw()`.
-Roslyn 5.0+ flags discarded event chains with **HEXUI001** and offers an
-IDE fix. Keep the result of each direct button option when splitting a chain.
-You can declare two buttons, then attach handlers to each before submitting
-the group. No full button snapshot is required. See [event examples and migration](docs/ui/fluent.md#button-events).
+A window or child passes directly to a function taking `Ui`. Use `Layout`
+for a measured cell. Pass the returned cell to the function or draw through it.
+A cell never changes the active native window.
+
+```csharp
+static void Audio(Ui ui, ref bool enabled, int volume, Action<int> setVolume)
+{
+    using var grid = ui.Grid(2);
+    grid.Cell().CheckBox("Audio").Draw(ref enabled);
+    grid.Cell().Slider("Volume").Range(0, 100)
+        .Disabled(!enabled).OnChange(setVolume).Draw(volume);
+}
+
+// Inside the current frame, with a cached handler
+Audio(child, ref enabled, volume, SetVolumeAction);
+```
+
+`window.Button("Save").OnClick(SaveAction).OnRightClick(MenuAction).Draw()`
+handles both events on one native item. A layout also samples every sibling's
+registered events when a query submits the group. Repeating `Clicked()` reads
+the same result. Attach handlers before the first query. For asynchronous
+work, cache `new AsyncAction(SaveAsync)` or `AsyncAction.FromValueTask(SaveAsync)`
+once per owner, or use [UiAction](docs/ui/functions.md#asynchronous-buttons).
+
+| Roslyn 5.0+ | What to fix |
+| --- | --- |
+| HEXUI001 | Finish discarded button event chains with `Draw()`. The IDE offers this fix. |
+| HEXUI002 | Avoid async void and discarded tasks in handlers. Use a cached command for buttons. |
+| HEXUI003 | Use the returned configuration. For conditional styling, chain `Primary(styled)` or `Ghost(styled)`. |
+| HEXUI004 | Use `grid.Cell().Slider(...)` or `using var cell = grid.Cell()` and draw through `cell`. |
+
+See [event examples and migration](docs/ui/fluent.md#button-events).
 
 On x64, `ButtonBuilder` holds two optional handler references and measures
 64 B. `RowButton` is a 24-byte slot handle. Its modifiers update the row by
@@ -95,6 +120,26 @@ passed by scoped reference during Begin. The returned owner balances End
 once. See [window and child examples](docs/ui/fluent.md#windows-cells-and-chaining).
 
 ## Cost compared with direct ImGui
+
+The following event checks use three Release runs on Windows x64, .NET 11,
+logical processor 12. Each run compares 160 alternating pairs of 256 frames.
+The table reports the median of each column across runs. Both implementations
+produce matching vertex data and index counts and allocate **0 managed bytes** in all
+timed batches. The input is idle. These numbers exclude invoking application
+code and starting asynchronous operations.
+
+| Event workload | Native submission | Fluent submission | UI delta | CPU frame delta |
+| --- | ---: | ---: | ---: | ---: |
+| Checkbox and slider with cached change handlers | 1.069 µs | 1.079 µs | +0.6% | +0.3% |
+| Four right-aligned buttons with both events, submitted together | 1.406 µs | 1.544 µs | +9.8% | +5.1% |
+| Same group with first and last `Clicked()` queries | 1.411 µs | 1.651 µs | +16.7% | +9.0% |
+
+Use queries when the next statement needs the result. A query keeps the layout
+open for more controls. Closing a complete group can use the flat button path.
+Reproduce with `dotnet run --project benchmarks/TedToolkit.Hexa.UI.Benchmark -c Release -- --events 12`.
+Omit the processor number to run without affinity.
+
+### Earlier baseline
 
 For a fixed toolbar, use `window.Button(label).Clicked()` and
 `window.SameLine()`. Each plain button calls `ImGui.Button` once. Use `Row(Alignment.End)` when the group needs

@@ -16,10 +16,11 @@ public readonly ref partial struct Layout
     /// <summary>Configure a native single-line editor. Supply its persistent value last.</summary>
     public LayoutTextInput TextInput(string label) => new(this, label, new TextInputBuilder("##input"));
 
-    internal void Bind(RowItem item)
+    internal Layout Bind(RowItem item)
     {
         ArgumentNullException.ThrowIfNull(item.Binding);
         Queue(item);
+        return this;
     }
 
     internal ItemSlot Queue(RowItem item)
@@ -98,12 +99,39 @@ public readonly ref partial struct LayoutTextInput
         return _layout;
     }
 
-    /// <summary>Report the new value once after root submission if the user edited it.</summary>
-    public void OnChange(string value, Action<string> action) => Queue(value).OnChange(action, Read);
+    /// <summary>Configure a notification for changes when the root closes.</summary>
+    public Change OnChange(Action<string> action) => new(this, ChangeHandler<string>.Create(action));
 
-    /// <summary>Pass the owner and new value to a static handler without a closure.</summary>
-    public void OnChange<TState>(string value, TState state, Action<TState, string> action) where TState : class =>
-        Queue(value).OnChange(state, action, Read);
+    /// <summary>Pass an owner to a static handler without capturing it.</summary>
+    public Change OnChange<TState>(TState state, Action<TState, string> action) where TState : class =>
+        new(this, ChangeHandler<string>.Create(state, action));
+
+    /// <summary>Submit the current value last, without retaining a reference to it.</summary>
+    public readonly ref struct Change
+    {
+        private readonly LayoutTextInput _editor;
+        private readonly ChangeHandler<string> _handler;
+
+        internal Change(LayoutTextInput editor, scoped in ChangeHandler<string> handler)
+        {
+            _editor = editor;
+            _handler = handler;
+        }
+
+        /// <summary>Queue the value and continue in the same layout.</summary>
+        public Layout Draw(string value)
+        {
+            _editor.Queue(value).OnChange(in _handler, Read);
+            return _editor._layout;
+        }
+    }
+
+    /// <summary>Return the edited value without retaining a reference.</summary>
+    public bool Changed(string value, out string next)
+    {
+        next = value;
+        return Changed(ref next);
+    }
 
     private ItemSlot Queue(string value)
     {
@@ -117,7 +145,7 @@ public readonly ref partial struct LayoutTextInput
     private static string Read(in RowItem item) => item.Edit.Value;
 
     /// <summary>Queues one input. The state is updated during root submission.</summary>
-    public void Draw(UiState<string> state) => _layout.Bind(new RowItem
+    public Layout Draw(UiState<string> state) => _layout.Bind(new RowItem
     {
         Kind = ItemKind.Editor, Label = _label, Editor = _editor, Binding = state,
     });
@@ -170,12 +198,39 @@ public readonly ref partial struct LayoutRange<T> where T : unmanaged, INumber<T
         return _layout;
     }
 
-    /// <summary>Report the new value once after root submission if the user edited it.</summary>
-    public void OnChange(T value, Action<T> action) => Queue(value).OnChange(action, Read);
+    /// <summary>Configure a notification for changes when the root closes.</summary>
+    public Change OnChange(Action<T> action) => new(this, ChangeHandler<T>.Create(action));
 
-    /// <summary>Pass the owner and new value to a static handler without a closure.</summary>
-    public void OnChange<TState>(T value, TState state, Action<TState, T> action) where TState : class =>
-        Queue(value).OnChange(state, action, Read);
+    /// <summary>Pass an owner to a static handler without capturing it.</summary>
+    public Change OnChange<TState>(TState state, Action<TState, T> action) where TState : class =>
+        new(this, ChangeHandler<T>.Create(state, action));
+
+    /// <summary>Submit the current value last, without retaining a reference to it.</summary>
+    public readonly ref struct Change
+    {
+        private readonly LayoutRange<T> _editor;
+        private readonly ChangeHandler<T> _handler;
+
+        internal Change(LayoutRange<T> editor, scoped in ChangeHandler<T> handler)
+        {
+            _editor = editor;
+            _handler = handler;
+        }
+
+        /// <summary>Queue the value and continue in the same layout.</summary>
+        public Layout Draw(T value)
+        {
+            _editor.Queue(value).OnChange(in _handler, Read);
+            return _editor._layout;
+        }
+    }
+
+    /// <summary>Return the edited value without retaining a reference.</summary>
+    public bool Changed(T value, out T next)
+    {
+        next = value;
+        return Changed(ref next);
+    }
 
     private ItemSlot Queue(T value) => _layout.Queue(new RowItem
     {
@@ -185,7 +240,7 @@ public readonly ref partial struct LayoutRange<T> where T : unmanaged, INumber<T
     private static T Read(in RowItem item) => T.CreateChecked(item.Numeric);
 
     /// <summary>Queues a single slider bound to the supplied state.</summary>
-    public void Draw(UiState<T> state) => _layout.Bind(new RowItem
+    public Layout Draw(UiState<T> state) => _layout.Bind(new RowItem
     {
         Kind = ItemKind.Slider, Label = _label, Range = _slider.Spec, Binding = state,
     });
@@ -261,12 +316,45 @@ public readonly ref partial struct LayoutCheck
         return _layout;
     }
 
-    /// <summary>Report the new value once after root submission if the user edited it.</summary>
-    public void OnChange(bool value, Action<bool> action) => Queue(value).OnChange(action, Read);
+    /// <summary>Configure a notification for changes when the root closes.</summary>
+    public Change OnChange(Action<bool> action) => new(this, ChangeHandler<bool>.Create(action));
 
-    /// <summary>Pass the owner and new value to a static handler without a closure.</summary>
-    public void OnChange<TState>(bool value, TState state, Action<TState, bool> action) where TState : class =>
-        Queue(value).OnChange(state, action, Read);
+    /// <summary>Pass an owner to a static handler without capturing it.</summary>
+    public Change OnChange<TState>(TState state, Action<TState, bool> action) where TState : class =>
+        new(this, ChangeHandler<bool>.Create(state, action));
+
+    /// <summary>Submit the current value last, without retaining a reference to it.</summary>
+    public readonly ref struct Change
+    {
+        private readonly LayoutCheck _editor;
+        private readonly ChangeHandler<bool> _handler;
+
+        internal Change(LayoutCheck editor, scoped in ChangeHandler<bool> handler)
+        {
+            _editor = editor;
+            _handler = handler;
+        }
+
+        /// <summary>Queue the value and continue in the same layout.</summary>
+        public Layout Draw(bool value)
+        {
+            _editor.Queue(value).OnChange(in _handler, Read);
+            return _editor._layout;
+        }
+    }
+
+    /// <summary>Return the edited value without retaining a reference.</summary>
+    public bool Changed(bool value, out bool next)
+    {
+        next = value;
+        return Changed(ref next);
+    }
+
+    /// <summary>Update persistent state when the root submits.</summary>
+    public Layout Draw(UiState<bool> state) => _layout.Bind(new RowItem
+    {
+        Kind = ItemKind.CheckBox, Label = _label, Binding = state, Disabled = _disabled,
+    });
 
     private ItemSlot Queue(bool value) => _layout.Queue(new RowItem
     {

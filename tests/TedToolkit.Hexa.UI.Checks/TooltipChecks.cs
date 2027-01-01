@@ -91,9 +91,9 @@ internal static class TooltipChecks
             using var window = Ui.Window("Hints").FillViewport().Borderless().Draw();
             var row = window.Row();
             var button = row.Button("Save").Disabled(disabled);
-            if (hint) button.Tooltip("Save preferences");
+            if (hint) button = button.Tooltip("Save preferences");
             row.Dispose();
-            return new(button.Min, button.Max, button.Clicked, false);
+            return new(button.Min, button.Max, button.Clicked(), false);
         }
         finally { ImGui.EndFrame(); }
     }

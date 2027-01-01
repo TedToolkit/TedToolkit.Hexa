@@ -98,11 +98,11 @@ internal static class LayoutChecks
             var top = stack.Button("Top", anchor: Anchor.TopRight).Ghost();
             stack.Wrap().Anchor(Anchor.TopRight).Text("*"); // An entire text-only layer is transparent.
             var extent = stack.Submit();
-            Require(stack.ClickedIndex == (top.Clicked ? 1 : null), "loop result matches handle");
+            Require(stack.ClickedIndex == (top.Clicked() ? 1 : null), "loop result matches handle");
             Require(top.Max == back.Max && extent == back.Max - back.Min, "stack extent and anchor");
-            Require(!back.Clicked, "no activation through front layer");
+            Require(!back.Clicked(), "no activation through front layer");
             Require(ImGui.GetCursorScreenPos().Y >= back.Max.Y, "stack advances cursor");
-            return ((top.Min + top.Max) / 2, top.Clicked, GC.GetAllocatedBytesForCurrentThread() - before);
+            return ((top.Min + top.Max) / 2, top.Clicked(), GC.GetAllocatedBytesForCurrentThread() - before);
         }
         finally
         {

@@ -29,7 +29,7 @@ A separate variable-size workload records first-use allocation, requires
 zero bytes on the next frame, then reserves capacity and checks the first
 reserved submission. It alternates 1 and 257 labels for 1,024 frames with
 a zero-byte budget on each frame. It also exercises an editor handle across
-list growth. Stale handles, premature passive property reads and a second explicit draw must fail.
+list growth. Stale handles, premature bounds reads and a second explicit draw must fail.
 
 Four more workloads measure the same 1,024 warmed frames individually.
 They cover switching two identical component instances between positions,
@@ -661,7 +661,17 @@ It checks discarded chains in statements, expression bodies and explicit
 discards, including a style extension after a handler. It applies each
 HEXUI001 fix, compares comments and whitespace, and recompiles. Stored
 builders, unrelated methods and completed declarations stay diagnostic-free.
-The diagnostic ships with the generator. Only the IDE fix uses Workspaces.
+A second fixture verifies diagnostic locations for async callbacks, discarded
+Task and ValueTask results, unused options and layout cells (HEXUI002–004).
+All diagnostics ship with the generator. Only the IDE fix uses Workspaces.
+
+The event checks also simulate a primary release and a secondary press on
+the same frame while another button triggers submission. They cover both
+registration orders, explicit-state callbacks, disabled buttons, repeated
+labels and wrapping. A reflection check compares public `Ui` instance
+signatures with window and child shortcuts outside the measured loop.
+`--events` includes `SiblingRead` and `EditorEvents`. The CI allocation
+check runs these same workloads and compares native geometry before timing.
 
 ## Mesh viewport
 

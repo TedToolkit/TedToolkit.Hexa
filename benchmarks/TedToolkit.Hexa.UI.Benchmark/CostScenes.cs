@@ -10,7 +10,7 @@ internal sealed partial class CostScenes
 {
     internal enum Scene
     {
-        Toolbar, DirectEvents, Preferences, Documents, Actions, OneRight, AllRight, KnownWidth,
+        Toolbar, DirectEvents, Preferences, EditorEvents, Documents, Actions, OneRight, AllRight, SiblingRead, KnownWidth,
         Translated, Conditional, Combined, Rotating, Churn, Accented, HiddenId, Window, Child, ReusedChild,
         Chinese, Mixed, LongChinese, LongMixed, LongEnglish, VeryLong
     }
@@ -55,6 +55,9 @@ internal sealed partial class CostScenes
     }
 
     private void Activate() => _activations++;
+
+    [UiAction] private void Toggle(bool value) => _enabled[0] = value;
+    [UiAction] private void SetLevel(int value) => _values[0] = value;
 
     // Inputs are prebuilt, so these timings exclude application string construction.
     private string[] Labels(Scene scene, int frame) => scene switch
@@ -109,6 +112,12 @@ internal sealed partial class CostScenes
                         if (ImGui.Button(_commands[i])) Activate();
                     }
                     break;
+                case Scene.EditorEvents:
+                    var enabled = _enabled[0];
+                    var level = _values[0];
+                    if (ImGui.Checkbox(_options[0], ref enabled)) ToggleAction(enabled);
+                    if (ImGui.SliderInt(_levels[0], ref level, 0, Maximum, ImGuiSliderFlags.AlwaysClamp)) SetLevelAction(level);
+                    break;
                 case Scene.Preferences:
                     for (var i = 0; i < _options.Length; i++)
                         ImGui.Checkbox(_options[i], ref _enabled[i]);
@@ -133,6 +142,7 @@ internal sealed partial class CostScenes
                 case Scene.Actions:
                 case Scene.OneRight:
                 case Scene.AllRight:
+                case Scene.SiblingRead:
                 case Scene.KnownWidth:
                 case Scene.Translated:
                 case Scene.Conditional:
@@ -163,7 +173,7 @@ internal sealed partial class CostScenes
                     {
                         if (i != 0) ImGui.SameLine();
                         if (ImGui.Button(labels[i])) _activate();
-                        if ((scene == Scene.AllRight || scene == Scene.OneRight && i == 0)
+                        if ((scene is Scene.AllRight or Scene.SiblingRead || scene == Scene.OneRight && i == 0)
                             && ImGui.IsItemClicked(ImGuiMouseButton.Right)) _activate();
                     }
                     break;
@@ -197,6 +207,10 @@ internal sealed partial class CostScenes
                     if (window.Button(_commands[i]).Clicked()) Activate();
                 }
                 break;
+            case Scene.EditorEvents:
+                window.CheckBox(_options[0]).OnChange(ToggleAction).Draw(_enabled[0])
+                    .Slider(_levels[0]).Range(0, Maximum).OnChange(SetLevelAction).Draw(_values[0]);
+                break;
             case Scene.Preferences:
                 for (var i = 0; i < _options.Length; i++)
                     window.CheckBox(_options[i]).Draw(ref _enabled[i]);
@@ -225,6 +239,17 @@ internal sealed partial class CostScenes
                 using (var row = window.Row(Alignment.End))
                     foreach (var label in Labels(scene, frame))
                         row.Button(label).OnClick(_activate).Draw();
+                break;
+            case Scene.SiblingRead:
+                using (var row = window.Row(Alignment.End))
+                {
+                    var first = row.Button(_actions[0]).OnClick(_activate).OnRightClick(_activate);
+                    RowButton last = first;
+                    for (var i = 1; i < _actions.Length; i++)
+                        last = row.Button(_actions[i]).OnClick(_activate).OnRightClick(_activate);
+                    _ = first.Clicked();
+                    _ = last.Clicked();
+                }
                 break;
             case Scene.OneRight:
             case Scene.AllRight:

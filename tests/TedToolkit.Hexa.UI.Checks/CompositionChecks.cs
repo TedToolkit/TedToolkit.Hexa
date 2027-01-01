@@ -65,7 +65,7 @@ internal static class CompositionChecks
             var option = settings.CheckBox("Sync", true);
             for (var i = 0; i < count; i++)
                 tags.Text("Item");
-            first.Tooltip("Retained across list growth");
+            first = first.Tooltip("Retained across list growth");
             var last = tags.Button("Last");
             var height = grid.Submit(600).Y;
             Require(top.Max.X == back.Max.X && top.Min.Y == back.Min.Y, "nested top-right anchor");
@@ -78,8 +78,8 @@ internal static class CompositionChecks
                 row.Spacer();
             row.Submit();
             Require(editor.Value == "value", "editor survived reallocation");
-            Require(!back.Clicked, "nested layer blocks background");
-            return (height, GC.GetAllocatedBytesForCurrentThread() - before, (top.Min + top.Max) / 2, top.Clicked);
+            Require(!back.Clicked(), "nested layer blocks background");
+            return (height, GC.GetAllocatedBytesForCurrentThread() - before, (top.Min + top.Max) / 2, top.Clicked());
         }
         finally
         {
@@ -97,7 +97,7 @@ internal static class CompositionChecks
         var right = nested.Button("Right");
         try { child.Submit(); throw new Exception("child drew separately"); }
         catch (InvalidOperationException) { }
-        try { _ = button.Clicked; throw new Exception("early response"); }
+        try { _ = button.Min; throw new Exception("early response"); }
         catch (InvalidOperationException) { }
         root.Submit();
         Require(right.Min.X >= button.Max.X, "grid inside wrap inside stack");
@@ -106,10 +106,10 @@ internal static class CompositionChecks
         try
         {
             ImGui.SetCurrentContext(other);
-            try { _ = button.Clicked; throw new Exception("result from a different context"); }
+            try { _ = button.Clicked(); throw new Exception("result from a different context"); }
             catch (InvalidOperationException) { }
             ImGui.SetCurrentContext(default(ImGuiContextPtr));
-            try { _ = button.Clicked; throw new Exception("result without a current context"); }
+            try { _ = button.Clicked(); throw new Exception("result without a current context"); }
             catch (InvalidOperationException) { }
         }
         finally
@@ -123,12 +123,12 @@ internal static class CompositionChecks
         ImGui.EndFrame();
         ImGui.NewFrame();
         // Validate before another layout has had a chance to recycle the slot.
-        try { _ = button.Clicked; throw new Exception("stale frame before rent"); }
+        try { _ = button.Clicked(); throw new Exception("stale frame before rent"); }
         catch (InvalidOperationException) { }
         var replacement = Ui.Current.Stack();
         replacement.Wrap().Button("New");
         replacement.Submit();
-        try { _ = button.Clicked; throw new Exception("expired response"); }
+        try { _ = button.Clicked(); throw new Exception("expired response"); }
         catch (InvalidOperationException) { }
         ImGui.EndFrame();
     }

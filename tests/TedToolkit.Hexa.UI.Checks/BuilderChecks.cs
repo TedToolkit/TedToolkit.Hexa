@@ -13,6 +13,12 @@ internal static class BuilderChecks
 
     internal static void Run()
     {
+        // Detect a missing shortcut whenever a native control is added to Ui.
+        const System.Reflection.BindingFlags api = System.Reflection.BindingFlags.Public |
+            System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly;
+        var shortcuts = typeof(WindowScope).GetMethods(api).Select(m => m.ToString()).ToHashSet();
+        foreach (var method in typeof(Ui).GetMethods(api))
+            Require(shortcuts.Contains(method.ToString()), $"missing window/child shortcut for {method}");
         // No active frame. Building options must not enter ImGui or rent layout storage.
         var settings = Ui.Window("Builder options").Size(800, 560).Resizable();
         var button = Ui.Current.Button("Save").BusyText("Saving");
@@ -23,6 +29,7 @@ internal static class BuilderChecks
 
         Require(Unsafe.SizeOf<RowButton>() <= Unsafe.SizeOf<Layout>() + sizeof(long), "row uses a slot, not a button copy");
         // These fluent chains must be pure configuration even without an active frame.
+        button = button.Primary(false).Ghost(false).Secondary(false).Danger(false).Link(false).Outline(false);
         var primary = button.OnClick(static () => { });
         var both = primary.OnRightClick(static () => { }).Disabled();
         var reversed = button.OnRightClick(static () => { }).OnClick(static () => { });
@@ -61,7 +68,8 @@ internal static class BuilderChecks
                     Require(second.Max.X == origin.X + Width && third.Min.Y == first.Max.Y + RowGap,
                         "responsive cap and independent gaps");
 
-                    CheckWeightedGrid(child.Content);
+                    CheckWeightedGrid(child);
+                    CheckSliderCells(child);
                     var centered = child.Row(Alignment.Center).Gap(ColumnGap);
                     var action = centered.Button("Centered");
                     centered.Submit(Width);
@@ -87,6 +95,17 @@ internal static class BuilderChecks
             finally { ImGui.EndFrame(); }
         }
         Console.WriteLine($"Builder scopes, responsive tracks, alignment and {size}-byte buttons, {AllocationCheck.Samples} frames allocated 0 managed bytes.");
+    }
+
+    private static void CheckSliderCells(Ui ui)
+    {
+        var roughness = 0.25f;
+        var fill = 4f;
+        using var grid = ui.Grid(2);
+        grid.Cell().Slider("Roughness").Range(0f, 1f).Draw(ref roughness);
+        var first = ImGui.GetItemRectMin().Y;
+        grid.Cell().Slider("Fill").Range(0f, 20f).Draw(ref fill);
+        Require(first == ImGui.GetItemRectMin().Y, "both model sliders share a grid row");
     }
 
     private static void CheckWeightedGrid(Ui ui)

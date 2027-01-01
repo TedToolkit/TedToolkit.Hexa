@@ -3,6 +3,7 @@ using System.Numerics;
 using Hexa.NET.ImGui;
 using TedToolkit.Hexa.UI;
 using TedToolkit.Hexa.UI.Styles;
+using TedToolkit.Hexa.UI.RichText;
 
 internal sealed partial class WindowActionChecks
 {
@@ -31,6 +32,8 @@ internal sealed partial class WindowActionChecks
 
     internal static void Run(ImGuiIOPtr io)
     {
+        var command = new AsyncAction(async () => await Task.CompletedTask);
+        Require(command.Execute() && !command.IsRunning && command.Error is null, "async lambda selects Task");
         var page = new WindowActionChecks();
         page.CheckWindows(io);
         page.CheckActions(io);
@@ -45,6 +48,18 @@ internal sealed partial class WindowActionChecks
         using var child = window.Child().Draw();
         using var nested = child.Child().Draw();
         Require(!child.Visible && !nested.Visible, "inherited child visibility");
+        nested.Icon("!");
+        Require(!nested.IconButton(0, "?", "Help") && nested.RichText([]) is null, "hidden extensions");
+        CheckHidden(nested);
+        static void CheckHidden(Ui ui)
+        {
+            Require(!ui.Visible && !ui.ScrollToTop() && !ui.Selectable("Hidden"), "active content stays hidden");
+            ui.CheckBox("Network").OnChange(static _ => throw new Exception()).Draw(false)
+                .Slider("Volume").Range(0, 100).OnChange(static _ => throw new Exception()).Draw(12)
+                .TextInput("Name").OnChange(static _ => throw new Exception()).Draw("test")
+                .Select<int>("Choice", []).OnChange(static _ => throw new Exception()).Draw(0)
+                .ColorPicker("Accent").OnChange(static _ => throw new Exception()).Draw(Vector4.One);
+        }
         nested.Heading("Hidden").CheckBox("Network").Draw(ref enabled)
             .Slider("Volume").Range(0, 100).Draw(ref volume)
             .TextInput("Name").Draw(ref name).Button("Reset").OnClick(ResetAction).Draw();
@@ -55,7 +70,7 @@ internal sealed partial class WindowActionChecks
             using var wrap = grid.Wrap();
             using var stack = wrap.Stack();
             stack.Add(NeverDraw.Instance);
-            stack.CheckBox("Toggle").OnChange(enabled, static _ => throw new Exception());
+            stack.CheckBox("Toggle").OnChange(static _ => throw new Exception()).Draw(enabled);
         }
         using (var row = child.Row())
         {
@@ -161,7 +176,7 @@ internal sealed partial class WindowActionChecks
                     row.Dispose();
                     save = (submit.Min + submit.Max) / 2;
                     cancel = (stop.Min + stop.Max) / 2;
-                    Require(!busy || !submit.Clicked, "pending row button disabled");
+                    Require(!busy || !submit.Clicked(), "pending row button disabled");
                     Require(submit.Max.X - submit.Min.X == MathF.Ceiling(ImGui.CalcTextSize(busy ? "Working" : "Save").X +
                         2 * ImGui.GetStyle().FramePadding.X), "busy label measured before submission");
                     return GC.GetAllocatedBytesForCurrentThread() - before;

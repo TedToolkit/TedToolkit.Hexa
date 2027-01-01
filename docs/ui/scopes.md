@@ -78,9 +78,11 @@ remain effective. A native submission failure cancels the remainder
 automatically to avoid replaying a partial tree.
 
 The runtime checks reject stale handles, configuration after submission,
-repeated explicit draws and reading the older passive result properties
-before item submission. The method `button.Clicked()` requests a result.
-The passive property `button.Clicked` only reads an already submitted item.
+repeated explicit draws and reading bounds before item submission.
+`button.Clicked()` requests submission once and reuses the captured result.
+Every submitted sibling samples its own subscriptions, including when an
+earlier sibling triggered submission. Explicit completion seals configuration.
+Handler eligibility depends only on registration and the native interaction.
 
 Register events on one or more declared buttons before the first
 immediate query submits them. See [button events](fluent.md#button-events).

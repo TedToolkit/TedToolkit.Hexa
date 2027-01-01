@@ -12,9 +12,7 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
 
     internal bool Animating => _transition.Running || (_showLayouts && _layouts.Animating);
     private const int WideLayoutEm = 45;
-    private const int NarrowListLines = 18;
-    private const int NarrowDetailsLines = 34;
-    private const float ListWidthShare = 0.4f;
+    private const float ListShare = 0.4f;
     private readonly ConversationList _conversations = new(styled);
     private readonly Composer _composer = new(styled);
     private readonly LayoutSettings _settings = new();
@@ -30,13 +28,8 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
             header.Spacer();
             // Keep Tab order left to right and give the page switch initial focus.
             var page = header.Button(_showLayouts ? "Chat###page" : "Layouts###page");
-            var theme = header.Button(Light ? "Dark theme###theme" : "Light theme###theme");
-            var reset = header.Button("Reset").Tooltip("Restore the sample to its initial state");
-            if (styled)
-            {
-                theme.Ghost();
-                reset.Danger();
-            }
+            var theme = header.Button(Light ? "Dark theme###theme" : "Light theme###theme").Ghost(styled);
+            var reset = header.Button("Reset").Tooltip("Restore the sample to its initial state").Danger(styled);
             if (page.Clicked())
             {
                 _showLayouts = !_showLayouts;
@@ -57,18 +50,18 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
         using var transition = _transition.FadeIn();
         if (_showLayouts)
         {
-            _layouts.Draw();
+            _layouts.Draw(window);
             return;
         }
         var available = window.Available;
         var wide = available.X >= window.FontSize * WideLayoutEm;
-        using (window.Child().Size(wide ? available.X * ListWidthShare : 0,
-                   wide ? 0 : window.LineHeight * NarrowListLines).Border().Draw())
-            _conversations.Draw();
+        using (var list = window.Child().Size(wide ? available.X * ListShare : 0,
+                   wide ? 0 : available.Y * ListShare).Border().Draw())
+            _conversations.Draw(list);
 
         if (wide) window.SameLine();
-        using var details = window.Child().Height(wide ? 0 : window.LineHeight * NarrowDetailsLines).Border().Draw();
-        _composer.Draw(_conversations.SelectedTitle, _settings.Gap, _settings.ShowExample);
+        using var details = window.Child().Border().Draw();
+        _composer.Draw(details, _conversations.SelectedTitle, _settings.Gap, _settings.ShowExample);
         _settings.Draw();
     }
 }

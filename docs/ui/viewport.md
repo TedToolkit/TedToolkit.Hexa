@@ -29,6 +29,10 @@ _body = Device.CreateMesh(vertices, indices);
 _viewport = new Viewport(Device);
 ```
 
+The viewport extension accepts a window, a child or a function parameter
+of type `Ui`. A chain such as `window.Text("Part").Viewport(_viewport).Draw()`
+uses the remaining native content area. Hidden parents skip the viewport.
+
 Declare instances in draw order each frame. The same mesh may occur twice
 with different transforms. Objects have no user-facing IDs.
 

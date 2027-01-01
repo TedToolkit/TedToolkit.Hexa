@@ -27,9 +27,23 @@ public readonly record struct TextRun(string Text, Vector4? Color = null, ImFont
 /// <summary>Draws icons and inline rich text without installing fonts or opening URLs.</summary>
 public static class TextExtensions
 {
+    /// <inheritdoc cref="Icon(Ui,string,ImFontPtr,Vector4?,float)"/>
+    public static void Icon(this in WindowScope window, string glyph, ImFontPtr font = default, Vector4? color = null, float size = 0) =>
+        window.Content.Icon(glyph, font, color, size);
+
+    /// <inheritdoc cref="IconButton(Ui,int,string,string,ImFontPtr,float,bool)"/>
+    public static bool IconButton(this in WindowScope window, int key, string glyph, string tooltip,
+        ImFontPtr font = default, float size = 0, bool disabled = false) =>
+        window.Content.IconButton(key, glyph, tooltip, font, size, disabled);
+
+    /// <inheritdoc cref="RichText(Ui,ReadOnlySpan{TextRun})"/>
+    public static int? RichText(this in WindowScope window, ReadOnlySpan<TextRun> runs) =>
+        window.Content.RichText(runs);
+
     /// <summary>Draws a glyph at a specified unscaled size, inheriting the current size when zero.</summary>
     public static void Icon(this Ui ui, string glyph, ImFontPtr font = default, Vector4? color = null, float size = 0)
     {
+        if (!ui.Visible) return;
         using var scope = ImGuiRaii.Font(font, size, enable: !font.IsNull || size > 0);
         ui.Text(glyph, color);
     }
@@ -38,6 +52,7 @@ public static class TextExtensions
     public static bool IconButton(this Ui ui, int key, string glyph, string tooltip,
         ImFontPtr font = default, float size = 0, bool disabled = false)
     {
+        if (!ui.Visible) return false;
         using var id = ui.Key(key);
         using var scope = ImGuiRaii.Font(font, size, enable: !font.IsNull || size > 0);
         return ui.Button(glyph).Disabled(disabled).Tooltip(tooltip).Clicked();
@@ -46,6 +61,7 @@ public static class TextExtensions
     /// <summary>Draws one line and returns the activated link's run index, if any.</summary>
     public static int? RichText(this Ui ui, ReadOnlySpan<TextRun> runs)
     {
+        if (!ui.Visible) return null;
         int? clicked = null;
         using var unwrapped = ImGuiRaii.TextWrapPos(-1);
         for (var i = 0; i < runs.Length; i++)

@@ -495,7 +495,7 @@ public readonly ref partial struct Layout
     private static void SubmitButton(LayoutData data, int index, ref ButtonData action, float width)
     {
         ref readonly var button = ref action.Button;
-        var listen = action.Finished && button.Secondary is not null;
+        var listen = button.Secondary is not null;
         bool right;
         if (!button.Running && button.Plain && !WindowScope.Hidden)
         {
@@ -509,7 +509,7 @@ public readonly ref partial struct Layout
         if (action.Clicked)
         {
             data.ClickedIndex = index;
-            if (action.Finished && button.Primary is { } primary)
+            if (button.Primary is { } primary)
                 LayoutCallback.Queue(data, index, primary, action.PrimaryOrder);
         }
         if (right) LayoutCallback.Queue(data, index, button.Secondary!, action.SecondaryOrder);

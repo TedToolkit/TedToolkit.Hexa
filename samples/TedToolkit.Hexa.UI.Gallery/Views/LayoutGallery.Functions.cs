@@ -57,8 +57,8 @@ internal sealed partial class LayoutGallery
         ui.Separator("Editors   /   Apply changes when the form closes");
         using (var form = ui.Grid(2))
         {
-            form.TextInput("Nickname").Placeholder("Device name").OnChange(_nickname, RenameAction);
-            form.Slider("Volume").Range(0, 100).Step(5).Disabled(!_audio).OnChange(_volume, SetVolumeAction);
+            form.TextInput("Nickname").Placeholder("Device name").OnChange(RenameAction).Draw(_nickname)
+                .Slider("Volume").Range(0, 100).Step(5).Disabled(!_audio).OnChange(SetVolumeAction).Draw(_volume);
         }
 
         using var actions = ui.Row();

@@ -41,9 +41,8 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
         ResetFunctions();
     }
 
-    internal void Draw()
+    internal void Draw(Ui ui)
     {
-        var ui = Ui.Current;
         using (var tabs = ui.Tabs("Showcase"))
         {
             if (tabs)
@@ -51,7 +50,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
                 using (var tab = ui.Tab("Composition"))
                 {
                     if (tab)
-                        Composition();
+                        Composition(ui);
                 }
                 using (var tab = ui.Tab("Functions", select: functions))
                 {
@@ -63,16 +62,15 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
                 {
                     controls = false;
                     if (tab)
-                        Controls();
+                        Controls(ui);
                 }
             }
         }
         Animating = _notice.Draw() || _pinProgress.Running;
     }
 
-    private void Composition()
+    private void Composition(Ui ui)
     {
-        var ui = Ui.Current;
         ui.Separator("Grid   /   Nested components");
         ui.Draw(_devices);
 
@@ -81,17 +79,15 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
         {
             for (var i = 0; i < Tags.Length; i++)
             {
-                var tag = tags.Button(Tags[i]);
-                if (styled && i == _selected) tag.Primary();
+                var tag = tags.Button(Tags[i]).Primary(styled && i == _selected);
                 if (tag.Clicked()) _selected = i;
             }
         }
         using (var stack = ui.Stack())
         {
             const int ProjectWidthEm = 18;
-            var open = stack.Button("Project details", minWidth: ImGui.GetFontSize() * ProjectWidthEm);
-            var pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.TopRight);
-            if (styled) pin.Primary();
+            var open = stack.Button("Project details", minWidth: ui.FontSize * ProjectWidthEm);
+            var pin = stack.Button(_pinned ? "Unpin###pin" : "Pin###pin", anchor: Anchor.TopRight).Primary(styled);
             if (pin.Clicked()) _pinned = !_pinned;
             if (open.Clicked()) _notice.Show("Opened project", NoticeDuration);
         }
@@ -109,11 +105,9 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
             tracks.Text(Tags[_selected]);
             if (tracks.Button("Next").Clicked())
                 _selected = (_selected + 1) % Tags.Length;
-            var save = tracks.Button("Save workspace", span: 2);
-            if (styled) save.Primary();
+            var save = tracks.Button("Save workspace", span: 2).Primary(styled);
             if (save.Clicked()) _notice.Show("Saved locally", NoticeDuration);
-            var discard = tracks.Button("Discard");
-            if (styled) discard.Danger();
+            var discard = tracks.Button("Discard").Danger(styled);
             if (discard.Clicked()) Reset();
         }
         using (var help = ui.Column())
@@ -122,13 +116,12 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
             Reset();
     }
 
-    private void Controls()
+    private void Controls(Ui ui)
     {
-        var ui = Ui.Current;
         _calendar.Changed("Due date", ref _date);
-        ui.ColorPicker("Accent").Changed(ref _color);
+        ui.ColorPicker("Accent").Draw(ref _color);
         ui.Icon("*", color: _color);
-        ImGui.SameLine();
+        ui.SameLine();
         if (ui.Button("Actions").Clicked())
             ui.OpenPopup("Actions menu");
         var confirm = false;
@@ -157,7 +150,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
                     Reset();
                     ui.ClosePopup();
                 }
-                ImGui.SameLine();
+                ui.SameLine();
                 if (ui.Button("Cancel").Clicked())
                     ui.ClosePopup();
             }
@@ -211,7 +204,7 @@ internal sealed partial class LayoutGallery(bool styled, bool controls, bool fun
             if (styled)
                 content.AsCard();
             content.Text(name);
-            content.CheckBox(detail).OnChange(_enabled, this, static (card, value) => card._enabled = value);
+            content.CheckBox(detail).OnChange(this, static (card, value) => card._enabled = value).Draw(_enabled);
         }
 
         internal void DrawStatus()

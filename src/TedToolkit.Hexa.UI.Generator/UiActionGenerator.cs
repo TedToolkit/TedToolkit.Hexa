@@ -78,7 +78,9 @@ public sealed class UiActionGenerator : IIncrementalGenerator
                 field.IsStatic = property.IsStatic = method.IsStatic;
                 IExpression value = method.Name.ToValidIdentifier().ToSimpleName();
                 if (asynchronous)
-                    value = new ObjectCreationExpression(ActionType(method)).AddArgument(value);
+                    value = method.ReturnType.Name == "ValueTask"
+                        ? CommandType().Sub("FromValueTask").Invoke(value)
+                        : new ObjectCreationExpression(ActionType(method)).AddArgument(value);
                 var get = cache.ToSimpleName().CoalesceAssign(value);
                 part.AddMember(field).AddMember(property.AddAccessor(
                     new Accessor(AccessorType.GET).AddStatement(get.Return)));
@@ -110,10 +112,13 @@ public sealed class UiActionGenerator : IIncrementalGenerator
         return name + "Action";
     }
 
+    private static IExpression CommandType() =>
+        new AliasExpression("global", "TedToolkit".ToSimpleName()).Sub("Hexa").Sub("UI").Sub("AsyncAction");
+
     private static DataType ActionType(IMethodSymbol method)
     {
         if (!method.ReturnsVoid)
-            return new DataType(new AliasExpression("global", "TedToolkit".ToSimpleName()).Sub("Hexa").Sub("UI").Sub("AsyncAction"));
+            return new DataType(CommandType());
         var action = DataType.FromType<Action>();
         return method.Parameters.Length == 0 ? action : action.Generic(DataType.FromSymbol(method.Parameters[0].Type));
     }

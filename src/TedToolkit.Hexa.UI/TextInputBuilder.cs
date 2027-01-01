@@ -56,6 +56,29 @@ public readonly record struct TextInputBuilder
     /// <summary>Allows selection and copying without editing.</summary>
     public TextInputBuilder ReadOnly(bool readOnly = true) => this with { Locked = readOnly };
 
+    /// <summary>Notify the handler if the submitted value changes.</summary>
+    public Change OnChange(Action<string> action) => new(this, action);
+
+    /// <summary>An editor with a synchronous value handler.</summary>
+    public readonly ref struct Change
+    {
+        private readonly TextInputBuilder _editor;
+        private readonly Action<string> _action;
+
+        internal Change(scoped in TextInputBuilder editor, Action<string> action)
+        {
+            _editor = editor;
+            _action = action ?? throw new ArgumentNullException(nameof(action));
+        }
+
+        /// <summary>Submit once and return to the current UI.</summary>
+        public Ui Draw(string value)
+        {
+            if (_editor.Changed(ref value)) _action(value);
+            return Ui.Current;
+        }
+    }
+
     /// <summary>Submits the input and writes back the result.</summary>
     public Ui Draw(scoped ref string value)
     {

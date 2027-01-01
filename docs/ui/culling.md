@@ -81,7 +81,7 @@ the same image and compare the counters. The field reuses one bolt mesh.
 **Boxes** includes both internal branches and object bounds.
 **Upload** counts instance data for the current frame, excluding uniforms.
 
-![4,096 bolts in the Vulkan Gallery with 105 submitted and 3,991 rejected](assembly.png)
+![4,096 bolts in the Vulkan Gallery with 110 submitted and 3,986 rejected](assembly.png)
 
 ```powershell
 dotnet run --project tests/TedToolkit.Hexa.Rendering.Checks -c Release

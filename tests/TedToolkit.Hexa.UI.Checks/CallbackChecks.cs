@@ -124,6 +124,7 @@ internal sealed partial class CallbackChecks
         CheckEditors(io);
         CheckLifetime(io);
         CheckDispatch(io);
+        CheckDirectChange(io);
     }
 
     private void CheckMixed(ImGuiIOPtr io)
@@ -158,7 +159,7 @@ internal sealed partial class CallbackChecks
                     first = row.Button(chinese ? "取消" : "Cancel");
                     first.OnClick(this, static owner => owner.Cancel()).Draw();
                     if (show)
-                        row.CheckBox(chinese ? "自动保存" : "Auto-save").OnChange(_enabled, ToggleAction);
+                        row.CheckBox(chinese ? "自动保存" : "Auto-save").OnChange(ToggleAction).Draw(_enabled);
                     last = row.Button(Caption(chinese));
                     last.OnClick(SaveAction).Draw();
                 }
@@ -202,11 +203,11 @@ internal sealed partial class CallbackChecks
                 using (var root = Ui.Current.Column())
                 {
                     using (var child = root.Row())
-                        child.CheckBox("Enabled").OnChange(enabled, ToggleAction);
-                    root.Slider("Volume").Range(0, 100).Step(5).OnChange(_volume, VolumeAction);
-                    root.TextInput("Name").OnChange(_name, this, static (owner, value) => owner._name = value);
-                    root.Slider("Gain").Range(0f, 1f).Disabled().OnChange(.5f, static _ => Unexpected());
-                    root.Slider("Balance").Range(0d, 1d).OnChange(.5d, static _ => Unexpected());
+                        child.CheckBox("Enabled").OnChange(ToggleAction).Draw(enabled);
+                    root.Slider("Volume").Range(0, 100).Step(5).OnChange(VolumeAction).Draw(_volume);
+                    root.TextInput("Name").OnChange(this, static (owner, value) => owner._name = value).Draw(_name);
+                    root.Slider("Gain").Range(0f, 1f).Disabled().OnChange(static _ => Unexpected()).Draw(.5f);
+                    root.Slider("Balance").Range(0d, 1d).OnChange(static _ => Unexpected()).Draw(.5d);
                     Require(enabled == _enabled, "child closure cannot dispatch");
                     if (cancel) root.Cancel();
                 }
@@ -239,6 +240,38 @@ internal sealed partial class CallbackChecks
             Require(i < 0 || bytes == 0, "editor callbacks allocated");
         }
         Console.WriteLine($"Nested checkbox, typed slider and text callbacks, {AllocationCheck.Samples} frames allocated 0 managed bytes.");
+    }
+
+    private void CheckDirectChange(ImGuiIOPtr io)
+    {
+        Vector2 Frame()
+        {
+            ImGui.NewFrame();
+            try
+            {
+                ImGui.SetNextWindowPos(Vector2.Zero);
+                ImGui.SetNextWindowSize(io.DisplaySize);
+                using var window = Ui.Window("Direct change").Draw();
+                var before = ImGui.GetCursorScreenPos();
+                window.CheckBox("Toggle").OnChange(ToggleAction).Draw(_enabled)
+                    .Slider("Volume").Range(0, 100).OnChange(VolumeAction).Draw(_volume)
+                    .TextInput("Name").OnChange(static _ => Unexpected()).Draw(_name);
+                return before + new Vector2(ImGui.GetFrameHeight() / 2);
+            }
+            finally { ImGui.EndFrame(); }
+        }
+
+        var original = _enabled;
+        var calls = _toggles;
+        var point = Frame();
+        io.AddMousePosEvent(point.X, point.Y);
+        Frame();
+        io.AddMouseButtonEvent(0, true);
+        Frame();
+        io.AddMouseButtonEvent(0, false);
+        Frame();
+        Frame();
+        Require(_enabled != original && _toggles == calls + 1, "direct change receives edited data exactly once");
     }
 
     private static void CheckLifetime(ImGuiIOPtr io)

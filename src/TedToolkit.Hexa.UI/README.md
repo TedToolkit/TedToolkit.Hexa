@@ -21,7 +21,7 @@ static void DrawSettings(ref bool open, ref bool sync, Action save, Action showH
 
 Call the method inside a frame. Hidden scopes skip controls and callbacks. The closing brace submits remaining controls once.
 To collect a responsive group, call `row.Button(caption).OnClick(SaveAction).Draw()`
-or `row.CheckBox(label).OnChange(enabled, SetEnabledAction)`. Handlers
+or `row.CheckBox(label).OnChange(SetEnabledAction).Draw(enabled)`. Handlers
 run in registration order after the root submits. Use ordinary fields.
 The optional Roslyn 5.0+ generator creates a cached `SaveAction` for
 `[UiAction] void Save()` in a partial class, and `SetEnabledAction` for
@@ -30,7 +30,8 @@ state with a static lambda work without generated code.
 
 `[UiAction] Task SaveAsync(CancellationToken token)` generates a reusable
 `SaveAction`. Use `row.Button("Save").BusyText("Saving...").OnClick(SaveAction).Draw()`.
-Both Task and ValueTask are supported. Inspect `IsRunning`, `IsCanceled` and
+For manual caching use `new AsyncAction(SaveAsync)` for Task or
+`AsyncAction.FromValueTask(SaveAsync)` for ValueTask. Inspect `IsRunning`, `IsCanceled` and
 `Error`. A cancel button can reuse `SaveAction.CancelAction`.
 See [functions and cells](https://github.com/TedToolkit/TedToolkit.Hexa/blob/development/docs/ui/functions.md).
 Reusable `LayoutComponent` instances
@@ -66,7 +67,11 @@ Clear the writer between replies. Capacity growth can allocate.
   Direct buttons dispatch at `Draw()`. Layouts dispatch when the root closes.
   Roslyn 5.0+ diagnoses discarded event chains with HEXUI001 and offers a
   fix to append `.Draw()`. Keep returned builder values if you split the chain.
-  Editor `OnChange` is already terminal.
+  Use `OnChange(handler).Draw(value)` for a checkbox, slider or text editor.
+  HEXUI002 guards against lost tasks, HEXUI003 catches ignored configuration
+  and HEXUI004 catches discarded grid cells. Draw through the returned cell.
+- Pass an active window or child directly to a function accepting `Ui`.
+  Pass `grid.Cell()` to a function accepting `Layout`.
 - Use `Clicked()` or `Changed(ref value)` only when the next declaration needs
   the answer. This fixes the pending positions. Use callbacks to preserve
   source order for several buttons after a `Spacer()`.

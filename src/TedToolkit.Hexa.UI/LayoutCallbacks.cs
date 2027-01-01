@@ -9,6 +9,20 @@ public sealed class UiActionAttribute : Attribute;
 internal delegate void InvokeCallback(in LayoutCallback callback);
 internal delegate T ReadValue<T>(in RowItem item);
 
+// Keep the stateful adapter in a static generic cache. A declaration only copies references.
+internal readonly struct ChangeHandler<T>(Delegate action, object? state, InvokeCallback invoke)
+{
+    internal readonly Delegate Action = action ?? throw new ArgumentNullException(nameof(action));
+    internal readonly object? State = state;
+    internal readonly InvokeCallback Invoke = invoke;
+
+    internal static ChangeHandler<T> Create(Action<T> action) =>
+        new(action, null, static (in LayoutCallback c) => ((Action<T>)c.Handler)(c.Value<T>()));
+
+    internal static ChangeHandler<T> Create<TState>(TState state, Action<TState, T> action) where TState : class =>
+        new(action, state, static (in LayoutCallback c) => ((Action<TState, T>)c.Handler)((TState)c.State!, c.Value<T>()));
+}
+
 // Store indices, never spans or caller refs. A list belongs to one root and survives frame resets.
 internal readonly record struct LayoutCallback(
     LayoutData Owner, int Index, object Handler, object? State, Delegate? Reader, InvokeCallback? Invoke, int Order)
@@ -38,7 +52,6 @@ internal readonly record struct LayoutCallback(
                     continue;
                 }
                 ref readonly var item = ref callback.Owner.Span[callback.Index];
-                if (item.Kind == ItemKind.Button && !item.Action.Finished) continue;
                 if (item.Action.Clicked || item.Changed)
                     callback.Invoke(in callback);
             }

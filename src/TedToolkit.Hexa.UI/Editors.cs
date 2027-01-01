@@ -23,6 +23,29 @@ public readonly record struct CheckBoxBuilder
     /// <summary>Disables editing.</summary>
     public CheckBoxBuilder Disabled(bool disabled = true) => this with { IsDisabled = disabled };
 
+    /// <summary>Notify the handler if the submitted value changes.</summary>
+    public Change OnChange(Action<bool> action) => new(this, action);
+
+    /// <summary>An editor with a synchronous value handler.</summary>
+    public readonly ref struct Change
+    {
+        private readonly CheckBoxBuilder _editor;
+        private readonly Action<bool> _action;
+
+        internal Change(scoped in CheckBoxBuilder editor, Action<bool> action)
+        {
+            _editor = editor;
+            _action = action ?? throw new ArgumentNullException(nameof(action));
+        }
+
+        /// <summary>Submit once and return to the current UI.</summary>
+        public Ui Draw(bool value)
+        {
+            if (_editor.Changed(ref value)) _action(value);
+            return Ui.Current;
+        }
+    }
+
     /// <summary>Submits and writes back the current value.</summary>
     public Ui Draw(scoped ref bool value)
     {
@@ -97,6 +120,29 @@ public readonly record struct RangedSlider<T> where T : unmanaged, INumber<T>
     /// <summary>Disables editing.</summary>
     public RangedSlider<T> Disabled(bool disabled = true) => this with { IsDisabled = disabled };
 
+    /// <summary>Notify the handler if the submitted value changes.</summary>
+    public Change OnChange(Action<T> action) => new(this, action);
+
+    /// <summary>An editor with a synchronous value handler.</summary>
+    public readonly ref struct Change
+    {
+        private readonly RangedSlider<T> _editor;
+        private readonly Action<T> _action;
+
+        internal Change(scoped in RangedSlider<T> editor, Action<T> action)
+        {
+            _editor = editor;
+            _action = action ?? throw new ArgumentNullException(nameof(action));
+        }
+
+        /// <summary>Submit once and return to the current UI.</summary>
+        public Ui Draw(T value)
+        {
+            if (_editor.Changed(ref value)) _action(value);
+            return Ui.Current;
+        }
+    }
+
     /// <summary>Submits and writes back the edited value.</summary>
     public Ui Draw(scoped ref T value)
     {
@@ -150,6 +196,29 @@ public readonly ref struct SelectBuilder<T>
     {
         _label = label;
         _choices = choices;
+    }
+
+    /// <summary>Notify the handler if the submitted value changes.</summary>
+    public Change OnChange(Action<T> action) => new(this, action);
+
+    /// <summary>An editor with a synchronous value handler.</summary>
+    public readonly ref struct Change
+    {
+        private readonly SelectBuilder<T> _editor;
+        private readonly Action<T> _action;
+
+        internal Change(SelectBuilder<T> editor, Action<T> action)
+        {
+            _editor = editor;
+            _action = action ?? throw new ArgumentNullException(nameof(action));
+        }
+
+        /// <summary>Submit once and return to the current UI.</summary>
+        public Ui Draw(T value)
+        {
+            if (_editor.Changed(ref value)) _action(value);
+            return Ui.Current;
+        }
     }
 
     /// <summary>Submits and writes back the selection.</summary>

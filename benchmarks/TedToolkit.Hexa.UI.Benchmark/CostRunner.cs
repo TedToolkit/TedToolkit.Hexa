@@ -44,7 +44,7 @@ internal static partial class CostRunner
             {
                 "--captions" => CostScenes.Captions,
                 "--windows" => [CostScenes.Scene.Window, CostScenes.Scene.Child, CostScenes.Scene.ReusedChild],
-                "--events" => [CostScenes.Scene.DirectEvents, CostScenes.Scene.Actions, CostScenes.Scene.OneRight, CostScenes.Scene.AllRight],
+                "--events" => [CostScenes.Scene.DirectEvents, CostScenes.Scene.Actions, CostScenes.Scene.OneRight, CostScenes.Scene.AllRight, CostScenes.Scene.SiblingRead, CostScenes.Scene.EditorEvents],
                 "--dynamic" => [CostScenes.Scene.Translated, CostScenes.Scene.Conditional,
                     CostScenes.Scene.Combined, CostScenes.Scene.Rotating, CostScenes.Scene.Churn,
                     CostScenes.Scene.Accented, CostScenes.Scene.HiddenId],
@@ -54,7 +54,7 @@ internal static partial class CostRunner
             var frames = args[0] == "--cost" ? NormalBatch : EventBatch;
             var pairs = FramesPerScene / frames;
             if (args[0] == "--events")
-                Console.WriteLine("Native and Fluent query right clicks on the same buttons.");
+                Console.WriteLine("Native and Fluent subscribe to the same events. SiblingRead queries a group before scope exit.");
             foreach (var scene in workloads) scenes.Verify(scene);
             // Warm all code paths before the first timed pair. A short, scene-local
             // warmup can leave the later scenes running instrumented Tier 0 code.

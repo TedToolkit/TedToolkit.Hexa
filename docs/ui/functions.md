@@ -46,6 +46,12 @@ static void Switches(Ui ui, Span<bool> values)
 }
 ```
 
+Call `Preferences(window, ref network, ref sound)` from a window or child.
+Passing the native owner to a `Ui` parameter never transfers disposal.
+Use `grid.Cell().Text("Title")` for a single chain. For several statements,
+declare `using var cell = grid.Cell()` and call `cell` methods. Opening a
+cell and drawing on the window would bypass the grid.
+
 Each static sibling gets a positional ID, so the repeated label works.
 Use `grid.Cell(key: device.Id)` when a logical device changes position.
 Keep keys unique within each group. An outer `ui.Key(...)` can scope
@@ -145,9 +151,9 @@ sealed partial class Preferences
     public void Draw(Ui ui, bool chinese, bool canSave)
     {
         using var form = ui.Column();
-        form.CheckBox("Network").OnChange(_enabled, SetEnabledAction);
-        form.Slider("Volume").Range(0, 100).OnChange(_volume, SetVolumeAction);
-        form.TextInput("Name").OnChange(_name, RenameAction);
+        form.CheckBox("Network").OnChange(SetEnabledAction).Draw(_enabled);
+        form.Slider("Volume").Range(0, 100).OnChange(SetVolumeAction).Draw(_volume);
+        form.TextInput("Name").OnChange(RenameAction).Draw(_name);
 
         using var row = form.Row();
         row.Text(chinese ? "设置" : "Settings");
@@ -164,8 +170,8 @@ also works without any generator. For example, inside the same class:
 
 ```csharp
 row.Button("Save").OnClick(this, static page => page.Save()).Draw();
-row.CheckBox("Network").OnChange(_enabled, this,
-    static (page, value) => page._enabled = value);
+row.CheckBox("Network").OnChange(this,
+    static (page, value) => page._enabled = value).Draw(_enabled);
 ```
 
 Passing an instance method directly can allocate a delegate on each
@@ -221,7 +227,11 @@ cancellation and succeeds reports success. `OperationCanceledException`
 sets `IsCanceled`. Other handler failures, including throws before returning
 a task, are available through `Error` until retry. Await `Completion` to wait
 for publication. Synchronous delegates retain normal exception propagation.
-Use the generated command for async work. An async lambda assigned to
+Without the generator, create a command once with `new AsyncAction(SaveAsync)`
+for a Task method or `AsyncAction.FromValueTask(SaveAsync)` for a ValueTask
+method. Both accept an optional cancellation token in the method signature.
+The Task constructors also accept async lambdas without overload ambiguity.
+Keep editor notifications synchronous. An async lambda assigned to
 `Action` becomes `async void` and cannot report completion.
 
 Take an input snapshot before awaiting. Never retain UI scopes or touch

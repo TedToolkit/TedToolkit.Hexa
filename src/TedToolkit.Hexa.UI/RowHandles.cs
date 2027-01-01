@@ -7,7 +7,7 @@ internal struct ButtonData
 {
     public ButtonBuilder Button;
     public int PrimaryOrder, SecondaryOrder;
-    public bool Clicked, Finished;
+    public bool Clicked, Sealed;
 }
 
 /// <summary>Configure a button and request its result in place or after scope exit.</summary>
@@ -64,8 +64,6 @@ public readonly ref struct RowButton
         return this;
     }
 
-    internal bool ClickedNow() => _slot.ReadNow().Action.Clicked;
-
     /// <summary>Show an alternate label during asynchronous execution.</summary>
     public RowButton BusyText(string text)
     {
@@ -101,8 +99,8 @@ public readonly ref struct RowButton
         return this;
     }
 
-    /// <summary>Whether the native button was activated in this draw.</summary>
-    public bool Clicked => _slot.Result.Action.Clicked;
+    /// <summary>Submit pending siblings once. Further reads return the same native activation.</summary>
+    public bool Clicked() => _slot.ReadNow().Action.Clicked;
 
     /// <summary>Top-left of the assigned layout rectangle.</summary>
     public Vector2 Min => _slot.Bounds(false);
@@ -142,11 +140,4 @@ public readonly ref struct LayoutCheckBox
 
     /// <summary>True when this frame toggled the checkbox.</summary>
     public bool Changed => _slot.Result.Changed;
-}
-
-/// <summary>Read an interaction in place without waiting for the closing brace.</summary>
-public static class LayoutInteraction
-{
-    /// <summary>Submit pending siblings and return the captured click.</summary>
-    public static bool Clicked(this RowButton button) => button.ClickedNow();
 }

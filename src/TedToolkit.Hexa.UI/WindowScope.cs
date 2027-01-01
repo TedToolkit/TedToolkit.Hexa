@@ -62,6 +62,9 @@ public readonly ref struct WindowScope
     /// <summary>Access all controls and extensions in the active native scope.</summary>
     public Ui Content => Ui.Current;
 
+    /// <summary>Pass active content to a function without copying the native owner.</summary>
+    public static implicit operator Ui(in WindowScope window) => window.Content;
+
     /// <inheritdoc cref="Ui.Native"/>
     public NativeLayouts Native => Content.Native;
 
@@ -73,17 +76,19 @@ public readonly ref struct WindowScope
     public Ui WrappedText(string text) => Content.WrappedText(text);
     /// <inheritdoc cref="Ui.WrappedText(ReadOnlySpan{byte})"/>
     public Ui WrappedText(scoped ReadOnlySpan<byte> utf8) => Content.WrappedText(utf8);
-    /// <summary>Return to the top of the current scrolling region when visible.</summary>
-    public bool ScrollToTop()
-    {
-        if (!Content.Visible) return false;
-        ImGui.SetScrollY(0);
-        return true;
-    }
 
-    /// <summary>Submit a selectable row.</summary>
-    public bool Selectable(string label, bool selected = false) =>
-        Content.Visible && ImGui.Selectable(label, selected);
+    /// <inheritdoc cref="Ui.ScrollToTop"/>
+    public bool ScrollToTop() => Content.ScrollToTop();
+    /// <inheritdoc cref="Ui.Selectable"/>
+    public bool Selectable(string label, bool selected = false) => Content.Selectable(label, selected);
+    /// <inheritdoc cref="Ui.ItemSpacing"/>
+    public Vector2 ItemSpacing => Content.ItemSpacing;
+    /// <inheritdoc cref="Ui.Key(int)"/>
+    public ImGuiRaii.IDDisposable0 Key(int key) => Content.Key(key);
+    /// <inheritdoc cref="Ui.Key(string)"/>
+    public ImGuiRaii.IDDisposable0 Key(string key) => Content.Key(key);
+    /// <inheritdoc cref="Ui.Draw"/>
+    public Vector2 Draw(LayoutComponent component, float? width = null) => Content.Draw(component, width);
 
     /// <inheritdoc cref="Ui.Available"/>
     public Vector2 Available => Content.Available;
@@ -134,4 +139,29 @@ public readonly ref struct WindowScope
 
     /// <inheritdoc cref="Ui.VisibleRows"/>
     public VisibleRows VisibleRows(int count, float rowHeight) => Content.VisibleRows(count, rowHeight);
+
+    /// <inheritdoc cref="Ui.Table"/>
+    public ImGuiRaii.TableDisposable0 Table(string id, int columns, ImGuiTableFlags flags = default) => Content.Table(id, columns, flags);
+    /// <inheritdoc cref="Ui.Cell"/>
+    public bool Cell() => Content.Cell();
+    /// <inheritdoc cref="Ui.Tree"/>
+    public ImGuiRaii.TreeNodeDisposable0 Tree(string label) => Content.Tree(label);
+    /// <inheritdoc cref="Ui.Tabs"/>
+    public ImGuiRaii.TabBarDisposable0 Tabs(string id) => Content.Tabs(id);
+    /// <inheritdoc cref="Ui.Tab"/>
+    public ImGuiRaii.TabItemDisposable0 Tab(string label, bool select = false) => Content.Tab(label, select);
+    /// <inheritdoc cref="Ui.Menu"/>
+    public ImGuiRaii.MenuDisposable0 Menu(string label) => Content.Menu(label);
+    /// <inheritdoc cref="Ui.MenuItem"/>
+    public bool MenuItem(string label, bool selected = false, bool enabled = true) => Content.MenuItem(label, selected, enabled);
+    /// <inheritdoc cref="Ui.OpenPopup"/>
+    public void OpenPopup(string id) => Content.OpenPopup(id);
+    /// <inheritdoc cref="Ui.Popup"/>
+    public ImGuiRaii.PopupDisposable0 Popup(string id) => Content.Popup(id);
+    /// <inheritdoc cref="Ui.Dialog"/>
+    public ImGuiRaii.PopupDisposable0 Dialog(string title) => Content.Dialog(title);
+    /// <inheritdoc cref="Ui.ClosePopup"/>
+    public void ClosePopup() => Content.ClosePopup();
+    /// <inheritdoc cref="Ui.ColorPicker"/>
+    public ColorPickerBuilder ColorPicker(string label, bool inline = false) => Content.ColorPicker(label, inline);
 }

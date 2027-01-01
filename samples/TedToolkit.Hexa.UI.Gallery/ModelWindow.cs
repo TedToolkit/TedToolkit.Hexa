@@ -113,10 +113,11 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
             row.CheckBox("PBR", ref _physical);
             row.CheckBox("Maps", ref _texture);
         }
-        using (var grid = window.Grid(2))
+        using (var grid = window.Grid(_assembly ? 1 : 2))
         {
-            if (!_assembly) using (grid.Cell()) window.Slider("Roughness").Range(0f, 1f).Disabled(!_physical).Draw(ref _roughness);
-            using (grid.Cell()) window.Slider("Fill").Range(0f, 20f).Disabled(!_assembly && !_physical).Draw(ref _fill);
+            if (!_assembly)
+                grid.Cell().Slider("Roughness").Range(0f, 1f).Disabled(!_physical).Draw(ref _roughness);
+            grid.Cell().Slider("Fill").Range(0f, 20f).Disabled(!_assembly && !_physical).Draw(ref _fill);
         }
         using (var row = window.Row())
         {
@@ -125,10 +126,16 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         }
         if (!_assembly) UpdateAssembly();
         var scene = _assembly ? _field ??= CreateField(_bolts[0].Mesh!) : _scene;
-        var size = window.Available;
+        DrawModel(window, scene);
+        return false;
+    }
+
+    private void DrawModel(Ui ui, Scene scene)
+    {
+        var size = ui.Available;
         long before = _panel.InstanceBytes;
-        using (var view = window.Viewport(_panel).Environment(_ibl ? _studio : null)
-            .Size(size.X, size.Y - 2 * window.LineHeight).Culling(_culling)
+        using (var view = ui.Viewport(_panel).Environment(_ibl ? _studio : null)
+            .Size(size.X, size.Y - 2 * ui.LineHeight).Culling(_culling)
             .Background(Canvas).Supersample(_smooth).Draw())
         {
             if (_physical || _assembly) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));
@@ -139,8 +146,7 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         Span<byte> stats = stackalloc byte[128];
         if (System.Text.Unicode.Utf8.TryWrite(stats,
             $"Visible {_panel.VisibleParts}    Culled {_panel.CulledParts}    Boxes {_panel.BoundsVisited}    Upload {_panel.InstanceBytes - before} B",
-            out int length)) window.Text(stats[..length], Enamel);
-        return false;
+            out int length)) ui.Text(stats[..length], Enamel);
     }
 
     private static Scene CreateField(Mesh bolt)

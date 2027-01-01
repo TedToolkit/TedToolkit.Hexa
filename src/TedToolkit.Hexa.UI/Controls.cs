@@ -7,6 +7,18 @@ namespace TedToolkit.Hexa.UI;
 
 public readonly ref partial struct Ui
 {
+    /// <summary>Return to the top of the current scrolling region when visible.</summary>
+    public bool ScrollToTop()
+    {
+        if (!Visible) return false;
+        ImGui.SetScrollY(0);
+        return true;
+    }
+
+    /// <summary>Submit a selectable row.</summary>
+    public bool Selectable(string label, bool selected = false) =>
+        Visible && ImGui.Selectable(label, selected);
+
     /// <summary>Opens a native table. Guard the scope before drawing cells.</summary>
     public ImGuiRaii.TableDisposable0 Table(string id, int columns, ImGuiTableFlags flags = default)
     {
@@ -59,6 +71,36 @@ public readonly struct ColorPickerBuilder
     private readonly bool _inline;
 
     internal ColorPickerBuilder(string label, bool inline) => (_label, _inline) = (label, inline);
+
+    /// <summary>Notify the handler if the submitted value changes.</summary>
+    public Change OnChange(Action<Vector4> action) => new(this, action);
+
+    /// <summary>An editor with a synchronous value handler.</summary>
+    public readonly ref struct Change
+    {
+        private readonly ColorPickerBuilder _editor;
+        private readonly Action<Vector4> _action;
+
+        internal Change(scoped in ColorPickerBuilder editor, Action<Vector4> action)
+        {
+            _editor = editor;
+            _action = action ?? throw new ArgumentNullException(nameof(action));
+        }
+
+        /// <summary>Submit once and return to the current UI.</summary>
+        public Ui Draw(Vector4 value)
+        {
+            if (_editor.Changed(ref value)) _action(value);
+            return Ui.Current;
+        }
+    }
+
+    /// <summary>Update the color and continue in the active UI.</summary>
+    public Ui Draw(scoped ref Vector4 color)
+    {
+        Changed(ref color);
+        return Ui.Current;
+    }
 
     /// <summary>Submits once and writes back an edited RGBA value.</summary>
     public bool Changed(ref Vector4 color) =>
