@@ -119,6 +119,10 @@ uses the modifier at press time. Pan and orbit drags suppress selection.
 **Fit all** frames every shown part, including parts outside the current
 frustum. **Fit selected** frames one occurrence and its shown descendants.
 Both keep the orientation and projection and reuse existing mesh uploads.
+Each scene caches the world bounds for its last requested root. Fitting
+that root again with a different aspect ratio or camera angle reuses the
+box until geometry changes or a resource retires. The first fit after
+invalidation visits the shown subtree again.
 
 Use `camera.Fit(scene, aspect)` or `camera.Fit(scene, aspect, node)` before
 opening the render frame. Pass the panel's physical width divided by height.

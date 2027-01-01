@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Hexa.NET.ImGui;
 using TedToolkit.Hexa.Rendering;
@@ -46,6 +47,7 @@ internal static class CameraChecks
         try { test.Fit(scene, float.NaN); throw new InvalidOperationException("aspect"); }
         catch (ArgumentOutOfRangeException) { }
         Gestures();
+        RepeatFit(owner, mesh);
         Console.WriteLine("Camera framing, hidden subtrees, pan, orbit and click suppression passed.");
 
         void CheckInside(SceneNode node, Matrix4x4 projection)
@@ -56,6 +58,44 @@ internal static class CameraChecks
                 Require(MathF.Abs(p.X) < 1 && MathF.Abs(p.Y) < 1 && p.Z is > 0 and < 1, "inside panel");
             }
         }
+    }
+
+    private static void RepeatFit(object owner, Mesh mesh)
+    {
+        var scene = new Scene();
+        var group = scene.Group();
+        for (int i = 0; i < 10_000; i++) group.Add(mesh).Position(i % 100, i / 100, 0);
+        var camera = new OrbitCamera();
+        for (int i = 0; i < 128; i++) camera.Fit(scene, 1, group);
+        const int frames = 1024;
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        long start = Stopwatch.GetTimestamp();
+        for (int i = 0; i < frames; i++)
+            Require(camera.Fit(scene, 1 + (i & 1), group), "fit assembly");
+        long ticks = Stopwatch.GetTimestamp() - start;
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Require(bytes == 0, "fit allocated");
+        Console.WriteLine($"Fit 10,000 parts: {ticks * 1e6 / Stopwatch.Frequency / frames:F3} us/call, {bytes} B managed");
+
+        var center = camera.Target;
+        group.Position(10, 0, 0);
+        Require(camera.Fit(scene, 1, group) && camera.Target.X == center.X + 10, "group moved");
+        group.Visible = false;
+        Require(!camera.Fit(scene, 1, group), "group hidden");
+        group.Visible = true;
+        var extra = group.Add(mesh).Position(300, 0, 0);
+        Require(camera.Fit(scene, 1, group) && camera.Target.X > 100, "child added");
+        using var point = new TestMesh(owner);
+        point.Index([new(new Vector3(100, 0, 0), Vector3.UnitZ)], [0, 0, 0]);
+        extra.Mesh = point;
+        Require(camera.Fit(scene, 1, group) && camera.Target.X > 200, "mesh replaced");
+        point.Dispose();
+        Require(camera.Fit(scene, 1, group) && camera.Target.X == center.X + 10, "mesh retired");
+        scene.Add(mesh).Position(-300, 0, 0);
+        Require(camera.Fit(scene, 1, group) && camera.Target.X > 0, "subtree");
+        Require(camera.Fit(scene, 1) && camera.Target.X < 0, "whole scene");
+        group.Remove();
+        Require(camera.Fit(scene, 1) && camera.Target.X == -300, "subtree removed");
     }
 
     private static Vector3 Ndc(Vector3 point, Matrix4x4 matrix)
