@@ -53,9 +53,114 @@ internal static unsafe class GpuChecks
             VerifySparseUpdates(device, mesh);
             VerifyCube(device, mesh);
             VerifyCulling(device);
+            VerifyMaterialScatter(device);
             Console.WriteLine($"{driver} depth, clear, resize, first-frame image, orbit, zoom, AA and 1024 UI frames passed. Instancing, selection, UV, IBL and 1024 changing frames at 0 B/frame.");
         }
         finally { SDL.Quit(); }
+    }
+
+    private static void VerifyMaterialScatter(GpuDevice device)
+    {
+        const int side = 32, count = side * side, size = side * 8, edits = 129;
+        using var mesh = device.CreateMesh(
+            [new Vertex(new(-0.8f, -0.8f, 0.5f), Vector3.UnitZ),
+             new Vertex(new(0.8f, -0.8f, 0.5f), Vector3.UnitZ),
+             new Vertex(new(0, 0.8f, 0.5f), Vector3.UnitZ)], [0, 1, 2],
+            [Vector2.Zero, Vector2.UnitX, Vector2.UnitY]);
+        using var maps = device.CreateMaps(1, 1, [255, 100, 64, 255]);
+        using var target = device.CreateTarget();
+        var scene = new Scene(count);
+        var nodes = new SceneNode[count];
+        var order = Enumerable.Range(0, count / 2).ToArray();
+        var random = new Random(1234);
+        var camera = Matrix4x4.CreateTranslation(1 - side, 1 - side, 0) * Matrix4x4.CreateScale(1f / side, 1f / side, 1);
+        for (int i = 0; i < count; ++i)
+            nodes[i] = scene.Add(mesh).Position(2 * (i % side), 2 * (i / side), 0)
+                .Material(Material.Simple(Vector4.One).WithMaps((i & 1) == 0 ? null : maps));
+
+        var red = Material.Simple(Vector4.UnitX);
+        var blue = Material.Simple(Vector4.UnitZ);
+        var paint = Material.Paint(Vector3.One).WithMaps(maps);
+        var metal = Material.Metal(new Vector3(0.2f, 0.8f, 1)).WithMaps(maps);
+        Draw(target);
+        for (int frame = -16; frame < 128; frame++)
+        {
+            random.Shuffle(order);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long bytes = target.InstanceBytes, ranges = target.InstanceRanges, records = target.InstancesEncoded;
+            int mapped = (frame & 1) == 0 ? edits : 1;
+            for (int j = 0; j < edits; ++j)
+            {
+                int index = 2 * order[j];
+                nodes[index].Material = nodes[index].Material == red ? blue : red;
+                if (j < mapped) nodes[index + 1].Material = nodes[index + 1].Material == paint ? metal : paint;
+            }
+            Draw(target);
+            if (frame < 0) continue;
+            Require(GC.GetAllocatedBytesForCurrentThread() == before);
+            Require(target.InstancesEncoded == records + edits + mapped && target.DrawCalls == 2);
+            Require(target.InstanceRanges - ranges == (mapped == 1 ? 2 : 1));
+            Require(target.InstanceBytes - bytes == edits * 32 + (mapped == 1 ? 128 : edits * 32));
+            if (frame is 0 or 1 or 127) Compare();
+        }
+
+        // A map change moves an instance. A pose edit requires a full record too.
+        nodes[0].Material = Material.Simple(Vector4.UnitX).WithMaps(maps);
+        for (int i = 2; i < count; i += 4) nodes[i].Material = Material.Simple(Vector4.UnitY);
+        long moved = target.InstanceBytes;
+        Draw(target);
+        Require(target.InstanceBytes - moved >= count / 4 * 128);
+        Compare();
+        nodes[1].Position = new Vector3(2.25f, 0, -0.1f);
+        for (int i = 2; i < count; i += 4) nodes[i].Material = Material.Simple(Vector4.UnitZ);
+        Draw(target);
+        Compare();
+        // Recheck offsets after the swap-removal from the first batch.
+        for (int i = 2; i < count; i += 4) nodes[i].Material = red;
+        long patched = target.InstanceBytes;
+        Draw(target);
+        Require(target.InstanceBytes - patched == count / 4 * 32);
+        Compare();
+        Console.WriteLine("Scattered material pixels, tokens, mapped batches, mixed copies and migration passed at 0 B.");
+
+        void Draw(GpuTarget panel)
+        {
+            using var view = panel.Begin(size, size, camera, Vector4.UnitW, culling: false);
+            view.Draw(scene);
+            view.Outline(nodes[2 * order[0]]).Color(Vector4.UnitX).Width(1).Draw();
+        }
+
+        void Compare()
+        {
+            using var reference = device.CreateTarget();
+            Draw(reference);
+            var expected = new int[size * size];
+            ReadPixels(reference, true);
+            ReadPixels(target, false);
+
+            void ReadPixels(GpuTarget panel, bool capture)
+            {
+                Require(SDL.SetRenderTarget(device.Renderer, panel.Texture));
+                var surface = SDL.RenderReadPixels(device.Renderer, default);
+                Require(!surface.IsNull);
+                try
+                {
+                    for (int i = 0; i < expected.Length; ++i)
+                    {
+                        byte r, g, b, a;
+                        Require(SDL.ReadSurfacePixel(surface, i % size, i / size, &r, &g, &b, &a));
+                        int pixel = r << 16 | g << 8 | b;
+                        if (capture) expected[i] = pixel;
+                        else Require(expected[i] == pixel);
+                    }
+                }
+                finally
+                {
+                    SDL.DestroySurface(surface);
+                    Require(SDL.SetRenderTarget(device.Renderer, default(SDLTexturePtr)));
+                }
+            }
+        }
     }
 
     private static void VerifyCulling(GpuDevice device)

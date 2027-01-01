@@ -11,6 +11,9 @@ public abstract partial class RenderTarget
     private long _cursor = -1, _membership = -1, _epoch;
     private Matrix4x4 _pose;
     private int[] _locations = [];
+
+    /// <summary>One coalesced material batch with no command moves or transform changes.</summary>
+    protected bool MaterialBatchOnly { get; private set; }
     private int _sceneCount;
     private bool _submitted;
     private SceneNode _selected;
@@ -90,10 +93,12 @@ public abstract partial class RenderTarget
     private void ReplayMaterials(Scene scene, long previous)
     {
         var draws = CollectionsMarshal.AsSpan(_draws);
+        bool single = scene.Version - previous == scene.MaterialBatchSize;
+        MaterialBatchOnly = single && _changes.Count == 0;
         // For one large batch the visible span can be cheaper than chasing
         // scattered locations. Some edits may be culled, so compare each value.
         // Lagging panels replay the journal, including repeated slot edits.
-        if (scene.MaterialBatchSize >= _count && scene.Version - previous == scene.MaterialBatchSize)
+        if (single && scene.MaterialBatchSize >= _count)
         {
             CommandsVisited += _count;
             for (int position = 0; position < _count; ++position)
@@ -119,7 +124,8 @@ public abstract partial class RenderTarget
         if (draw.HasMaterial(value)) return;
         if (value.Maps is { } maps) ValidateMaps(draw.Mesh, maps);
         draw.SetMaterial(value);
-        Changed(position);
+        _changes.Add(position);
+        InstancesChanged = _dirty = true;
     }
 
     private void Snapshot(Scene scene, in Matrix4x4 pose, in Frustum frustum, bool cache)
@@ -184,6 +190,7 @@ public abstract partial class RenderTarget
 
     private void Changed(int position)
     {
+        MaterialBatchOnly = false;
         _changes.Add(position);
         InstancesChanged = _dirty = true;
     }

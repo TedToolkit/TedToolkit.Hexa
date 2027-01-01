@@ -37,7 +37,7 @@ public sealed unsafe partial class GpuTarget
         internal int[] Commands = [];
         internal SDLGPUBufferPtr Buffer;
         internal readonly List<int> Changes = new();
-        internal bool Growing, Unsorted;
+        internal bool Growing, Unsorted, Scatter;
     }
 
     private struct Location
@@ -55,7 +55,7 @@ public sealed unsafe partial class GpuTarget
     private readonly List<Range> _ranges = new();
     private Location[] _locations = [];
     private int _count, _capacity;
-    private bool _retry;
+    private bool _retry, _materialsOnly;
     private SDLGPUTransferBufferPtr _transfer;
 
     /// <summary>Reserved instance buffer bytes, including reusable empty batches.</summary>
@@ -83,9 +83,9 @@ public sealed unsafe partial class GpuTarget
     public long InstanceBytes { get; private set; }
     /// <summary>Total copy passes containing instance uploads.</summary>
     public long InstanceUploads { get; private set; }
-    /// <summary>Total contiguous instance ranges copied to the GPU.</summary>
+    /// <summary>Total contiguous instance or edit ranges copied to the GPU.</summary>
     public long InstanceRanges { get; private set; }
-    /// <summary>Total final instance records packed into mapped transfer memory.</summary>
+    /// <summary>Total full instance records and material edits packed into mapped transfer memory.</summary>
     public long InstancesEncoded { get; private set; }
 
     private void Prepare(ReadOnlySpan<MeshDraw> draws)
@@ -94,6 +94,7 @@ public sealed unsafe partial class GpuTarget
         if (draws.Length > 1 << 24) throw new ArgumentOutOfRangeException(nameof(draws));
         bool rebuild = _retry;
         _retry = true;
+        _materialsOnly = MaterialBatchOnly && !rebuild && _count == draws.Length;
         if (rebuild) FreeStream();
         if (_locations.Length < draws.Length) Array.Resize(ref _locations, Math.Max(draws.Length, _locations.Length * 2));
         while (_count > draws.Length) Remove(--_count);
@@ -122,6 +123,7 @@ public sealed unsafe partial class GpuTarget
         var batch = location.Batch;
         if (batch is null || batch.Mesh != mesh || batch.Maps != maps)
         {
+            _materialsOnly = false;
             if (batch is not null) Remove(command);
             if (!_groups.TryGetValue((mesh, maps), out batch))
             {
@@ -183,7 +185,7 @@ public sealed unsafe partial class GpuTarget
         if (batch.Growing)
         {
             int size = checked(batch.Commands.Length * sizeof(Instance));
-            var next = _device.CreateBuffer(SDLGPUBufferUsageFlags.Vertex, size);
+            var next = _device.CreateBuffer(SDLGPUBufferUsageFlags.Vertex | SDLGPUBufferUsageFlags.ComputeStorageWrite, size);
             InstanceCapacityBytes += size - batch.BufferBytes;
             batch.BufferBytes = size;
             if (!batch.Buffer.IsNull) SDL.ReleaseGPUBuffer(_device.Handle, batch.Buffer);
@@ -205,19 +207,26 @@ public sealed unsafe partial class GpuTarget
 
     private void Flush(ReadOnlySpan<MeshDraw> draws)
     {
+        int edits = 0;
         foreach (var batch in _pending)
         {
-            Collect(batch);
-            batch.Changes.Clear();
-            batch.Unsorted = false;
+            batch.Scatter = _materialsOnly && Fragmented(batch);
+            if (batch.Scatter) edits += batch.Changes.Count;
+            else Collect(batch);
         }
-        _pending.Clear();
-        if (_ranges.Count == 0) return;
+        if (_ranges.Count == 0 && edits == 0)
+        {
+            ClearPending();
+            return;
+        }
+        if (edits > 0) ReserveEdits(edits);
         int count = 0;
         foreach (var range in _ranges) count += range.Count;
-        if (count > _capacity)
+        int perRecord = sizeof(Instance) / sizeof(MaterialEdit);
+        int required = count + (edits + perRecord - 1) / perRecord;
+        if (required > _capacity)
         {
-            int capacity = Math.Max(count, _capacity * 2);
+            int capacity = Math.Max(required, _capacity * 2);
             var info = new SDLGPUTransferBufferCreateInfo
             {
                 Size = checked((uint)capacity * (uint)sizeof(Instance)), Usage = SDLGPUTransferBufferUsage.Upload,
@@ -238,6 +247,7 @@ public sealed unsafe partial class GpuTarget
             foreach (int index in range.Batch.Commands.AsSpan(range.First, range.Count))
                 ((Instance*)mapped)[offset++] = new Instance(draws[index], index + 1);
         }
+        if (edits > 0) PackEdits(draws, (MaterialEdit*)((Instance*)mapped + count));
         SDL.UnmapGPUTransferBuffer(_device.Handle, _transfer);
 
         var commands = SDL.AcquireGPUCommandBuffer(_device.Handle);
@@ -259,12 +269,30 @@ public sealed unsafe partial class GpuTarget
             SDL.UploadToGPUBuffer(pass, &source, &dest, range.Count == range.Batch.Count);
             source.Offset += dest.Size;
         }
+        if (edits > 0)
+        {
+            var dest = new SDLGPUBufferRegion { Buffer = _editBuffer, Size = (uint)(edits * sizeof(MaterialEdit)) };
+            SDL.UploadToGPUBuffer(pass, &source, &dest, true);
+            source.Offset += dest.Size;
+        }
         SDL.EndGPUCopyPass(pass);
+        if (edits > 0) ScatterEdits(commands);
         Check(SDL.SubmitGPUCommandBuffer(commands));
-        InstancesEncoded += count;
+        InstancesEncoded += count + edits;
         InstanceUploads++;
-        InstanceRanges += _ranges.Count;
+        InstanceRanges += _ranges.Count + (edits > 0 ? 1 : 0);
         InstanceBytes += source.Offset;
+        ClearPending();
+    }
+
+    private void ClearPending()
+    {
+        foreach (var batch in _pending)
+        {
+            batch.Changes.Clear();
+            batch.Unsorted = false;
+        }
+        _pending.Clear();
         _ranges.Clear();
     }
 
@@ -279,6 +307,9 @@ public sealed unsafe partial class GpuTarget
         _ranges.Clear();
         _locations = [];
         if (!_transfer.IsNull) SDL.ReleaseGPUTransferBuffer(_device.Handle, _transfer);
+        if (!_editBuffer.IsNull) SDL.ReleaseGPUBuffer(_device.Handle, _editBuffer);
+        _editBuffer = default;
+        _editCapacity = 0;
         _transfer = default;
         InstanceCapacityBytes = 0;
         _count = _capacity = 0;

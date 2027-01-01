@@ -68,15 +68,14 @@ public sealed unsafe partial class GpuDevice
         }
     }
 
-    private SDLGPUShaderPtr LoadShader(SDLGPUShaderStage stage, bool uv, bool overlay)
+    private (SDLGPUShaderFormat, byte[]) ReadShader(string stem, string metalFile, bool uv = false)
     {
-        string prefix = overlay ? "Overlay" : uv ? "Uv" : "";
         var formats = (SDLGPUShaderFormat)SDL.GetGPUShaderFormats(Handle);
         var (format, name) = formats switch
         {
-            _ when formats.HasFlag(SDLGPUShaderFormat.Spirv) => (SDLGPUShaderFormat.Spirv, $"{prefix}{stage}.spv"),
-            _ when formats.HasFlag(SDLGPUShaderFormat.Dxil) => (SDLGPUShaderFormat.Dxil, $"{prefix}{stage}.dxil"),
-            _ when formats.HasFlag(SDLGPUShaderFormat.Msl) => (SDLGPUShaderFormat.Msl, overlay ? "Overlay.metal" : "Surface.metal"),
+            _ when formats.HasFlag(SDLGPUShaderFormat.Spirv) => (SDLGPUShaderFormat.Spirv, $"{stem}.spv"),
+            _ when formats.HasFlag(SDLGPUShaderFormat.Dxil) => (SDLGPUShaderFormat.Dxil, $"{stem}.dxil"),
+            _ when formats.HasFlag(SDLGPUShaderFormat.Msl) => (SDLGPUShaderFormat.Msl, metalFile),
             _ => throw new NotSupportedException($"Unsupported shader formats {formats}."),
         };
         var type = typeof(GpuDevice);
@@ -97,6 +96,33 @@ public sealed unsafe partial class GpuDevice
             code = new byte[stream.Length];
             stream.ReadExactly(code);
         }
+        return (format, code);
+    }
+
+    internal const uint ScatterThreads = 64; // Scatter.hlsl numthreads
+
+    private SDLGPUComputePipelinePtr CreateScatterPipeline()
+    {
+        var (format, code) = ReadShader("Scatter", "Scatter.metal");
+        fixed (byte* entry = "ScatterMain"u8)
+        fixed (byte* data = code)
+        {
+            var info = new SDLGPUComputePipelineCreateInfo
+            {
+                Code = data, CodeSize = (nuint)code.Length, Format = (uint)format, Entrypoint = entry,
+                NumReadonlyStorageBuffers = 1, NumReadwriteStorageBuffers = 1, NumUniformBuffers = 1,
+                ThreadcountX = ScatterThreads, ThreadcountY = 1, ThreadcountZ = 1,
+            };
+            var pipeline = SDL.CreateGPUComputePipeline(Handle, &info);
+            Check(!pipeline.IsNull);
+            return pipeline;
+        }
+    }
+
+    private SDLGPUShaderPtr LoadShader(SDLGPUShaderStage stage, bool uv, bool overlay)
+    {
+        string prefix = overlay ? "Overlay" : uv ? "Uv" : "";
+        var (format, code) = ReadShader($"{prefix}{stage}", overlay ? "Overlay.metal" : "Surface.metal", uv);
         var vertex = stage == SDLGPUShaderStage.Vertex;
         fixed (byte* entry = vertex ? "VertexMain"u8 : "FragmentMain"u8)
         fixed (byte* data = code)

@@ -429,7 +429,27 @@ handle validation and edit flags. This saves a separate 400,004-byte
 lookup array and one scattered access per write. Nodes still use 72
 bytes on x64. The public API is unchanged.
 
-**4,096 edits dispersed across 100,000 slots.** Each row uses the same
+**A different 4,096 parts every frame.** With 100,000 retained parts
+sharing one mesh and 256 finishes, the old SDL GPU path issued an
+average of 3,932 separate copies in one pass. The new path uploads
+**one 128 KiB range** instead of 512 KiB. A compute shader writes the
+material attributes in place. The application still assigns
+`node.Material` directly. No sorting or explicit IDs are required.
+
+| Shuffled updates | Full frame at `8802c6d` | Full frame now | Redraw without edits |
+| --- | ---: | ---: | ---: |
+| D3D12 | 14.384 ms | 1.076 ms | 0.995 ms |
+| Vulkan | 11.368 ms | 1.060 ms | 0.906 ms |
+
+Windows x64, .NET 11 Release, three runs per renderer. Offscreen frame
+times include CPU submission, rendering and a GPU wait every 32 frames.
+They exclude presentation. The CPU recorder alone took 0.364 ms shuffled.
+Steady updates allocated **0 B** on the calling thread. Small batches,
+transforms and map-group changes retain direct uploads. See
+[the benchmark and upload breakdown](docs/ui/materials.md#changing-the-selection-every-frame)
+for the `--material-changing` workload, measurement limits and pixel tests.
+
+**The same 4,096 edits dispersed across 100,000 slots.** Each row uses the same
 random subset. Ordered visits it in ascending slot order. Shuffled
 changes only the handle order. Mixed also shuffles the roughness phases.
 Reshuffled changes the order each frame while preserving each part's

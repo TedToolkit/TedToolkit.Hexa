@@ -187,9 +187,13 @@ uniform block once per changed pass. A second vertex stream holds 128 bytes per 
 A camera move reuses that stream while the visible set stays the same.
 Entering or leaving parts can change dense slots. A pose or material edit
 updates the affected instances. Adjacent changes merge into one range.
-Distant edits share a copy pass and skip the unchanged gap. The public counters
-separate mesh uploads, instance bytes, uniform bytes, indexed draws and
-composites.
+Small disjoint edits share one copy pass. For a [large scattered material
+batch](materials.md#changing-the-selection-every-frame), a compute shader
+writes only the final two attributes of each changed instance. The
+draw still reads the same 128-byte vertex stream. `InstanceUploads`
+counts copy passes, `InstanceRanges` counts copies, and `InstanceBytes`
+counts uploaded data. `EditCapacityBytes` reports the separate storage
+buffer's reserved payload. Compute parameters contribute to `UniformBytes`.
 
 ## Device and shaders
 
@@ -203,10 +207,10 @@ support for RGBA8 color, R32F tokens, RGBA16F cube sampling and D32 depth. Initi
 error if the requested device or pipeline is unavailable.
 
 The package embeds DXIL for D3D12, SPIR-V for Vulkan and Metal source for
-Metal. Rebuild the surface, UV and overlay binaries from the [shader sources](../../src/TedToolkit.Hexa.Rendering.SDL3/Shaders/)
+Metal. Rebuild the surface, UV, overlay and scatter binaries from the [shader sources](../../src/TedToolkit.Hexa.Rendering.SDL3/Shaders/)
 with a SPIR-V enabled [DXC](https://github.com/microsoft/DirectXShaderCompiler/releases/tag/v1.8.2505.1)
 by running `./build/compile-shaders.ps1 -Dxc <absolute-path-to-dxc>`.
-Keep the Metal source and the vertex uniform layout in sync. Only the
+Keep the Metal bindings in sync with HLSL and the CPU layouts. Only the
 offline shader build requires DXC.
 
 ## Checks
@@ -229,7 +233,10 @@ scopes. It measures each of 1,024 warmed frames with 128 instances.
 
 The optional GPU checks overwrite both input arrays immediately after
 upload. They read back the center pixel for depth order, clearing, resize
-and the first ImGui frame. Further pixel checks change a red directional
+and the first ImGui frame. Scatter tests compare every pixel with a new
+full upload, including selection, two map groups, mixed direct and compact
+copies, pose changes and reassigning an instance to another group.
+Further pixel checks change a red directional
 source to a green point source, change roughness and finally remove every
 light. They test orbit, zoom and switching supersampling.
 They verify 1,024 warmed frames with a moving camera and a metal surface

@@ -61,6 +61,8 @@ jobs:
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --material-spread
       - name: Guard scattered material edits with all commands retained
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --material-spread-all
+      - name: Guard a different 4096-part selection each frame
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --material-changing
       - name: Guard command counts and steady-state CPU submission
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --cpu
       - name: Verify UI package contents and dependency direction

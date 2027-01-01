@@ -12,6 +12,7 @@ public sealed unsafe partial class GpuDevice : IDisposable
     internal SDLGPUDevicePtr Handle { get; private set; }
     internal SDLGPUGraphicsPipelinePtr Pipeline { get; private set; }
 
+    internal SDLGPUComputePipelinePtr ScatterPipeline { get; private set; }
     internal SDLGPUGraphicsPipelinePtr UvPipeline, OverlayPipeline;
     internal SDLGPUSamplerPtr Repeat, Clamp, Nearest;
     internal GpuMaps White = null!;
@@ -40,6 +41,7 @@ public sealed unsafe partial class GpuDevice : IDisposable
             Driver = SDL.GetGPUDeviceDriverS(Handle)!;
             Renderer = SDL.CreateGPURenderer(Handle, window);
             Check(!Renderer.IsNull);
+            ScatterPipeline = CreateScatterPipeline();
             Pipeline = CreatePipeline();
             UvPipeline = CreatePipeline(uv: true);
             OverlayPipeline = CreatePipeline(overlay: true);
@@ -92,6 +94,7 @@ public sealed unsafe partial class GpuDevice : IDisposable
         foreach (var resource in _resources.ToArray()) resource.Dispose();
         foreach (var sampler in new[] { Repeat, Clamp, Nearest })
             if (!sampler.IsNull) SDL.ReleaseGPUSampler(Handle, sampler);
+        if (!ScatterPipeline.IsNull) SDL.ReleaseGPUComputePipeline(Handle, ScatterPipeline);
         if (!OverlayPipeline.IsNull) SDL.ReleaseGPUGraphicsPipeline(Handle, OverlayPipeline);
         if (!UvPipeline.IsNull) SDL.ReleaseGPUGraphicsPipeline(Handle, UvPipeline);
         if (!Pipeline.IsNull) SDL.ReleaseGPUGraphicsPipeline(Handle, Pipeline);

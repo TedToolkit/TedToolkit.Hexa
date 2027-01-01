@@ -23,6 +23,12 @@ if ((args is [_] or [_, "--compare"]) &&
     return;
 }
 
+if (args is ["--material-changing"])
+{
+    AssemblyCost.ChangingSelection();
+    return;
+}
+
 if (args is ["--materials" or "--material-cost"])
 {
     AssemblyCost.Materials(args[0] == "--material-cost");
@@ -51,6 +57,11 @@ if (!SDL.Init((uint)SDLInitFlags.Video)) throw new InvalidOperationException(SDL
 try
 {
     using var device = new GpuDevice(driver: args.FirstOrDefault());
+    if (args is [_, "--material-changing"] or [_, "--material-changing", "--compare"])
+    {
+        AssemblyCost.ChangingSelection(device, compare: args.Length == 3);
+        return;
+    }
     using var target = device.CreateTarget();
     using var body = TurnedPart.Create(device, Sides, [
         new(0.42f, -0.12f), new(0.42f, 0.12f), new(0.22f, 0.12f), new(0.22f, -0.12f)]);

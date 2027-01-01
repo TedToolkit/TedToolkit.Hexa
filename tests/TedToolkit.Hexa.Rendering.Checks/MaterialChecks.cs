@@ -230,7 +230,7 @@ internal static class MaterialChecks
         for (int i = 0; i < count; ++i) parts[i].Material = expected[i] = White;
         Draw(panel);
         Draw(slow);
-        Check(slow.Snapshots == 1 && slow.CommandsVisited == 2 * count - 1);
+        Check(!slow.LastBatchOnly && slow.Snapshots == 1 && slow.CommandsVisited == 2 * count - 1);
         Check(outside.Material == Red && panel.LastChanges == count);
 
         void Draw(BatchTarget target)
@@ -269,7 +269,7 @@ internal static class MaterialChecks
                 view.Draw(scene);
             if (frame < 0) continue;
             Check(before == GC.GetAllocatedBytesForCurrentThread());
-            Check(panel.LastChanges == count && panel.CommandsVisited == count && panel.Snapshots == 1);
+            Check(panel.LastBatchOnly && panel.LastChanges == count && panel.CommandsVisited == count && panel.Snapshots == 1);
         }
     }
 
@@ -308,7 +308,7 @@ internal static class MaterialChecks
         Array.Fill(expected, Steel);
         expected[^1] = Red;
         Draw(fast);
-        Check(!stale.IsAlive && parts[^1].IsAlive && fast.VisibleParts == count);
+        Check(!fast.LastBatchOnly && !stale.IsAlive && parts[^1].IsAlive && fast.VisibleParts == count);
 
         void Draw(BatchTarget target)
         {
@@ -319,11 +319,13 @@ internal static class MaterialChecks
 
     private sealed class BatchTarget(object owner, Material[] expected) : RenderTarget(owner)
     {
+        internal bool LastBatchOnly { get; private set; }
         internal int LastChanges { get; private set; }
         protected override void Resize(int width, int height) { }
         protected override void Release() { }
         protected override void Render(in Matrix4x4 camera, Vector4 background, ReadOnlySpan<MeshDraw> draws)
         {
+            LastBatchOnly = MaterialBatchOnly;
             LastChanges = ChangedCommands.Length;
             Check(draws.Length == expected.Length);
             for (int i = 0; i < draws.Length; i++)

@@ -71,6 +71,7 @@ public abstract partial class RenderTarget : IDisposable
         _dirty |= _camera != camera || _background != background;
         _camera = camera;
         _background = background;
+        MaterialBatchOnly = false;
         _submitted = false;
         _culling = culling;
         _visits = _leaves = VisibleParts = CulledParts = 0;

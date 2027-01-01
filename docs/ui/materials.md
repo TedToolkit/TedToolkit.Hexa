@@ -165,9 +165,9 @@ including the implicit root. The two node arrays together still use 72 bytes per
 Packing the key into existing node state saves **400,004 bytes** in
 each indexed scene at this capacity. These figures measure array payloads. They
 exclude object headers, mesh data, textures, panel snapshots and GPU
-resources. Each GPU instance still carries its own factors. A change
-within the same mesh and map batch updates one 128-byte record.
-Changing maps can also move an instance between batches.
+resources. Each GPU instance still carries its own factors. An isolated edit updates one 128-byte record. Large scattered
+material batches upload 32 bytes per edit. Changing maps can also move
+an instance between batches.
 
 Each reserved finish has a 32-byte value and eight bytes of metadata.
 Up to eight entries use linear search. Larger palettes use two additional
@@ -182,6 +182,98 @@ both arrays temporarily. Returning to fewer finishes keeps the current
 storage until capacity grows or the scene is released.
 
 ## Update cost
+
+### Changing the selection every frame
+
+Run `--material-changing` on the CPU recording target, or prepend the
+SDL driver for an offscreen run.
+
+```powershell
+$bench = 'benchmarks/TedToolkit.Hexa.Rendering.Benchmark'
+dotnet run --project $bench -c Release -- --material-changing
+dotnet run --project $bench -c Release -- direct3d12 --material-changing
+dotnet run --project $bench -c Release -- vulkan --material-changing
+```
+
+Each of 32 precomputed frames selects a fresh 4,096-element sample
+without replacement from 100,000 retained commands. Adjacent samples
+can overlap. They cycle after 32 frames. Both orders use the same seed
+(1234), selected parts and per-part colors. The assignment rotates
+through 256 shared finishes by part index and frame number. Even a part
+selected just once per cycle changes on its next visit. Random sampling
+and ordering run outside the timer. The workload uses one triangle per
+part, one mesh, one map group, one indexed draw and an 800 × 480 target.
+
+Previously the SDL backend sorted offsets and copied adjacent records
+together. For sorted indices this still left **3,931.84 copies per frame**
+on average. A single copy pass can contain thousands of copy commands.
+Each changed part required a matrix inverse and a full 128-byte instance
+record, despite only material values changing.
+
+The [compact path](../../src/TedToolkit.Hexa.Rendering.SDL3/Scatter.cs)
+sends two float4 values per part. They carry color, shading mode, metal
+and roughness factors, the selection token and the batch-local offset.
+A single storage-buffer upload serves all eligible batches. Each batch
+gets a compute pass with its own output buffer and a 16-byte uniform
+containing the edit range and map flag. Each thread replaces only the last
+two instance attributes, leaving transforms and normals intact. The
+[compute bindings](https://wiki.libsdl.org/SDL3/SDL_CreateGPUComputePipeline)
+and [buffer flags](https://wiki.libsdl.org/SDL3/SDL_GPUBufferUsageFlags)
+follow SDL's conventions. DXIL and SPIR-V were tested on Windows.
+The matching Metal source is packaged but has not been run on macOS.
+
+Only a single coalesced material batch qualifies. Each destination is
+unique. Changed command order, geometry edits, map migration, rebuilds
+and delayed multi-batch replay use ordinary records. A partial group
+with at least 64 edits uses scatter if unordered or split into at least
+64 runs. Small and complete groups keep direct copies. A mixed frame
+can contain both paths. For this workload the extra device buffer holds
+128 KiB plus driver-managed cycling. It grows on demand and reuses
+capacity. There is no second CPU instance array.
+
+The GPU checks compare pixels to a fresh upload, including selection
+outlines, mapped and unmapped groups, a partial thread group, mixed
+transfers and a swap after changing map groups. CI runs the CPU mode
+and validates every retained value across journal wrap. The optional GPU
+benchmark checks one 128 KiB upload and 4,096 encoded edits per frame.
+The `--compare` option after the GPU workload relaxes the compact upload
+budget for the previous renderer.
+
+#### Timings and upload cost
+
+The same Release benchmark executable ran against `8802c6d` and the new
+renderer on Windows x64, .NET 11, with affinity mask `0xFFFC`. Three
+processes per version and backend alternated launch order. Each order
+warmed for 256 frames and measured 11 samples of 32 frames. Reported
+times are medians of process medians. The CPU recorder uses no GPU.
+Submit measures through the last submission. Completed includes one
+`WaitIdle` per 32 frames. Both are averages per frame, so they measure
+throughput and exclude presentation. Redraw alternates the background
+to force the same geometry and composite passes with no instance writes.
+
+| Shuffled selection | Old submit | New submit | Old completed | New completed | New redraw |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| D3D12 | 4.099 ms | 0.781 ms | 14.384 ms | 1.076 ms | 0.995 ms |
+| Vulkan | 3.463 ms | 0.855 ms | 11.368 ms | 1.060 ms | 0.906 ms |
+
+Both drivers went from **512 KiB to 128 KiB** of instance data, from
+**3,931.84 copies to one** on average, and kept one copy pass per frame.
+One dispatch writes the 4,096 destinations. The extra uniform is 16
+bytes. All measured update loops allocated **0 B** on the calling thread.
+The completed time above redraw was about 81 µs on D3D12 and 154 µs
+on Vulkan. This difference includes CPU writes, replay, driver calls,
+copy and compute, with CPU/GPU overlap and run-to-run noise. There are
+no device timestamp queries isolating DMA. Results depend on hardware,
+driver, geometry, material grouping and desktop load.
+
+The CPU recorder measured 365.91 µs in ascending order and 363.66 µs
+shuffled. The corresponding old times were 369.56 and 384.12 µs.
+The new shuffled process medians varied from 240 to 366 µs. One run
+had a 19.5% order penalty. These samples do not establish a consistent
+CPU speedup or a per-run limit. Rotating the selected slots changes the
+working set each frame. The fixed-subset measurements below also use a
+different material distribution, so their timings are not directly
+comparable.
 
 ### Dispersed edits across 100,000 slots
 
@@ -331,7 +423,8 @@ historical comparison.
 
 ### Regression checks
 
-CI runs `--materials`, `--material-batch` and both spread views with work,
+CI runs `--materials`, `--material-batch`, `--material-changing`
+and both spread views with work,
 storage and allocation checks. The [material tests](../../tests/TedToolkit.Hexa.Rendering.Checks/MaterialChecks.cs)
 also cover signed zero, hint invalidation, free-slot reuse, mixed edits,
 map retirement, journal wrap, delayed panels, 32 colliding tints and
