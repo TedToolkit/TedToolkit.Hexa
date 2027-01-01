@@ -6,6 +6,9 @@ namespace TedToolkit.Hexa.Rendering.SDL3;
 internal sealed class GpuMesh : Mesh
 {
     private readonly GpuDevice device;
+    private List<GpuMesh>? _highlights;
+    internal readonly GpuMesh? Source;
+    internal readonly uint FirstIndex;
 
     internal GpuMesh(GpuDevice device, ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices,
         bool textured, bool pickable) : base(device.MeshOwner)
@@ -19,8 +22,28 @@ internal sealed class GpuMesh : Mesh
     internal SDLGPUBufferPtr Vertices, Indices;
     internal uint Count;
 
+    internal GpuMesh(GpuMesh source, uint first, uint count) : base(source.OwnerToken)
+    {
+        device = source.device;
+        Source = source;
+        Vertices = source.Vertices;
+        Indices = source.Indices;
+        HasUV = source.HasUV;
+        FirstIndex = first;
+        Count = count;
+        (source._highlights ??= new()).Add(this);
+    }
+
+    internal object OwnerToken => device.MeshOwner;
+
     protected override void Release()
     {
+        if (Source is not null)
+        {
+            Source._highlights!.Remove(this);
+            return;
+        }
+        while (_highlights is { Count: > 0 }) _highlights[^1].Dispose();
         if (!Vertices.IsNull) SDL.ReleaseGPUBuffer(device.Handle, Vertices);
         if (!Indices.IsNull) SDL.ReleaseGPUBuffer(device.Handle, Indices);
         device.Untrack(this);
@@ -29,6 +52,20 @@ internal sealed class GpuMesh : Mesh
 
 public sealed unsafe partial class GpuDevice
 {
+    /// <summary>Borrow a contiguous triangle range for a depth-tested highlight. The source owns the
+    /// buffers and retires all its ranges. Cache the result and submit it with the selected world pose.</summary>
+    public Mesh CreateHighlight(Mesh source, int firstTriangle, int triangleCount)
+    {
+        EnsureAlive();
+        if (source is not GpuMesh { Source: null } mesh || mesh.OwnerToken != MeshOwner)
+            throw new ArgumentException("Expected an original mesh from this device.", nameof(source));
+        if (mesh.IsDisposed) throw new ObjectDisposedException(nameof(source));
+        if ((uint)firstTriangle >= mesh.Count / 3) throw new ArgumentOutOfRangeException(nameof(firstTriangle));
+        if (triangleCount <= 0 || triangleCount > mesh.Count / 3 - firstTriangle)
+            throw new ArgumentOutOfRangeException(nameof(triangleCount));
+        return new GpuMesh(mesh, (uint)firstTriangle * 3, (uint)triangleCount * 3);
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct TexturedVertex(Vertex Vertex, System.Numerics.Vector2 UV);
 

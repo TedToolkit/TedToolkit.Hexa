@@ -22,7 +22,9 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
     private bool _assembly = assembly, _culling = true;
     private SceneNode _body, _sleeve, _fasteners;
     private readonly SceneNode[] _bolts = new SceneNode[Fasteners], _washers = new SceneNode[Fasteners];
-    private SceneNode? _selected;
+    private SceneNode? Selected => _face?.Node;
+    private FaceSelection? _face;
+    private readonly Dictionary<Mesh, FaceMap> _faces = new();
     private EnvironmentMap _studio = null!;
     private MaterialMaps _paint = null!;
     private bool _ibl = true, _texture = true;
@@ -48,20 +50,20 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         var path = Path.Combine(AppContext.BaseDirectory, "Studio");
         _studio = Device.LoadEnvironment(path);
         _paint = Device.LoadMaps(Path.Combine(path, "paint.png"), Path.Combine(path, "normal.png"), Path.Combine(path, "orm.png"));
-        var body = TurnedPart.Create(Device, RoundSides, [
+        var body = TurnedPart.Create(Device, _faces, RoundSides, [
             new(1.36f, -0.34f), new(1.4f, -0.30f), new(1.4f, -0.19f),
             new(1.37f, -0.17f), new(1.37f, -0.12f), new(1.4f, -0.10f),
             new(1.4f, 0.06f), new(1.36f, 0.1f), new(0.84f, 0.1f),
             new(0.77f, 0.17f), new(0.77f, 0.42f), new(0.72f, 0.47f),
             new(0.57f, 0.47f), new(0.57f, -0.34f)], textured: true);
-        var sleeve = TurnedPart.Create(Device, RoundSides, [
+        var sleeve = TurnedPart.Create(Device, _faces, RoundSides, [
             new(0.57f, -0.32f), new(0.57f, 0.47f), new(0.65f, 0.47f),
             new(0.65f, 0.53f), new(0.62f, 0.56f), new(0.47f, 0.56f),
             new(0.44f, 0.53f), new(0.44f, -0.32f)]);
-        var bolt = TurnedPart.Create(Device, HexSides, [
+        var bolt = TurnedPart.Create(Device, _faces, HexSides, [
             new(0.125f, 0.14f), new(0.125f, 0.25f), new(0.105f, 0.27f),
             new(0.052f, 0.27f), new(0.052f, 0.20f), new(0, 0.20f), new(0, 0.14f)], flat: true);
-        var washer = TurnedPart.Create(Device, RoundSides, [
+        var washer = TurnedPart.Create(Device, _faces, RoundSides, [
             new(0.165f, 0.1f), new(0.165f, 0.13f), new(0.155f, 0.14f),
             new(0.08f, 0.14f), new(0.08f, 0.1f)]);
         var root = _scene.Group();
@@ -76,7 +78,7 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
             _bolts[i] = station.Add(bolt).Position(BoltCircle, 0, 0);
         }
         if (_assembly) _panel.Camera = FieldCamera;
-        else _selected = _bolts[^1];
+        else _face = new FaceSelection(_sleeve, sleeve, 4);
         _status = $"HEXA    /    3D       Scene inspector    /    {Device.Driver}    /    {Device.UploadCount} mesh uploads";
     }
 
@@ -89,7 +91,7 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
             if (row.CheckBox("4,096 bolts", ref _assembly))
             {
                 _panel.Camera = _assembly ? FieldCamera : Home;
-                _selected = null;
+                _face = null;
             }
             row.CheckBox("Cull", ref _culling);
             row.CheckBox("Ortho", ref _panel.Camera.Orthographic);
@@ -102,7 +104,7 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
                 _fill = 4;
                 _exploded = false;
                 _showFasteners = _physical = _smooth = _texture = _ibl = true;
-                _selected = null;
+                _face = null;
             }
         }
         if (!_assembly)
@@ -122,7 +124,7 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         using (var row = window.Row())
         {
             row.CheckBox("IBL", ref _ibl);
-            row.Text("Click to select   /   Drag to orbit   /   Shift+drag to pan   /   Scroll to zoom");
+            row.Text("Click a face   /   Drag to orbit   /   Shift+drag to pan   /   Scroll to zoom");
         }
         if (!_assembly) UpdateAssembly();
         var scene = _assembly ? _field ??= CreateField(_bolts[0].Mesh!) : _scene;
@@ -132,18 +134,20 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
 
     private void DrawModel(Ui ui, Scene scene)
     {
+        if (_face is { Current: false }) _face = null;
         bool fitAll, fitSelected;
         using (var row = ui.Row())
         {
             fitAll = row.Button("Fit all").Clicked();
-            fitSelected = row.Button("Fit selected").Disabled(_selected is not { IsVisible: true }).Clicked();
+            fitSelected = row.Button("Fit selected").Disabled(Selected is not { IsVisible: true }).Clicked();
+            if (_face is { } selected) row.Text(_faces[selected.Source].Label(selected.Face));
         }
         var size = ui.Available;
         size.Y -= 2 * ui.LineHeight;
         if ((fitAll || fitSelected) && size.X > 0 && size.Y > 0)
         {
             var pixels = size * global::Hexa.NET.ImGui.ImGui.GetIO().DisplayFramebufferScale;
-            _panel.Camera.Fit(scene, pixels.X / pixels.Y, fitSelected ? _selected : null);
+            _panel.Camera.Fit(scene, pixels.X / pixels.Y, fitSelected ? Selected : null);
         }
         long before = _panel.InstanceBytes;
         using (var view = ui.Viewport(_panel).Environment(_ibl ? _studio : null)
@@ -151,9 +155,10 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
             .Background(Canvas).Supersample(_smooth).Draw())
         {
             if (_physical || _assembly) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));
-            if (view.Clicked()) _selected = view.Pick(scene)?.Node;
+            if (view.Clicked()) _face = FaceSelection.From(view.Pick(scene), _faces);
             view.Draw(scene);
-            if (_selected is { IsVisible: true } node) view.Outline(node).Draw();
+            _face?.Draw(view, Device, _faces);
+            if (Selected is { IsVisible: true } node) view.Outline(node).Draw();
         }
         Span<byte> stats = stackalloc byte[128];
         if (System.Text.Unicode.Utf8.TryWrite(stats,

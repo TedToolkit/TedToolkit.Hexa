@@ -132,7 +132,7 @@ public sealed unsafe partial class GpuTarget : RenderTarget
             var index = new SDLGPUBufferBinding { Buffer = mesh.Indices };
             SDL.BindGPUVertexBuffers(pass, 0, bindings, 2);
             SDL.BindGPUIndexBuffer(pass, &index, SDLGPUIndexElementSize.Indexelementsize32);
-            SDL.DrawGPUIndexedPrimitives(pass, mesh.Count, (uint)batch.Count, 0, 0, 0);
+            SDL.DrawGPUIndexedPrimitives(pass, mesh.Count, (uint)batch.Count, mesh.FirstIndex, 0, 0);
         }
         SDL.EndGPURenderPass(pass);
         Check(SDL.SubmitGPUCommandBuffer(commands));

@@ -55,6 +55,7 @@ public sealed unsafe partial class GpuTarget
     private readonly List<Range> _ranges = new();
     private Location[] _locations = [];
     private int _count, _capacity;
+    private int _highlightCount;
     private bool _retry, _compact;
     private SDLGPUTransferBufferPtr _transfer;
 
@@ -142,6 +143,9 @@ public sealed unsafe partial class GpuTarget
                 batch.Index = _batches.Count;
                 _groups.Add((mesh, maps), batch);
                 _batches.Add(batch);
+                // Strict Less keeps the first fragment at equal depth. Draw ranges before
+                // their original surfaces so nearer occluders still win without depth bias.
+                if (mesh.Source is not null) SwapBatches(batch.Index, _highlightCount++);
             }
             if (batch.Count == batch.Commands.Length)
             {
@@ -163,6 +167,14 @@ public sealed unsafe partial class GpuTarget
         batch.Changes.Add(offset);
     }
 
+    private void SwapBatches(int i, int j)
+    {
+        if (i == j) return;
+        (_batches[i], _batches[j]) = (_batches[j], _batches[i]);
+        _batches[i].Index = i;
+        _batches[j].Index = j;
+    }
+
     private void Remove(int command)
     {
         ref var location = ref _locations[command];
@@ -178,6 +190,7 @@ public sealed unsafe partial class GpuTarget
         location = default;
         if (last != 0) return;
         _groups.Remove((batch.Mesh, batch.Maps));
+        if (batch.Mesh.Source is not null) SwapBatches(batch.Index, --_highlightCount);
         var tail = _batches[^1];
         _batches[batch.Index] = tail;
         tail.Index = batch.Index;
@@ -318,6 +331,7 @@ public sealed unsafe partial class GpuTarget
         foreach (var batch in _batches) ReleaseBuffer(batch);
         foreach (var batch in _spares) ReleaseBuffer(batch);
         _batches.Clear();
+        _highlightCount = 0;
         _groups.Clear();
         _spares.Clear();
         _pending.Clear();

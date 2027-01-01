@@ -105,10 +105,10 @@ checks instead. Add `--assembly` to start the [4,096-bolt field](culling.md)
 and inspect visibility and transfer counters as the camera moves.
 
 The flange, sleeve, bolt and washer use four uploads. Eight placements of
-each fastener give 18 parts in four indexed draws. Each compatible mesh
+each fastener give 18 parts in four base draws. Each compatible mesh
 and map set shares an instanced draw. A fullscreen composite applies
-the visible selection outline. Click to select a part or clear the selection
-on empty space. Maps toggles the body's surface maps. IBL switches between
+the visible selection outline. Click a face to highlight it on that occurrence
+or clear the selection on empty space. Maps toggles the body's surface maps. IBL switches between
 the baked and procedural studio. An unchanged panel has zero scene
 draws and still participates in the ImGui frame. The existing event loop
 sleeps when idle. Use `RequestFrame()` to wake it when a worker has queued
@@ -136,6 +136,24 @@ initially and exposes an AA checkbox. Base rendering uses one sample.
 Switch PBR off for the original fixed directional shading. With PBR on,
 the roughness slider affects the gold sleeve and washers. Fill controls
 a cool point light. Neither slider rebuilds the mesh buffers.
+
+## Source faces
+
+[TurnedPart](../../samples/TedToolkit.Hexa.UI.Gallery/TurnedPart.cs) emits
+two contiguous triangles per flat sector or one band of triangles per
+smooth profile segment. The producer converts the original zero-based
+`PickHit.Triangle` to its source face. A producer that reorders indices
+must retain the corresponding mapping. For disjoint runs of a face, build
+one range per run or group triangles during mesh preparation.
+
+`device.CreateHighlight(mesh, firstTriangle, triangleCount)` creates a
+non-pickable view of the existing vertex and index buffers. Cache it per
+source revision. Draw it at the occurrence's current world matrix, after
+declaring the scene. The GPU draws ranges first with the normal depth test,
+so nearer geometry hides the selection. Each distinct range adds a draw
+and instance data, without another geometry upload. Disposing the source
+retires all its ranges. The Gallery clears a selection when its handle,
+visibility or source mesh changes. The renderer knows no topology IDs.
 
 ## Scene data
 

@@ -422,11 +422,12 @@ dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --viewport
 
 ![Flange assembly in the SDL GPU viewport](docs/ui/viewport.png)
 
-Click a bolt and choose **Fit selected** to inspect it. Shift+drag to pan,
+Click a [source face](docs/ui/viewport.md#source-faces) and choose **Fit selected**
+to inspect that part. Shift+drag to pan,
 drag to orbit and scroll to zoom. **Fit all** frames the assembly. Switch the
 fasteners, exploded view, projection, supersampling, PBR, surface maps
 and image-based lighting independently. The [Gallery](samples/TedToolkit.Hexa.UI.Gallery/ModelWindow.cs)
-uses four meshes for 18 parts in four indexed draws.
+uses four meshes for 18 parts in four base draws and one extra draw for the selected face.
 
 ```csharp
 // Once in Ready, with a persistent Scene and SceneNode fields
