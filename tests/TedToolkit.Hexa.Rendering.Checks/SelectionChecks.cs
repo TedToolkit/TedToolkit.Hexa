@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Numerics;
 using Hexa.NET.ImGui;
 using TedToolkit.Hexa.Rendering;
@@ -9,6 +10,7 @@ internal static class SelectionChecks
     {
         using var mesh = new TestMesh(owner);
         mesh.Index(vertices, indices);
+        Measure(mesh);
         var scene = new Scene();
         var selection = new SceneSelection(scene);
         var parent = scene.Group().Position(-0.5f, 0, 0);
@@ -53,6 +55,66 @@ internal static class SelectionChecks
         selection.Prune();
         Require(selection.Count == 0, "mesh retired");
         Console.WriteLine("Rectangle depth, editing membership, union fit and lifetime passed.");
+    }
+
+    private static void Measure(Mesh mesh)
+    {
+        var scene = new Scene(10_000);
+        for (int y = 0; y < 100; y++)
+        for (int x = 0; x < 100; x++)
+            scene.Add(mesh).Scale(new Vector3(0.006f)).Position(x * 0.02f - 0.99f, y * 0.02f - 0.99f, 0.2f);
+        var selection = new SceneSelection(scene);
+        var matrix = Matrix4x4.Identity;
+        void Small(int i)
+        {
+            float offset = (i & 1) * 0.2f;
+            selection.Rectangle(matrix, new Vector2(0.45f + offset), new Vector2(0.55f + offset));
+            Require(selection.Count == 100, "small rectangle");
+        }
+        void Toggle(int i)
+        {
+            selection.Rectangle(matrix, Vector2.Zero, Vector2.One, SelectionMode.Toggle);
+            Require(selection.Count == ((i & 1) == 0 ? 0 : 10_000), "full toggle");
+        }
+        void Validate(int i)
+        {
+            selection.Prune();
+            Require(selection.Count == 10_000, "stable selection");
+        }
+        Time("100 hits", 64, 256, Small);
+        selection.Rectangle(matrix, Vector2.Zero, Vector2.One);
+        Time("validate all", 128, 1024, Validate);
+        Time("toggle all", 4, 16, Toggle);
+
+        var first = selection[0];
+        var last = selection[9999];
+        var corner = new Vector2(0.02f, 1);
+        selection.Rectangle(matrix, new Vector2(0, 0.98f), corner);
+        Require(selection.Count == 4 && selection[0] == first, "spatial order");
+        var second = selection[1];
+        first.Picking = PickMode.Ignore;
+        selection.Prune();
+        Require(selection.Count == 3 && selection[0] == second, "invalidated pick mode");
+        first.Picking = PickMode.Select;
+        first.Reparent(scene.Group());
+        selection.Rectangle(matrix, new Vector2(0, 0.98f), corner);
+        Require(selection.Primary == first && selection[0] == second, "sparse reparent order");
+        first.Position = last.Position;
+        selection.Rectangle(matrix, new Vector2(0, 0.98f), corner);
+        Require(selection.Count == 3 && !selection.Contains(first), "sparse refit");
+        selection.Rectangle(matrix, new Vector2(0, 0.8f), new Vector2(0.2f, 1), SelectionMode.Toggle);
+        Require(selection.Count == 396 && !selection.Contains(second), "dense fallback applies once");
+        static void Time(string name, int warm, int count, Action<int> run)
+        {
+            for (int i = 0; i < warm; i++) run(i);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            for (int i = 0; i < count; i++) run(i);
+            long ticks = Stopwatch.GetTimestamp() - start;
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            Require(bytes == 0, "selection allocated");
+            Console.WriteLine($"Selection 10k ({name}): {ticks * 1e6 / Stopwatch.Frequency / count:F3} us/op, {bytes} B managed");
+        }
     }
 
     internal static void Gestures(ImGuiIOPtr io)

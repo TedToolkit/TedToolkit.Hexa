@@ -68,7 +68,7 @@ public readonly struct SceneNode : IEquatable<SceneNode>
     public PickMode Picking
     {
         get => Scene.Content(Index).Picking;
-        set => Scene.Content(Index).Picking = value;
+        set => Scene.SetPicking(Index, value);
     }
     /// <summary>Material for this occurrence.</summary>
     public Material Material
