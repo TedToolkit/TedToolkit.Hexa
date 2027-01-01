@@ -54,6 +54,7 @@ static void Preferences(ref bool open, ref bool sync, ref int volume, Action sav
 | `Clicked()`, `Changed(ref value)` | Get an answer on this line when subsequent declarations depend on it. This fixes the submitted prefix. |
 | `Key`, `VisibleRows` | Give changing items stable identity or enumerate only the visible portion of a fixed-height list. |
 | [`TreeView`](docs/ui/fluent.md#model-trees) | Navigate a clipped hierarchy, keep selection by key and reveal a part inside a collapsed assembly. |
+| [`PropertyGrid`](docs/ui/fluent.md#property-grids) | Group typed editors for the selected object. Pass fields by reference and keep changes in an application-owned draft. |
 | `Submit()` | Explicitly finish a root layout for its size, a width override or a set of edits. Normally `using` handles this. |
 
 For an immediate decision, use `if (window.Button("Save").Clicked()) Save();`.
@@ -382,7 +383,11 @@ Run the [model browser](samples/TedToolkit.Hexa.UI.Gallery/Views/ModelTree.cs)
 with `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --tree --styled`.
 Select a sleeve, reverse the order and filter the list. **Reveal** locates
 the selected key. **Last bolt** jumps to the end of the initial 10,000-row tree.
-Add `--narrow` to stack the tree and the selection panel.
+Use the [property inspector](samples/TedToolkit.Hexa.UI.Gallery/Views/PartInspector.cs)
+to adjust visibility, finish, scale and position. Apply writes the draft to
+the current part. Cancel or selecting a different key drops uncommitted
+changes. Undo restores the latest applied edit on its original part.
+Add `--narrow` to stack the tree and inspector.
 
 The standalone preference pages show the same [ordinary drawing method](samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
 with two palettes. Run the gallery with `--jade` or `--indigo`. Add `--narrow`

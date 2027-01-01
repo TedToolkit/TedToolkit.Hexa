@@ -95,6 +95,7 @@ ButtonEventChecks.Run();
 WindowBuilderChecks.Run();
 SplitChecks.Run();
 TreeViewChecks.Run();
+PropertyGridChecks.Run();
 
 static void CheckGallery(bool styled, bool layouts = false, bool controls = false, bool functions = false)
 {

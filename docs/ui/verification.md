@@ -33,6 +33,13 @@ than 40 submitted rows. Separate 1,024-frame zero-allocation checks cover
 the warmed tree and the entire model browser alternating wide and narrow
 layouts. These budgets exclude creating snapshots and editing filter text.
 
+[Property grid checks](../../tests/TedToolkit.Hexa.UI.Checks/PropertyGridChecks.cs)
+exercise object switches during a press, Tab navigation, enum selection,
+numeric bounds, a Z-axis drag, read-only rows, invalid input, cancellation
+and keyed undo. The grid alternates 640- and 140-pixel windows for 1,024
+warmed frames with a zero-byte managed allocation budget. The model browser
+check also includes the complete inspector and its action buttons.
+
 A separate variable-size workload records first-use allocation, requires
 zero bytes on the next frame, then reserves capacity and checks the first
 reserved submission. It alternates 1 and 257 labels for 1,024 frames with
