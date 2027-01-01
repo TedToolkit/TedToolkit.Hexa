@@ -7,11 +7,12 @@ internal sealed class ModelTree
     private const int Count = 10_000;
     private readonly bool _styled;
     private readonly TreeViewState _tree = new();
+    private readonly PartInspector _inspector = new(Count);
     private readonly TreeItem[] _parts = new TreeItem[Count];
     private readonly TreeItem[] _matches = new TreeItem[Count];
     private readonly int[] _groups = [0, 5, 10];
     private int? _selected = 2;
-    private float _share = 0.41f;
+    private float _share = 0.41f, _stackedShare = 0.34f;
     private string _query = "";
     private bool _reverse, _scrollToTop;
 
@@ -79,7 +80,8 @@ internal sealed class ModelTree
         }
         window.Separator().Spacing();
         bool narrow = window.Available.X < window.FontSize * 42;
-        var panes = window.Split("model").Border().Stacked(narrow).MinSizes(230, 220).Draw(ref _share);
+        ref float share = ref (narrow ? ref _stackedShare : ref _share);
+        var panes = window.Split("model").Border().Stacked(narrow).MinSizes(220, 220).Draw(ref share);
         using (var left = panes.First())
         {
             left.Separator("Assembly");
@@ -93,27 +95,19 @@ internal sealed class ModelTree
         using var details = panes.Second();
         if (!details.Visible || _selected is not int key) return;
         var part = _parts[key];
-        details.Separator("Selection");
-        if (part.Depth > 0)
-            details.Text(_parts[key < 5 ? 0 : key < 10 ? 5 : 10].Label);
+        details.Separator("Properties");
         if (_styled) details.Heading(part.Label);
         else details.Text(part.Label);
         Span<byte> buffer = stackalloc byte[32];
+        if (!_tree.Contains(key)) details.WrappedText("Hidden by filter. Reveal clears the filter.");
+        string parent = part.Depth == 0 ? "Root" : _parts[key < 5 ? 0 : key < 10 ? 5 : 10].Label;
+        _inspector.Draw(details, key, parent, _styled);
+        details.Spacing().Separator("Tree");
         details.Text("Key").SameLine();
         if (key.TryFormat(buffer, out int length)) details.Text(buffer[..length]);
-        if (!_tree.Contains(key)) details.WrappedText("Hidden by filter. Reveal clears the filter.");
-        details.Spacing().Separator("Tree");
         if (_tree.VisibleCount.TryFormat(buffer, out length, "N0")) details.Text(buffer[..length]);
         details.SameLine().Text("rows   /").SameLine();
         if (_tree.SubmittedCount.TryFormat(buffer, out length)) details.Text(buffer[..length]);
         details.SameLine().Text("submitted");
-        details.Spacing().Separator("Keyboard");
-        using var keys = details.Grid(2);
-        keys.Cell().Text("Up / Down");
-        keys.Cell().Text("Move focus");
-        keys.Cell().Text("Left / Right");
-        keys.Cell().Text("Collapse or expand");
-        keys.Cell().Text("Enter / Space");
-        keys.Cell().Text("Select");
     }
 }

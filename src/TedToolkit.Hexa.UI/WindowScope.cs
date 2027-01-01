@@ -151,6 +151,8 @@ public readonly ref struct WindowScope
     public ImGuiRaii.TreeNodeDisposable0 Tree(string label) => Content.Tree(label);
     /// <inheritdoc cref="Ui.TreeView"/>
     public TreeViewBuilder TreeView(string id, TreeViewState state) => Content.TreeView(id, state);
+    /// <inheritdoc cref="Ui.PropertyGrid"/>
+    public PropertyGrid PropertyGrid(string id, int objectKey) => Content.PropertyGrid(id, objectKey);
     /// <inheritdoc cref="Ui.Tabs"/>
     public ImGuiRaii.TabBarDisposable0 Tabs(string id) => Content.Tabs(id);
     /// <inheritdoc cref="Ui.Tab"/>

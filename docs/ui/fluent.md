@@ -128,6 +128,52 @@ for navigation in the last submission. A snapshot replacement allocates
 storage proportional to item count. Changes to expansion rebuild the
 row index once. Stable frames reuse it and submit only clipped ranges.
 
+## Property grids
+
+Use the same stable object key as the [model tree](#model-trees). Each grid
+scopes the IDs of its groups and rows to that object. A mouse press on one
+part cannot activate another part's editor after selection changes.
+Use unique labels within each group. The grid aligns labels and editors
+when space permits. Long labels wrap above the control. The three vector
+axes stack when they cannot fit side by side.
+
+```csharp
+enum Finish { Steel, Brass }
+static readonly (Finish Value, string Text)[] Choices =
+    [(Finish.Steel, "Steel"), (Finish.Brass, "Brass")];
+
+static void DrawPart(Ui ui, int key, ref bool visible, ref Finish finish,
+    ref float scale, ref System.Numerics.Vector3 position, bool locked)
+{
+    using var grid = ui.PropertyGrid("part", key);
+    using (grid.Group("Appearance"))
+    {
+        grid.Text("Type", "Sleeve");
+        grid.CheckBox("Visible", ref visible, readOnly: locked);
+        grid.Select("Finish", ref finish, Choices, readOnly: locked);
+    }
+    using (grid.Group("Transform"))
+    {
+        grid.Number("Scale", ref scale, 0.1f, 4f, readOnly: locked);
+        grid.Vector("Position", ref position, readOnly: locked);
+    }
+}
+```
+
+Rows return true when they edit a variable. Keep the choice list cached
+and include the current enum value. Number accepts an int, float or double
+with finite increasing bounds and an initial value inside them. Vector
+accepts finite coordinates. Drag an axis or Ctrl+click to type a value.
+Text displays a read-only string. Hidden grids skip editor submission.
+
+For explicit Apply and Cancel, pass fields from a draft. The
+[Gallery inspector](../../samples/TedToolkit.Hexa.UI.Gallery/Views/PartInspector.cs)
+copies the selected part into a draft on a key change. Cancel reloads
+the committed value. Apply returns one `PartChange(Key, Before, After)`
+for the entire edit. A second Apply without changes returns null. The
+example keeps one undo record, available on the original key with a
+clean draft. The application decides whether to retain more history.
+
 ## Windows, cells and chaining
 
 A window or child owns the matching native
