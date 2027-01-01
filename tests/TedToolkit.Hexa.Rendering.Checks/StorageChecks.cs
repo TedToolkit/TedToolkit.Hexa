@@ -14,7 +14,8 @@ internal static class StorageChecks
         DensePoses(mesh);
         PromotePages(mesh);
         Refit(owner, mesh);
-        PoseBatches(owner, mesh);
+        PoseBatches(owner, mesh, warmup: true);
+        PoseBatches(owner, mesh, warmup: false);
         ChangingVisibility(owner, mesh);
         Console.WriteLine("Pose pages, dense batches, affine composition, shared bounds and in-capacity rebuilding passed.");
     }
@@ -250,7 +251,7 @@ internal static class StorageChecks
         }
     }
 
-    private static void PoseBatches(object owner, Mesh mesh)
+    private static void PoseBatches(object owner, Mesh mesh, bool warmup)
     {
         const int count = 769, edits = 257;
         var scene = new Scene(count + 1);
@@ -264,7 +265,8 @@ internal static class StorageChecks
         Draw(slow);
         var order = Enumerable.Range(0, count).ToArray();
         var random = new Random(42);
-        for (int frame = -8; frame < 128; ++frame)
+        var budget = new PoseAllocationCheck(nameof(PoseBatches), warmup);
+        for (int frame = -PoseAllocationCheck.SetupFrames; frame < budget.Frames; ++frame)
         {
             random.Shuffle(order);
             long world = scene.WorldUpdates;
@@ -274,12 +276,13 @@ internal static class StorageChecks
             {
                 // Repeated writes must leave one final pose per node.
                 nodes[i].Position = Vector3.Zero;
-                var p = new Vector3(i, frame + 10, 0);
+                var p = new Vector3(i, frame + PoseAllocationCheck.SetupFrames + 2, 0);
                 if (translation) nodes[i].Position = p;
                 else nodes[i].Transform = new Transform(p, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, i * 0.01f), new(1, 2, 1));
             }
+            long updated = GC.GetAllocatedBytesForCurrentThread();
             Draw(fast);
-            if (frame >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == before);
+            budget.Verify(frame, updated - before, GC.GetAllocatedBytesForCurrentThread() - updated);
             Check(fast.Compact && fast.Translation == translation && fast.Changes == edits);
             Check(scene.WorldUpdates == world + edits && fast.CommandsVisited == edits && fast.Snapshots == 1);
             var leaf = nodes[order[0]];
@@ -294,6 +297,8 @@ internal static class StorageChecks
                 Check(!slow.Compact && slow.Snapshots == 1);
             }
         }
+
+        budget.Report();
 
         // A lower-priority material write can share a pending pose slot.
         for (int i = 0; i < edits; ++i) nodes[i].Position += Vector3.One;

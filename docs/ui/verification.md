@@ -675,6 +675,13 @@ check runs these same workloads and compares native geometry before timing.
 
 ## Mesh viewport
 
+The pose batch and frustum replay checks first exercise 128 frames on a
+disposable scene and report warmup allocations. A second scene starts with
+new panel buffers and the same random seed. After eight setup frames the
+checks require zero bytes on each of 1,024 frames. Failures report the frame
+and separate managed bytes for edits and submission. Both runs validate
+the results with and without hardware intrinsics.
+
 The [rendering checks and benchmarks](viewport.md#checks) cover mesh
 lifetime, change detection, stable allocation and optional GPU pixels.
 

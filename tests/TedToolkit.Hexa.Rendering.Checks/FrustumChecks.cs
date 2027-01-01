@@ -73,7 +73,8 @@ internal static class FrustumChecks
         CompareViews(owner, box);
         ContiguousReplay(owner, box);
         GroupedReplay(owner, box);
-        PoseReplay(owner, box);
+        PoseReplay(owner, box, warmup: true);
+        PoseReplay(owner, box, warmup: false);
         CheckTriangles(owner);
         Console.WriteLine("Frustum planes, two moving views, group selection and original triangle indices passed.");
     }
@@ -141,7 +142,7 @@ internal static class FrustumChecks
         Check(panel.First == 54 && panel.Nodes[53] == nodes[^1] && panel.Snapshots == 1);
     }
 
-    private static void PoseReplay(object owner, Mesh centered)
+    private static void PoseReplay(object owner, Mesh centered, bool warmup)
     {
         // An offset local box can move completely outside while its pivot
         // remains in view. A center just beyond a plane can still overlap.
@@ -163,11 +164,12 @@ internal static class FrustumChecks
         Check(panel.Nodes.Count == count);
         var order = Enumerable.Range(0, count).ToArray();
         var random = new Random(4096);
-        for (int frame = -8; frame < 80; ++frame)
+        var budget = new PoseAllocationCheck(nameof(PoseReplay), warmup);
+        for (int frame = -PoseAllocationCheck.SetupFrames; frame < budget.Frames; ++frame)
         {
             random.Shuffle(order);
             long start = GC.GetAllocatedBytesForCurrentThread();
-            int step = (frame + 8) % 4;
+            int step = (frame + PoseAllocationCheck.SetupFrames) % 4;
             foreach (int i in order)
             {
                 float x = i == 0 ? (step == 0 ? 0 : step == 1 ? -0.875f : -2) :
@@ -176,8 +178,9 @@ internal static class FrustumChecks
                 if (step < 2) nodes[i].Position = p;
                 else nodes[i].Transform = new(p, Quaternion.Identity, new(1, -1, 1));
             }
+            long updated = GC.GetAllocatedBytesForCurrentThread();
             panel.Draw(scene, Matrix4x4.Identity);
-            if (frame >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == start);
+            budget.Verify(frame, updated - start, GC.GetAllocatedBytesForCurrentThread() - updated);
             Check(panel.Snapshots == 1 && panel.BoundsVisited == count);
             int visible = 0;
             for (int i = 0; i < count; ++i)
@@ -188,6 +191,8 @@ internal static class FrustumChecks
             }
             Check(panel.VisibleParts == visible && panel.Nodes.Count == visible);
         }
+
+        budget.Report();
 
         // Start with an empty command buffer and force repeated growth in a
         // single replay. Later writes must follow the post-swap locations.
