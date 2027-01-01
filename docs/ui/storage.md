@@ -1,6 +1,6 @@
 # Scene storage
 
-On x64 each slot has a [40-byte motion record and 24-byte part record](poses.md#motion-batches)
+On x64 each slot has a [32-byte motion record and 32-byte part record](poses.md#rotating-scenes)
 plus an [8-byte state](materials.md#node-state-and-replay). The extra array
 header belongs to the scene. Shared and direct material storage are unchanged.
 The figures below isolate the preceding pose and spatial-index changes.

@@ -181,10 +181,10 @@ public sealed partial class Scene
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Queue(int index, Edit edit, bool leafPose = false)
+    private void Queue(int index, Edit edit)
     {
         // Even a lower-priority edit can disqualify a pose-only batch.
-        if (!leafPose) _hasOtherEdits = true;
+        _hasOtherEdits = true;
         ref var state = ref _states[index];
         if (state.PendingEdit >= edit) return;
         if (state.PendingEdit == Edit.None) _pending.Add(index);

@@ -27,7 +27,8 @@ public readonly struct SceneNode : IEquatable<SceneNode>
         Generation = generation;
     }
 
-    private Scene Scene => IsAlive ? Owner! : throw new InvalidOperationException("Retired scene node.");
+    private Scene Scene => IsAlive ? Owner! : throw Retired();
+    private static InvalidOperationException Retired() => new("Retired scene node.");
 
     /// <summary>Whether the original occurrence still exists.</summary>
     public bool IsAlive => Owner?.Alive(this) == true;
@@ -79,7 +80,7 @@ public readonly struct SceneNode : IEquatable<SceneNode>
     public Vector3 Position
     {
         get => Scene.Data(Index).Position;
-        set => Scene.SetPosition(Index, value);
+        set => (Owner ?? throw Retired()).SetPosition(Index, Generation, value);
     }
     /// <summary>Orientation relative to the parent.</summary>
     public Quaternion Rotation

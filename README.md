@@ -456,7 +456,33 @@ See [the phase breakdown and commands](docs/ui/poses.md#comparing-dense-pose-upd
 [benchmark source](benchmarks/TedToolkit.Hexa.Rendering.Benchmark/),
 [comparison script](benchmarks/compare-poses.ps1) and [raw results](benchmarks/results/rendering/).
 
-#### Position and Transform cost
+#### Three resident scenes
+
+On Windows x64 (.NET 11 Release), each frame moves 4,096 of 100,000
+parts under a fixed frustum. A 32-byte motion record keeps local position
+and the first-child link together. The setter reuses the validated state
+entry and the panel gathers four translations before changing commands.
+Callers still use `part.Position = position`. No sorting or explicit IDs
+are required.
+
+| Rotation | Shuffled CPU time vs `eee7cd7` | Old → new shuffled penalty |
+| --- | ---: | ---: |
+| Three builds, switch every 32 frames | **−10.6%** | 14.2% → **10.9%** |
+| Three scenes of one build, switch every frame | **−17.2%** | 16.8% → **19.6%** |
+| Single-scene control | −2.3% | −1.0% → −0.7% |
+
+The 10% target remains open. The first comparison saved time on both
+orders. A shuffled frame cost an extra 14.61 µs, concentrated in scattered
+position writes and retained command updates. In the every-frame test the
+ordered path improved more. Full Transform updates without culling took
+5.3% less shuffled time in the three-build control. Final measured blocks
+allocated **0 B** on the calling thread.
+
+[Phase costs, limitations and commands](docs/ui/poses.md#rotating-scenes)
+and [all measurements](benchmarks/results/rendering/README.md) include
+both rotation protocols. CI checks allocations and work counts.
+
+#### Position and Transform cost at `eee7cd7`
 
 The public setters are unchanged. Motion now uses a 40-byte record
 on x64. Mesh references, picking and sibling links occupy a separate

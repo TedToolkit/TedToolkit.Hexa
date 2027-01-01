@@ -71,7 +71,7 @@ including equality checks before a possible merge.
 
 ### Node state and replay
 
-Each node uses 64 bytes of [hierarchy data](poses.md#motion-batches)
+Each node uses 64 bytes of [hierarchy data](poses.md#rotating-scenes)
 and an 8-byte state on x64.
 The state retains a 32-bit generation. Its second word holds the internal
 28-bit palette key, two traversal flags and the two-bit edit priority.

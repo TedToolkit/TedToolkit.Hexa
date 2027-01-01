@@ -85,14 +85,27 @@ public sealed partial class Scene
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    internal void SetPosition(int index, Vector3 position)
+    internal void SetPosition(int index, uint generation, Vector3 position)
     {
         ref var node = ref _slots[index];
-        if (node.Position == position) return;
+        ref var state = ref _states[index];
+        bool same = node.Position == position;
+        if (state.Generation != generation) throw new InvalidOperationException("Retired scene node.");
+        if (same) return;
         if (!float.IsFinite(position.LengthSquared()))
             throw new ArgumentException("A position must be finite.", nameof(position));
         node.Position = position;
-        Queue(index, Edit.Pose, leafPose: node.First == 0);
+        QueuePose(index, ref state, node.First);
+    }
+
+    // Pose is the highest edit priority. The first write owns the list entry.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void QueuePose(int index, ref NodeState state, int firstChild)
+    {
+        if (firstChild != 0) _hasOtherEdits = true;
+        if (state.PendingEdit == Edit.None) _pending.Add(index);
+        state.PendingEdit = Edit.Pose;
+        _pendingGeometry = true;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -105,7 +118,7 @@ public sealed partial class Scene
             return;
         }
         StoreLocal(index, value.Validated());
-        Queue(index, Edit.Pose, leafPose: node.First == 0);
+        QueuePose(index, ref _states[index], node.First);
     }
 
     private void SetOrientation(int index, in Transform value)
@@ -115,7 +128,7 @@ public sealed partial class Scene
         var next = value.Validated();
         if (current == next) return;
         StoreLocal(index, next);
-        Queue(index, Edit.Pose, leafPose: _slots[index].First == 0);
+        QueuePose(index, ref _states[index], _slots[index].First);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -1,7 +1,7 @@
 # Assembly benchmark records
 
 Most comparison files contain process results, with one row per workload
-and order. Interleaved files report individual 32-frame blocks. [Visibility kernels](visibility.csv) holds 15 samples of four
+and order. Interleaved files and the three-build rotation controls report individual 32-frame blocks. [Visibility kernels](visibility.csv) holds 15 samples of four
 isolated CPU loops from one process.
 All runs used a Windows x64 Intel Core i7-14700HX machine, .NET 11
 Release and process affinity mask `0xFFFC` except for the explicitly
@@ -20,6 +20,10 @@ observations. Compare runs within one file.
 | [Motion](motion.csv) | `4e3f232` | Candidate in this CSV's commit | 9 paired |
 | [Transform control](transform-interleaved.csv) | `4733cb1`, `4e3f232` | Same candidate | 5 interleaved |
 | [Position stress](position-interleaved.csv) | `4733cb1`, `4e3f232` | Same candidate | 5 interleaved |
+| [Rotation, layout only](rotation-layout.csv) | `4e3f232`, `eee7cd7` | `e71ffa3` | 9 interleaved |
+| [Rotation, Position](rotation-position.csv) | `4e3f232`, `eee7cd7` | Candidate in this CSV's commit | 9 interleaved |
+| [Rotation, Transform](rotation-transform.csv) | `4e3f232`, `eee7cd7` | Same candidate | 5 interleaved |
+| [Every-frame rotation and single scene](rotation-frames.csv) | `eee7cd7` | Same candidate | 7 paired |
 
 For the earlier unpaired cases, take the median of the reported process times in
 microseconds. An order penalty divides the shuffled median by the ordered
@@ -28,6 +32,12 @@ rendering without instance changes. Blank fields are unmeasured. GPU
 completion times include a wait once per group of 32 frames.
 
 ## Reproduce
+
+For [rotating scenes](../../../docs/ui/poses.md#reproduce-scene-rotation)
+use [summarize-transform.ps1](../../summarize-transform.ps1) for the
+three-build files and [summarize-replay.ps1](../../summarize-replay.ps1)
+for `rotation-frames.csv`. The three-build runs change renderer every
+32 frames. The every-frame run uses three panels of the same version.
 
 For the [motion comparison](../../../docs/ui/poses.md#reproduce-the-motion-comparison)
 use `./benchmarks/summarize-replay.ps1 -Path benchmarks/results/rendering/motion.csv`

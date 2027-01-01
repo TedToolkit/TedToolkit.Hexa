@@ -437,7 +437,7 @@ than taking the median of matched ratios.
 
 ## Motion batches
 
-The renderer splits the x64 hierarchy record into a 40-byte slot for
+At `eee7cd7` the renderer split the x64 hierarchy record into a 40-byte slot for
 motion and a parallel 24-byte record for the mesh, sibling links, last
 child and picking mode. A batch of leaf edits needs the parent and first
 child, local and world positions, bounds queue link and flags. It no
@@ -547,4 +547,125 @@ foreach ($mode in 'transform-changing', 'position-culled') {
     ./benchmarks/compare-transform.ps1 @common -OlderDirectory $older -Workload $mode -Rounds 5 -Output $file
     ./benchmarks/summarize-transform.ps1 -Path $file | Format-Table
 }
+```
+
+## Rotating scenes
+
+### Where the time goes
+
+The original stress case keeps three renderer builds in the same process
+and rotates them after each block of 32 frames. A second case uses one
+build, three independent scenes and three retained panels. It switches
+panels **every frame**. Both use the same seed, 100,000 parts per scene,
+4,096 edits per frame and a fixed camera with all parts visible. The second
+case offsets the subset sequence by a third of a cycle per panel.
+It runs 96 frames per block, 32 per panel. Neither case times sorting,
+fixture construction or GPU work.
+
+For the original protocol the median extra CPU time per shuffled frame
+was as follows. Each entry is the median of within-process differences
+between the two order medians. Columns are independent and need not add up.
+
+| Version | Setter | World resolution | Command replay | Total |
+| --- | ---: | ---: | ---: | ---: |
+| `eee7cd7` | +13.66 µs | −1.02 µs | +10.47 µs | +20.56 µs |
+| Current | +9.00 µs | −1.38 µs | +8.31 µs | **+14.61 µs** |
+
+The setters have to read and update scattered slots. Replay also
+loads the new world positions and compares the retained draw translations
+before modifying them. Resolution immediately follows the writes to those
+same slots. It showed no positive order penalty. These phase timings
+are consistent with locality costs. They cannot identify a specific
+cache level, TLB miss count or memory bandwidth limit.
+
+### What changed
+
+1. The motion record shrank from 40 to 32 bytes on x64. The first
+   16 bytes hold a local position and first-child link. The other half
+   holds the world position and parent link. Each nonnegative link uses
+   its sign bit for one basis flag. Link changes preserve flags and basis
+   changes preserve links. The bounds queue link and visibility flags
+   now live with the mesh. The two records still total 64 bytes, with
+   another 8 bytes for the generation, material key and edit state.
+   For three 100,001-slot arrays the motion footprint falls from
+   11.44 to 9.16 MiB. Total scene array payload is unchanged.
+2. When commands are consecutive and the existing center test is safe,
+   gather four world positions, test all four, then compare and update
+   the retained translations. If any index or center needs more work,
+   the scalar path starts at the beginning of that untouched group.
+   It also handles tails and journal wrap. Tests cover each failing lane,
+   net-zero edits, swapped commands, link changes and stale generations.
+3. `Position` reads the slot and state together. A retired handle still
+   throws even on a same-value write. The pose queue reuses the state
+   reference and coalesces repeated writes without reading material data.
+   A non-leaf or a mixed batch still requires ordinary hierarchy resolution.
+
+Sorting the translation journal added work during resolution. Combining
+the material state with pose data widened the array used for recoloring.
+The selected design keeps the small material state and uses no extra
+per-scene cache, prefetch instructions or public batch interface.
+
+### Results and stopping point
+
+These Windows x64 .NET 11 Release measurements used affinity `0xFFFC`.
+The three-build files label `4e3f232` older, `eee7cd7` baseline and the
+tested renderer candidate. Use the same matched block ratios and
+within-process order ratios as the preceding comparison.
+
+| Workload | Rounds | Shuffled writes | Resolution | Replay | Total | Baseline → candidate gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Position, layout and grouped replay only](../../benchmarks/results/rendering/rotation-layout.csv) | 9 | −0.3% | −8.7% | −7.5% | −3.6% | 11.2% → 11.7% |
+| [Position, including setter](../../benchmarks/results/rendering/rotation-position.csv) | 9 | −12.4% | −11.1% | −9.5% | **−10.6%** | 14.2% → 10.9% |
+| [Transform without culling](../../benchmarks/results/rendering/rotation-transform.csv) | 5 | −14.2% | +8.2% | −4.9% | **−5.3%** | −3.0% → −3.0% |
+| [Every-frame rotation](../../benchmarks/results/rendering/rotation-frames.csv) | 7 | −21.4% | −0.6% | −14.5% | **−17.2%** | 16.8% → 19.6% |
+| Single scene in the same file | 7 | −3.9% | −8.4% | +2.8% | −2.3% | −1.0% → −0.7% |
+
+The last two rows use separate processes per build, ordered and shuffled
+in the same process. Compare shuffled times within each round before
+taking medians. Both multi-scene workloads improved shuffled time, but
+neither met the 10% order target. The original protocol's ordered time
+also fell 7.6%. Six of its nine candidate rounds exceeded 10%. The
+every-frame test is more sensitive to order. Its independent medians
+were 144.59 µs ordered and 174.56 µs shuffled. The 19.6% gap is the
+median of seven paired ratios, not the ratio of those two medians.
+
+During development an initial Transform control stopped on a 6,192-byte
+allocation in block 40 before completing a round. The cause and renderer
+version could not be determined from the old diagnostic. The harness now
+identifies the failing version and block. The guard remains strict. All
+completed final comparisons passed the allocation, storage and work checks.
+The allocation check covers the measured thread after warmup.
+
+At 60 Hz the original protocol's remaining 14.61 µs order cost is
+about 0.09% of the 16.67 ms frame budget. Further memory-layout changes
+should be justified by end-to-end profiling on real assemblies, especially
+with multiple panels, camera motion and GPU uploads. These CPU results
+alone do not predict frame rate.
+
+### Reproduce scene rotation
+
+Use PowerShell 7.2+ from the candidate checkout. Keep each output file
+unique. For the layout-only comparison build `e71ffa3` in a separate
+worktree and pass its benchmark output as `-CandidateDirectory` to
+`compare-transform.ps1` for the Position workload.
+
+```powershell
+$bench = "benchmarks/TedToolkit.Hexa.Rendering.Benchmark"
+git worktree add --detach ../Hexa-rotation-older 4e3f232
+git worktree add --detach ../Hexa-rotation-base eee7cd7
+dotnet build "../Hexa-rotation-older/$bench" -c Release
+dotnet build "../Hexa-rotation-base/$bench" -c Release
+dotnet build $bench -c Release
+$older = "../Hexa-rotation-older/$bench/bin/Release/net11.0"
+$baseline = "../Hexa-rotation-base/$bench/bin/Release/net11.0"
+$common = @{ BaselineDirectory = $baseline; Affinity = 0xFFFC }
+New-Item -ItemType Directory -Force ./artifacts | Out-Null
+foreach ($mode in 'position-culled', 'transform-changing') {
+    $rounds = if ($mode -eq 'position-culled') { 9 } else { 5 }
+    $file = "./artifacts/rotation-$mode.csv"
+    ./benchmarks/compare-transform.ps1 @common -OlderDirectory $older -Workload $mode -Rounds $rounds -Output $file
+    ./benchmarks/summarize-transform.ps1 -Path $file | Format-Table
+}
+./benchmarks/compare-poses.ps1 @common -BaselineRevision eee7cd7 -Rounds 7 -Rotation -Output ./artifacts/rotation-frames.csv
+./benchmarks/summarize-replay.ps1 -Path ./artifacts/rotation-frames.csv | Format-Table
 ```
