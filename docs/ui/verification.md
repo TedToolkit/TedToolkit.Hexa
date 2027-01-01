@@ -56,6 +56,37 @@ on a supported host to check pixel output and time retirement of a source
 mesh with 4,096 additional borrowed ranges. This measures CPU disposal,
 including the release calls to SDL, without a GPU completion fence.
 
+### Assembly editing and selection
+
+The rendering checks also run the linked tree and inspector at two widths
+for 1,024 warmed frames. The D3D12 path submits a real axis drag and a
+rectangle, checks the sibling instance and camera, and verifies mesh upload
+counts and 128 subsequent allocation-free selection overlay frames.
+
+[Selection checks](../../tests/TedToolkit.Hexa.Rendering.Checks/SelectionChecks.cs)
+place 10,000 instances of one mesh on a 100 × 100 grid. Local Release
+medians across three processes on the same Windows host were as follows.
+
+| CPU operation | Before | After |
+| --- | ---: | ---: |
+| Alternate two rectangles with 100 hits each | 107.162 µs | 9.330 µs |
+| Validate unchanged selection of 10,000 parts | 81.790 µs | 0.019 µs |
+| Toggle all 10,000 parts, alternating remove/add | 5.930 ms | 0.501 ms |
+
+These are warm selection operations, excluding frame drawing, initial
+index construction and capacity growth. The three loops use 64/256,
+128/1,024 and 4/16 warmup/measured operations respectively. Validation
+checks only revision counters on an unchanged scene. Visibility, membership,
+pick mode or resource retirement triggers revalidation. Each measured loop
+requires zero managed allocation. Wall time varies with hardware and load.
+
+Large sparse queries reuse the scene BVH. The first such query may build
+the index and an additional hierarchy-order array (four bytes per slot).
+Up to 256 candidate keys are sorted on the stack to preserve the order
+of the original scene walk. Dense queries use the ordered walk directly
+or fall back to it before editing membership. Toggling a range compacts
+the ordered selection once after the query.
+
 [Property grid checks](../../tests/TedToolkit.Hexa.UI.Checks/PropertyGridChecks.cs)
 exercise object switches during a press, Tab navigation, enum selection,
 numeric bounds, a Z-axis drag, read-only rows, invalid input, cancellation

@@ -18,6 +18,7 @@ public sealed class SceneSelection
 {
     private readonly List<SceneNode> _nodes = new();
     private readonly HashSet<SceneNode> _members = new();
+    private long _membership = -1, _picking, _epoch;
 
     /// <summary>Keep one selection per scene.</summary>
     public SceneSelection(Scene scene) => Scene = scene ?? throw new ArgumentNullException(nameof(scene));
@@ -46,6 +47,11 @@ public sealed class SceneSelection
     /// <summary>Remove retired, hidden and disabled occurrences before using the set outside a viewport.</summary>
     public void Prune()
     {
+        // Poses and materials cannot remove a member. Other views may already
+        // have resolved the edits, so compare revisions rather than dirty flags.
+        long epoch = ResourceEpoch.Current;
+        if (_membership == Scene.Membership && _picking == Scene.PickingRevision && _epoch == epoch) return;
+        (_membership, _picking, _epoch) = (Scene.Membership, Scene.PickingRevision, epoch);
         int kept = 0;
         for (int i = 0; i < Count; i++)
         {
@@ -70,17 +76,17 @@ public sealed class SceneSelection
     {
         if (node is { } candidate && !Selectable(candidate)) return;
         if (mode == SelectionMode.Replace) Clear();
-        if (node is { } hit) Include(hit, mode);
+        if (node is { } hit)
+        {
+            Include(hit, mode);
+            if (_members.Count != Count) _nodes.Remove(hit);
+        }
     }
 
     internal void Include(SceneNode node, SelectionMode mode)
     {
         if (_members.Add(node)) _nodes.Add(node);
-        else if (mode == SelectionMode.Toggle)
-        {
-            _members.Remove(node);
-            _nodes.Remove(node);
-        }
+        else if (mode == SelectionMode.Toggle) _members.Remove(node);
         else return;
         Revision++;
     }
@@ -99,6 +105,18 @@ public sealed class SceneSelection
         if (mode == SelectionMode.Replace) Clear();
         else Prune();
         Scene.SelectBox(new Frustum(camera * crop), this, mode);
+        // Each occurrence is visited once. Compact survivors once instead of
+        // shifting the tail of the list after every individual removal.
+        if (_members.Count == Count) return;
+        int kept = 0;
+        for (int i = 0; i < Count && kept < _members.Count; i++)
+        {
+            var node = _nodes[i];
+            if (!_members.Contains(node)) continue;
+            if (kept != i) _nodes[kept] = node;
+            kept++;
+        }
+        _nodes.RemoveRange(kept, Count - kept);
     }
 
     /// <summary>Projected world box of a selected mesh, in normalized top-left coordinates.</summary>
@@ -126,9 +144,21 @@ public sealed class SceneSelection
 
 public sealed partial class Scene
 {
+    internal long PickingRevision { get; private set; }
+    private int[] _boxOrder = [];
+    private long _orderedMembership = -1;
+
+    internal void SetPicking(int index, PickMode mode)
+    {
+        if (_parts[index].Picking == mode) return;
+        _parts[index].Picking = mode;
+        PickingRevision++;
+    }
+
     internal void SelectBox(in Frustum volume, SceneSelection selection, SelectionMode mode)
     {
         Resolve();
+        if (ShownCount >= 1024 && TrySparseBox(volume, selection, mode)) return;
         for (int i = First; i != 0; i = Next(i, _parts[i].Shown))
         {
             ref readonly var part = ref _parts[i];
@@ -137,5 +167,51 @@ public sealed partial class Scene
             if (volume.Classify(WorldBounds(i, mesh.Box)) != Frustum.Relation.Outside)
                 selection.Include(NodeAt(i), mode);
         }
+    }
+
+    // Preserve hierarchy order (and thus the primary) across BVH rebuilds.
+    // For dense hits, fall back to the ordered walk before applying any changes.
+    private bool TrySparseBox(in Frustum volume, SceneSelection selection, SelectionMode mode)
+    {
+        var tree = SpatialIndex();
+        if (volume.Classify(tree.Root) == Frustum.Relation.Inside) return false;
+        if (_orderedMembership != Membership)
+        {
+            if (_boxOrder.Length < Capacity) _boxOrder = new int[Capacity];
+            int rank = 0;
+            for (int i = First; i != 0; i = Next(i)) _boxOrder[i] = rank++;
+            _orderedMembership = Membership;
+        }
+        Span<long> hits = stackalloc long[256];
+        int count = 0, cursor = 0;
+        while (true)
+        {
+            int i = tree.NextBox(ref cursor, volume);
+            if (i < 0) break;
+            if (_parts[i].Picking != PickMode.Select || _parts[i].Mesh is not { IsDisposed: false }) continue;
+            if (count == hits.Length) return false;
+            hits[count++] = ((long)_boxOrder[i] << 32) | (uint)i;
+        }
+        var ordered = hits[..count];
+        ordered.Sort();
+        foreach (long hit in ordered) selection.Include(NodeAt((int)hit), mode);
+        return true;
+    }
+}
+
+internal sealed partial class BoundsTree
+{
+    internal int NextBox(ref int cursor, in Frustum volume)
+    {
+        while (cursor < _count)
+        {
+            ref readonly var branch = ref _branches[cursor++];
+            if (volume.Classify(branch.Box) == Frustum.Relation.Outside)
+            {
+                if (branch.Item < 0) cursor = branch.End;
+            }
+            else if (branch.Item >= 0) return branch.Item;
+        }
+        return -1;
     }
 }

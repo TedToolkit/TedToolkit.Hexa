@@ -126,7 +126,7 @@ public sealed partial class Scene
         ((long)_pending.Capacity + _journal.Length) * sizeof(int);
 
     /// <summary>Shared spatial index array payload, excluding mesh-local triangle data.</summary>
-    public long SpatialIndexBytes => _index?.Bytes ?? 0;
+    public long SpatialIndexBytes => (_index?.Bytes ?? 0) + (long)_boxOrder.Length * sizeof(int);
 
     internal int ShownCount { get; private set; }
     internal long Version { get; private set; }

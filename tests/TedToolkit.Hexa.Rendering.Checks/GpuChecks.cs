@@ -586,7 +586,57 @@ internal static unsafe class GpuChecks
             SubmitInputFrame(true);
             SubmitInputFrame(true);
             Require(panel.PassCount == beforeResize + 1);
+            panel.Camera = new OrbitCamera();
+            var assembly = new Scene();
+            var active = assembly.Add(mesh);
+            var sibling = assembly.Add(mesh).Position(-1, 0, 0);
+            var selection = new SceneSelection(assembly);
+            selection.Select(active);
+            var uploads = device.UploadCount;
+            io.ConfigInputTrickleEventQueue = false;
+            io.AddMousePosEvent(170, 128);
+            EditorFrame();
+            io.AddMouseButtonEvent(0, true);
+            EditorFrame();
+            io.AddMousePosEvent(198, 128);
+            EditorFrame();
+            io.AddMouseButtonEvent(0, false);
+            EditorFrame();
+            Require(active.Position.X > 0 && sibling.Position.X == -1 && panel.Camera.Yaw == 0);
+            io.AddMousePosEvent(15, 15);
+            EditorFrame();
+            io.AddKeyEvent(ImGuiKey.ModAlt, true);
+            io.AddMouseButtonEvent(0, true);
+            EditorFrame();
+            io.AddMousePosEvent(240, 240);
+            EditorFrame();
+            io.AddMouseButtonEvent(0, false);
+            io.AddKeyEvent(ImGuiKey.ModAlt, false);
+            EditorFrame();
+            Require(selection.Count == 2 && selection.Primary == sibling && panel.Camera.Yaw == 0);
+            for (int i = -32; i < 128; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                EditorFrame();
+                if (i >= 0) Require(GC.GetAllocatedBytesForCurrentThread() == before);
+            }
+            Require(device.UploadCount == uploads);
+            Console.WriteLine("GPU axis drag, marquee and selection overlay passed without mesh uploads.");
             device.WaitIdle();
+
+            void EditorFrame()
+            {
+                Backend.ImGuiImplSDL3.SDLRenderer3NewFrame();
+                ImGui.NewFrame();
+                using (var window = Ui.Window("Mesh").FillViewport().Borderless().Draw())
+                {
+                    using var view = window.Viewport(panel).Selection(selection).Gizmo(selection.Primary).Draw();
+                    Require(!view.Clicked());
+                    view.Draw(assembly);
+                }
+                ImGui.Render();
+                Backend.ImGuiImplSDL3.SDLRenderer3RenderDrawData(ImGui.GetDrawData(), renderer);
+            }
 
             void SubmitInputFrame(bool smooth = false, bool physical = true)
             {
