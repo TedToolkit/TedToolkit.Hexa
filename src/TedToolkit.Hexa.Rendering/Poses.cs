@@ -62,7 +62,7 @@ public sealed partial class Scene
         if (!float.IsFinite(position.LengthSquared()))
             throw new ArgumentException("A position must be finite.", nameof(position));
         node.Position = position;
-        Queue(index, true);
+        Queue(index, Edit.Pose);
     }
 
     internal void SetPose(int index, in Transform value)
@@ -72,7 +72,7 @@ public sealed partial class Scene
         var next = value.Validated();
         if (current == next) return;
         StoreLocal(index, next);
-        Queue(index, true);
+        Queue(index, Edit.Pose);
     }
 
     private void StoreLocal(int index, in Transform value)

@@ -55,7 +55,11 @@ Calling `.Transform(matrix)` explicitly captures a value for the builder.
 2. Keep a dense visible command list and slot-to-command lookup per panel.
    Unchanged leading scenes check the journal cursor in constant time with
    respect to object count. Lighting changes reuse the list.
-   Camera changes update its membership through the shared bounds tree.
+   A panel caught up on geometry with an unchanged culling view can
+   [replay material edits](materials.md#storage-and-lifetime) by updating
+   just the surface field of each affected visible command. It skips
+   bounds tests and matrix composition. Camera changes update membership
+   through the shared bounds tree.
    Resource retirement forces validation before reuse. Public commands
    outside the cached scene keep normal declaration semantics.
 3. Retain the mapping from command to batch and from batch position to

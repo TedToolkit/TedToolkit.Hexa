@@ -12,9 +12,9 @@ const int Columns = 6, Rows = 3;
 const int Sides = 128;
 const int ProfileSegments = 4;
 
-if (args is ["--materials"])
+if (args is ["--materials" or "--material-cost"])
 {
-    AssemblyCost.Materials();
+    AssemblyCost.Materials(args[0] == "--material-cost");
     return;
 }
 

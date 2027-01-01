@@ -58,6 +58,11 @@ public abstract partial class RenderTarget
             if (_culling) scene.SpatialIndex();
             Snapshot(scene, pose, current, true);
         }
+        else if (!moving && previous >= scene.GeometryVersion)
+        {
+            _count = _sceneCount;
+            if (previous != scene.Version) ReplayMaterials(scene, previous);
+        }
         else
         {
             _count = _sceneCount;
@@ -77,6 +82,26 @@ public abstract partial class RenderTarget
         _frustum = current;
         _lastCamera = _camera;
         _lastCulling = _culling;
+    }
+
+    // The panel has already seen the latest geometry and camera. Its visible
+    // slots, world matrices and mesh references are still valid.
+    private void ReplayMaterials(Scene scene, long previous)
+    {
+        var draws = CollectionsMarshal.AsSpan(_draws);
+        for (long change = previous; change < scene.Version; ++change)
+        {
+            int slot = scene.Change(change);
+            int position = _locations[slot] - 1;
+            if (position < 0) continue;
+            CommandsVisited++;
+            ref var draw = ref draws[position];
+            ref readonly var value = ref scene.Surface(slot);
+            if (draw.Material.Same(value)) continue;
+            if (value.Maps is { } maps) ValidateMaps(draw.Mesh, maps);
+            draw.SetMaterial(value);
+            Changed(position);
+        }
     }
 
     private void Snapshot(Scene scene, in Matrix4x4 pose, in Frustum frustum, bool cache)

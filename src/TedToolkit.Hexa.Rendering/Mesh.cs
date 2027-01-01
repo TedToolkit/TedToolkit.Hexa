@@ -85,8 +85,22 @@ public abstract class Mesh : IDisposable
 }
 
 /// <summary>One occurrence of an uploaded mesh in a frame.</summary>
-public readonly record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Material Material)
+public record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Material Material)
 {
+    /// <summary>Borrowed immutable geometry.</summary>
+    public Mesh Mesh { get; init; } = Mesh;
+    /// <summary>Resolved object-to-world transform.</summary>
+    public Matrix4x4 Transform { get; init; } = Transform;
+
+    private Material _material = Material;
+
+    /// <summary>Snapshot of the occurrence's surface.</summary>
+    public Material Material { readonly get => _material; init => _material = value; }
+
+    // Only the owner of the retained command span edits this field. All public
+    // properties remain init-only. Avoid copying the matrix and node on a repaint.
+    internal void SetMaterial(in Material value) => _material = value;
+
     /// <summary>Optional persistent identity. Anonymous draws leave this empty.</summary>
     public SceneNode Node { get; internal init; }
 }

@@ -6,7 +6,7 @@ internal static partial class AssemblyCost
 {
     private enum PaintEdit { Repeat, Switch, Animate }
 
-    internal static void Materials()
+    internal static void Materials(bool profile)
     {
         const int EntryBudget = 40; // A material and two integers on x64.
         object owner = new();
@@ -14,6 +14,7 @@ internal static partial class AssemblyCost
         var camera = Camera(32.5f);
         foreach (int colors in new[] { 0, 1, 2, 256, Parts })
         {
+            if (profile && colors != 256) continue;
             var scene = new Scene(Parts);
             long initial = scene.StorageBytes;
             SceneNode sample = default;
@@ -27,6 +28,15 @@ internal static partial class AssemblyCost
             Draw(panel, scene, camera);
             long payload = scene.StorageBytes + scene.SpatialIndexBytes;
             Console.WriteLine($"{colors} custom materials: scene {scene.StorageBytes}, index {scene.SpatialIndexBytes}, total {payload / 1048576.0:F3} MiB");
+            if (profile)
+            {
+                // Run the same executable on historical assemblies whose storage budgets differ.
+                foreach (var edit in Enum.GetValues<PaintEdit>())
+                    TimeMaterial(scene, panel, sample, camera, edit, colors);
+                TimeWrites(sample, resolve: false);
+                TimeWrites(sample, resolve: true);
+                continue;
+            }
             long materialBytes = scene.StorageBytes - initial;
             long maxBytes = colors switch
             {
@@ -39,12 +49,49 @@ internal static partial class AssemblyCost
                 throw new InvalidOperationException($"Unexpected material storage or visibility for {colors} colors.");
             if (colors < 2) continue;
             foreach (var edit in Enum.GetValues<PaintEdit>())
+            {
                 TimeMaterial(scene, panel, sample, camera, edit, colors);
+                if (panel.BoundsVisited != 0)
+                    throw new InvalidOperationException($"Material edit {edit} revisited bounds.");
+            }
         }
     }
 
     private static Material Paint(int index, int count) =>
         Material.Paint(new Vector3((float)index / count, 0.6f, 0.7f));
+
+    private const int AnimationSteps = 1 << 16;
+
+    // Keep creation, assignment and readback in both probes. Resolving after
+    // each write publishes the journal without submitting a render frame.
+    private static void TimeWrites(SceneNode sample, bool resolve)
+    {
+        int sequence = 0;
+        var times = new double[9];
+        var warm = Stopwatch.StartNew();
+        for (int batch = -1; batch < times.Length;)
+        {
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            for (int i = 0; i < Frames; ++i)
+            {
+                var value = Material.Metal(Vector3.One, (sequence++ % AnimationSteps) / (float)AnimationSteps);
+                sample.Material = value;
+                if ((resolve && !sample.IsVisible) || sample.Material != value)
+                    throw new InvalidOperationException("Material write was lost.");
+            }
+            long ticks = Stopwatch.GetTimestamp() - start;
+            if (batch < 0)
+            {
+                if (warm.ElapsedMilliseconds >= 300) batch = 0;
+                continue;
+            }
+            if (bytes != GC.GetAllocatedBytesForCurrentThread()) throw new InvalidOperationException("Material write allocated.");
+            times[batch++] = ticks * 1e6 / Stopwatch.Frequency / Frames;
+        }
+        Array.Sort(times);
+        Console.WriteLine($"{(resolve ? "Resolve" : "Write")}, {times[times.Length / 2]:F3} us, 0 B GC");
+    }
 
     private static void TimeMaterial(Scene scene, Recorder panel, SceneNode sample,
         in Matrix4x4 camera, PaintEdit edit, int colors)
@@ -53,7 +100,6 @@ internal static partial class AssemblyCost
         var right = Paint(1, colors);
         var times = new double[9];
         int sequence = 0;
-        const int AnimationSteps = 1 << 16;
         long world = scene.WorldUpdates;
         var warm = Stopwatch.StartNew();
         for (int batch = -1; batch < times.Length;)

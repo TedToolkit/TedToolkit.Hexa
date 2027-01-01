@@ -13,6 +13,9 @@ internal static class MaterialChecks
         using var mesh = new TestMesh(owner);
         mesh.Index(vertices, indices);
         EditAndReplay(owner, mesh);
+        ExclusiveEdits(mesh);
+        BatchEdits(owner, mesh);
+        MixedReplay(owner, mesh, vertices, indices);
         Storage(mesh);
         GrowAndReuse(mesh);
         MapLifetime(owner, mesh);
@@ -33,7 +36,7 @@ internal static class MaterialChecks
         long updates = scene.WorldUpdates;
         copy.Material = Red;
         Draw(fast);
-        Check(fast.CommandsVisited == 1 && fast.First.Material == Red);
+        Check(fast.CommandsVisited == 1 && fast.First.Material == Red && fast.BoundsVisited == 0);
         Check(left.Material == Red && snapshot == Steel && right.Material == Steel);
         Check(scene.WorldUpdates == updates && slow.First.Material == Steel);
         left.Material = Red;
@@ -57,6 +60,128 @@ internal static class MaterialChecks
         left.Remove();
         var next = scene.Add(mesh);
         Check(next.Material == White && !copy.IsAlive && right.Material == Steel);
+
+        void Draw(TestTarget target, int x = 0)
+        {
+            using var view = target.Begin(64, 64, Matrix4x4.CreateTranslation(-x, 0, 0), Vector4.Zero);
+            view.Draw(scene);
+        }
+    }
+
+    private static void ExclusiveEdits(Mesh mesh)
+    {
+        // Fill a hashed palette exactly. A missed merge or leaked key forces growth.
+        const int colors = 256;
+        var scene = new Scene(colors * 4);
+        var nodes = new SceneNode[colors];
+        for (int i = 0; i < colors; i++) nodes[i] = scene.Add(mesh).Material(Finish(i));
+        var spare = scene.Add(mesh);
+        long bytes = scene.StorageBytes;
+        for (int i = -64; i < 4096; ++i)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            int index = i & (colors - 1);
+            var part = nodes[index];
+            var neighbor = nodes[(index + 1) % colors];
+            var original = part.Material;
+            var other = neighbor.Material;
+            part.Material = Material.Metal(Vector3.One, (i + 64) / 8192f);
+            Check(neighbor.Material == other);
+            part.Material = other;
+            // Only a real merge frees space for the spare without growing.
+            spare.Material = original;
+            part.Material = original;
+            spare.Material = White;
+            Check(part.Material == Finish(index) && neighbor.Material == other);
+            if (i >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == before);
+        }
+        Check(scene.StorageBytes == bytes);
+        for (int i = 0; i < colors; i++) Check(nodes[i].Material == Finish(i));
+
+        static Material Finish(int i) => Material.Paint(new Vector3(i / (float)colors));
+    }
+
+    private static void BatchEdits(object owner, Mesh mesh)
+    {
+        const int count = 128;
+        using var panel = new TestTarget(owner);
+        var scene = new Scene(count * 4);
+        var parts = new SceneNode[count];
+        for (int i = 0; i < count; ++i) parts[i] = scene.Add(mesh).Material(Steel);
+        Draw();
+        long world = scene.WorldUpdates;
+        for (int frame = -31; frame < 1024; ++frame)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            // Split one shared finish into unique values, animate, then merge again.
+            for (int i = 0; i < count; ++i)
+                parts[i].Material = (frame & 3) == 0 ? Steel
+                    : Material.Metal(new Vector3(i / (float)count), (frame + 32) / 2048f);
+            Draw();
+            Check(panel.Count == count && panel.CommandsVisited == count && panel.BoundsVisited == 0);
+            Check(panel.First.Material == panel.First.Node.Material && scene.WorldUpdates == world);
+            if (frame >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == before);
+        }
+        Check(panel.Snapshots == 1);
+
+        void Draw()
+        {
+            using var view = panel.Begin(64, 64, Matrix4x4.Identity, Vector4.Zero);
+            view.Draw(scene);
+        }
+    }
+
+    private static void MixedReplay(object owner, Mesh mesh, Vertex[] vertices, uint[] indices)
+    {
+        using var fast = new TestTarget(owner);
+        using var slow = new TestTarget(owner);
+        using var replacement = new TestMesh(owner);
+        replacement.Index(vertices, indices);
+        var scene = new Scene(32);
+        var root = scene.Group();
+        var node = root.Add(mesh).Material(Steel);
+        Draw(fast);
+        Draw(slow);
+        var snapshot = fast.First;
+        node.Material = Red;
+        node.Material = White;
+        Draw(fast);
+        Check(fast.BoundsVisited == 0 && fast.CommandsVisited == 1);
+        Check(snapshot.Material == Steel && fast.First.Material == White);
+        Check(snapshot.Transform == fast.First.Transform && snapshot.Node == fast.First.Node);
+        node.Material = Red;
+        node.Mesh = replacement;
+        node.Material = Steel;
+        Draw(fast);
+        Check(fast.BoundsVisited == 1 && fast.First.Mesh == replacement && fast.First.Material == Steel);
+        root.Position = new(4, 0, 0);
+        node.Material = Red;
+        Draw(fast);
+        Check(fast.VisibleParts == 0);
+        node.Material = White;
+        Draw(fast);
+        Check(fast.CommandsVisited == 0 && fast.BoundsVisited == 0);
+        Draw(slow);
+        Check(slow.VisibleParts == 0 && slow.Snapshots == 1);
+        node.Material = Red;
+        Draw(fast, 4);
+        Check(fast.First.Material == Red && fast.First.Transform.Translation.X == 4);
+        node.Material = Steel;
+        node.Position = new(0.1f, 0, 0);
+        Draw(fast, 4);
+        Check(fast.First.Material == Steel && fast.First.Transform.Translation.X == 4.1f);
+
+        // A material-only replay must still validate changed maps. A rejected
+        // edit invalidates the panel cursor so a valid retry gets a fresh snapshot.
+        using var maps = new Maps(owner);
+        node.Material = Red.WithMaps(maps);
+        bool rejected = false;
+        try { Draw(fast, 4); }
+        catch (ArgumentException) { rejected = true; }
+        Check(rejected);
+        node.Material = Red;
+        Draw(fast, 4);
+        Check(fast.First.Material == Red && fast.Snapshots == 2);
 
         void Draw(TestTarget target, int x = 0)
         {

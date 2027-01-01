@@ -424,9 +424,18 @@ left.Material = paint;
 For 100,000 reserved, translation-only placements, the scene and shared
 index used **14.50 MiB** with the implicit white surface, **14.88 MiB**
 with one custom finish, and **17.55 MiB** with all unique materials.
-The last case switches to direct storage. With 256 finishes, changing
-roughness on one part and submitting the frame took 114 ns versus 73 ns
-with inline materials. Both measured 0 B managed allocation after warmup.
+The last case switches to direct storage.
+
+With 256 finishes and 192 visible parts, changing roughness on one part
+and submitting to a CPU recording target took **61 ns** per frame.
+In the same 15-run comparison the inline version took **70 ns** and the
+first shared version took **116 ns**. The new path was **12.9% faster
+than inline** on this Windows x64 .NET 11 Release run. A write and
+readback alone still cost 23 ns versus 7 ns inline. With unchanged geometry
+and camera, the panel skips bounds tests and updates just the material in
+one retained command. Steady edits allocated **0 B** on the calling thread.
+See [the breakdown and reproduction steps](docs/ui/materials.md#update-cost)
+for `--material-cost`. These timings exclude GPU work and presentation.
 CI runs `--assembly`, `--density` and `--materials` to guard retained
 storage, traversal, command counts and allocations.
 

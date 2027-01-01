@@ -18,7 +18,7 @@ public sealed partial class Scene
     {
         if (Surface(index).Same(value)) return;
         (_materials ??= new MaterialStore(Capacity)).Write(index, value);
-        Queue(index, false);
+        Queue(index, Edit.Material);
     }
 
     // All keys are internal to one scene. Zero is the implicit white surface.
@@ -71,29 +71,69 @@ public sealed partial class Scene
                 _direct[index] = value;
                 return;
             }
-            Release(index);
-            if (value.Same(White)) return;
-            int key = Find(value);
-            if (key == 0)
+            if (value.Same(White))
             {
-                if (_free != 0)
+                Release(index);
+                return;
+            }
+
+            int bucket = _heads.Length == 0 ? -1 : Bucket(value);
+            int match = Find(value, bucket);
+            int old = _keys[index];
+            if (match != 0)
+            {
+                if (old != 0) Drop(old);
+                _entries[match - 1].Users++;
+                _keys[index] = match;
+                return;
+            }
+
+            // Only an unshared value with no existing match can change in place.
+            if (old != 0)
+            {
+                ref var entry = ref _entries[old - 1];
+                if (entry.Users == 1)
                 {
-                    key = _free;
-                    _free = _entries[key - 1].Next;
+                    if (bucket >= 0)
+                    {
+                        int previous = Bucket(entry.Value);
+                        if (previous != bucket)
+                        {
+                            Unlink(old, previous);
+                            Link(old, bucket);
+                        }
+                    }
+                    entry.Value = value;
+                    return;
                 }
-                else
+                entry.Users--;
+            }
+            Insert(index, value, bucket);
+        }
+
+        private void Insert(int index, in Material value, int bucket)
+        {
+            int key;
+            if (_free != 0)
+            {
+                key = _free;
+                _free = _entries[key - 1].Next;
+            }
+            else
+            {
+                if (_end == _entries.Length)
                 {
-                    if (_end == _entries.Length && !Grow())
+                    if (!Grow())
                     {
                         _direct![index] = value;
                         return;
                     }
-                    key = ++_end;
+                    if (_heads.Length > 0) bucket = Bucket(value);
                 }
-                _entries[key - 1].Value = value;
-                if (_heads.Length > 0) Link(key);
+                key = ++_end;
             }
-            _entries[key - 1].Users++;
+            _entries[key - 1] = new Entry { Value = value, Users = 1 };
+            if (bucket >= 0) Link(key, bucket);
             _keys[index] = key;
         }
 
@@ -107,40 +147,63 @@ public sealed partial class Scene
             int key = _keys[index];
             if (key == 0) return;
             _keys[index] = 0;
+            Drop(key);
+        }
+
+        private void Drop(int key)
+        {
             ref var entry = ref _entries[key - 1];
             if (--entry.Users != 0) return;
-            if (_heads.Length > 0)
-            {
-                ref int link = ref Bucket(entry.Value);
-                while (link != key) link = ref _entries[link - 1].Next;
-                link = entry.Next;
-            }
-            entry.Value = default; // Drop the borrowed map reference immediately.
+            if (_heads.Length > 0) Unlink(key, Bucket(entry.Value));
+            entry.Value = default;
             entry.Next = _free;
             _free = key;
         }
 
-        private int Find(in Material value)
+        private int Find(in Material value, int bucket)
         {
-            if (_heads.Length == 0)
+            if (bucket < 0)
             {
                 for (int i = 0; i < _end; ++i)
                     if (_entries[i].Users != 0 && _entries[i].Value.Same(value)) return i + 1;
                 return 0;
             }
-            for (int k = Bucket(value); k != 0; k = _entries[k - 1].Next)
+            for (int k = _heads[bucket]; k != 0; k = _entries[k - 1].Next)
                 if (_entries[k - 1].Value.Same(value)) return k;
             return 0;
         }
 
-        private ref int Bucket(in Material value) => ref _heads[value.GetHashCode() & (_heads.Length - 1)];
-
-        private void Link(int key)
+        private int Bucket(in Material value)
         {
-            ref var entry = ref _entries[key - 1];
-            ref int head = ref Bucket(entry.Value);
-            entry.Next = head;
-            head = key;
+            // Fold field hashes using the FNV prime. Mix the upper float bits
+            // into the low bits used by the power-of-two bucket mask.
+            const uint prime = 16777619;
+            unchecked
+            {
+                var color = value.BaseColor;
+                uint hash = (uint)color.X.GetHashCode();
+                hash = hash * prime ^ (uint)color.Y.GetHashCode();
+                hash = hash * prime ^ (uint)color.Z.GetHashCode();
+                hash = hash * prime ^ (uint)value.Metallic.GetHashCode();
+                hash = hash * prime ^ (uint)value.Roughness.GetHashCode();
+                hash = hash * prime ^ (value.IsPhysical ? 1u : 0u);
+                if (value.Maps is { } maps) hash ^= (uint)RuntimeHelpers.GetHashCode(maps);
+                hash = (hash ^ (hash >> 16)) * prime;
+                return (int)(hash ^ (hash >> 16)) & (_heads.Length - 1);
+            }
+        }
+
+        private void Unlink(int key, int bucket)
+        {
+            ref int link = ref _heads[bucket];
+            while (link != key) link = ref _entries[link - 1].Next;
+            link = _entries[key - 1].Next;
+        }
+
+        private void Link(int key, int bucket)
+        {
+            _entries[key - 1].Next = _heads[bucket];
+            _heads[bucket] = key;
         }
 
         private bool Grow()
@@ -165,7 +228,7 @@ public sealed partial class Scene
             {
                 _heads = new int[buckets];
                 // Growth is possible only when all existing entries are live.
-                for (int key = 1; key <= _end; ++key) Link(key);
+                for (int key = 1; key <= _end; ++key) Link(key, Bucket(_entries[key - 1].Value));
             }
             return true;
         }

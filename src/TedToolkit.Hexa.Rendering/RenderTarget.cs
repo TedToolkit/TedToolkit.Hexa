@@ -108,13 +108,15 @@ public abstract partial class RenderTarget : IDisposable
     {
         var mesh = draw.Mesh;
         ArgumentNullException.ThrowIfNull(mesh);
-        if (draw.Material.Maps is { } maps)
-        {
-            maps.Validate(_owner);
-            if (!mesh.HasUV) throw new ArgumentException("A textured material requires vertex UVs.");
-        }
+        if (draw.Material.Maps is { } maps) ValidateMaps(mesh, maps);
         if (mesh.IsDisposed) throw new ObjectDisposedException(nameof(Mesh));
         if (!ReferenceEquals(mesh.Owner, _owner)) throw new ArgumentException("Mesh belongs to another device.");
+    }
+
+    private void ValidateMaps(Mesh mesh, MaterialMaps maps)
+    {
+        maps.Validate(_owner);
+        if (!mesh.HasUV) throw new ArgumentException("A textured material requires vertex UVs.");
     }
 
     internal void End(long sequence)

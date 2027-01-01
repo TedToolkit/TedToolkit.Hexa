@@ -4,6 +4,9 @@ namespace TedToolkit.Hexa.Rendering;
 
 public sealed partial class Scene
 {
+    // Higher priorities subsume earlier edits to the same slot.
+    internal enum Edit : byte { None, Material, Mesh, Pose }
+
     internal struct Slot
     {
         public uint Generation;
@@ -11,7 +14,8 @@ public sealed partial class Scene
         public PickMode Picking;
         public Vector3 Position, WorldPosition;
         public Mesh? Mesh;
-        public bool Visible, Shown, Dirty, Queued, Edited, Counted, LocalBasis, WorldBasis;
+        public Edit PendingEdit;
+        public bool Visible, Shown, Queued, Counted, LocalBasis, WorldBasis;
     }
 
     // Index zero is the implicit root. Free slots reuse Next.
@@ -47,6 +51,7 @@ public sealed partial class Scene
 
     internal int ShownCount { get; private set; }
     internal long Version { get; private set; }
+    internal long GeometryVersion { get; private set; }
     internal long Membership { get; private set; }
     internal int Capacity => _slots.Length;
     internal int First => _slots[0].First;
@@ -65,17 +70,22 @@ public sealed partial class Scene
             slot.Counted = counted;
             ShownCount += counted ? 1 : -1;
         }
+        Log(index);
+        GeometryVersion = Version;
+    }
+
+    private void Log(int index)
+    {
         _journal[(int)(Version % _journal.Length)] = index;
         _earliest = Math.Max(_earliest, ++Version - _journal.Length);
     }
 
-    private void Queue(int index, bool pose)
+    private void Queue(int index, Edit edit)
     {
-        ref var node = ref _slots[index];
-        node.Dirty |= pose;
-        if (node.Edited) return;
-        node.Edited = true;
-        _pending.Add(index);
+        ref var pending = ref _slots[index].PendingEdit;
+        if (pending >= edit) return;
+        if (pending == Edit.None) _pending.Add(index);
+        pending = edit;
     }
 
     /// <summary>Add an occurrence with independent pose and material.</summary>
@@ -130,7 +140,7 @@ public sealed partial class Scene
         p.Last = index;
         _basisDirty = true;
         Membership++;
-        Queue(index, true);
+        Queue(index, Edit.Pose);
     }
 
     private void Detach(int index)
@@ -195,7 +205,7 @@ public sealed partial class Scene
         if (node.Mesh?.HasBounds != mesh?.HasBounds) _structureDirty = true;
         if (node.Mesh is null || mesh is null) Membership++;
         node.Mesh = mesh;
-        Queue(index, false);
+        Queue(index, Edit.Mesh);
         MarkBounds(index);
     }
 
@@ -205,7 +215,7 @@ public sealed partial class Scene
         if (node.Visible == visible) return;
         node.Visible = visible;
         Membership++;
-        Queue(index, true);
+        Queue(index, Edit.Pose);
     }
 
     internal int Next(int i, bool descend = true, int root = 0)
@@ -221,25 +231,27 @@ public sealed partial class Scene
         foreach (int index in _pending)
         {
             ref var edited = ref _slots[index];
-            if (!edited.Edited) continue;
-            if (!edited.Dirty)
+            var edit = edited.PendingEdit;
+            if (edit == Edit.None) continue;
+            if (edit != Edit.Pose)
             {
-                edited.Edited = false;
-                Publish(index);
+                edited.PendingEdit = Edit.None;
+                if (edit == Edit.Material) Log(index);
+                else Publish(index);
                 continue;
             }
 
             // Edits can arrive child first. Resolve the highest dirty ancestor once.
             int root = index;
             for (int p = edited.Parent; p != 0; p = _slots[p].Parent)
-                if (_slots[p].Dirty) root = p;
+                if (_slots[p].PendingEdit == Edit.Pose) root = p;
             for (int i = root; i != 0; i = Next(i, root: root))
             {
                 ref var node = ref _slots[i];
                 ref readonly var parent = ref _slots[node.Parent];
                 Compose(i, ref node, parent);
                 node.Shown = node.Visible && parent.Shown;
-                node.Dirty = node.Edited = false;
+                node.PendingEdit = Edit.None;
                 WorldUpdates++;
                 MarkBounds(i);
                 Publish(i);
