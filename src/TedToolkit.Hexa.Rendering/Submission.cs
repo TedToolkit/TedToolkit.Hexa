@@ -97,7 +97,7 @@ public abstract partial class RenderTarget
             CommandsVisited++;
             ref var draw = ref draws[position];
             ref readonly var value = ref scene.Surface(slot);
-            if (draw.Material.Same(value)) continue;
+            if (draw.HasMaterial(value)) continue;
             if (value.Maps is { } maps) ValidateMaps(draw.Mesh, maps);
             draw.SetMaterial(value);
             Changed(position);
@@ -121,7 +121,7 @@ public abstract partial class RenderTarget
 
     private static MeshDraw Command(Scene scene, int index, in Scene.Slot node, in Matrix4x4 pose) =>
         new(node.Mesh!, pose.IsIdentity ? scene.World(index) : scene.World(index) * pose, scene.Surface(index))
-        { Node = new SceneNode(scene, index, node.Generation) };
+        { Node = scene.NodeAt(index) };
 
     private void Apply(Scene scene, int slot, bool visible)
     {

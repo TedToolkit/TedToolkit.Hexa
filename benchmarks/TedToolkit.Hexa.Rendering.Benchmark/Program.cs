@@ -12,9 +12,9 @@ const int Columns = 6, Rows = 3;
 const int Sides = 128;
 const int ProfileSegments = 4;
 
-if (args is ["--material-batch"] or ["--material-batch", "--compare"])
+if (args is ["--material-batch" or "--material-locality"] or ["--material-batch" or "--material-locality", "--compare"])
 {
-    AssemblyCost.MaterialBatches(compare: args.Length == 2);
+    AssemblyCost.MaterialBatches(compare: args.Length == 2, profile: args[0] == "--material-locality");
     return;
 }
 

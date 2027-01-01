@@ -34,9 +34,9 @@ public readonly record struct Material
     /// <summary>Compare factors by value and device resources by identity.</summary>
     public bool Equals(Material other) => Same(other);
 
-    internal bool Same(in Material other) => ReferenceEquals(Maps, other.Maps) &&
-        IsPhysical == other.IsPhysical && BaseColor.Equals(other.BaseColor) &&
-        Metallic.Equals(other.Metallic) && Roughness.Equals(other.Roughness);
+    internal bool Same(in Material other) => Roughness == other.Roughness &&
+        Metallic == other.Metallic && IsPhysical == other.IsPhysical &&
+        ReferenceEquals(Maps, other.Maps) && BaseColor.Equals(other.BaseColor);
 
     /// <inheritdoc/>
     public override int GetHashCode() => HashCode.Combine(BaseColor, Metallic, Roughness, IsPhysical,

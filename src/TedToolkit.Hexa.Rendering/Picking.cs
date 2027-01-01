@@ -280,7 +280,7 @@ public sealed partial class Scene
     // this frame. A panel can also draw before either query runs.
     internal bool Intersects(int index, in Bounds local, in Frustum frustum)
     {
-        var relation = !_structureDirty && !_slots[index].Queued && _index is not null
+        var relation = !_structureDirty && !_states[index].Queued && _index is not null
             ? frustum.Classify(_index.Leaf(index))
             : frustum.Classify(WorldBounds(index, local));
         return relation != Frustum.Relation.Outside;
@@ -289,8 +289,8 @@ public sealed partial class Scene
     private void MarkBounds(int index)
     {
         ref var node = ref _slots[index];
-        if (_index is null || _structureDirty || node.Queued || node.Mesh?.HasBounds != true) return;
-        node.Queued = true;
+        if (_index is null || _structureDirty || _states[index].Queued || node.Mesh?.HasBounds != true) return;
+        _states[index].Queued = true;
         node.Pending = _pendingBounds;
         _pendingBounds = index;
         ++_pendingCount;
@@ -305,7 +305,7 @@ public sealed partial class Scene
             for (int i = 0; i < _end; i++)
             {
                 ref var node = ref _slots[i];
-                node.Queued = false;
+                _states[i].Queued = false;
                 _index.Set(i, node.Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty);
             }
             _index.Build(_end);
@@ -334,7 +334,7 @@ public sealed partial class Scene
             {
                 int i = _pendingBounds;
                 ref var node = ref _slots[i];
-                node.Queued = false;
+                _states[i].Queued = false;
                 _pendingBounds = node.Pending;
                 var box = node.Shown && node.Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty;
                 _index.Move(i, box, !bulk);
@@ -383,7 +383,7 @@ public sealed partial class Scene
             if (triangle < 0) continue;
             if (node.Picking == PickMode.Occlude) { best = null; continue; }
             normal = Vector3.Normalize(normal);
-            best = new PickHit(new SceneNode(this, i, node.Generation), triangle,
+            best = new PickHit(NodeAt(i), triangle,
                 origin + direction * distance, normal, distance);
         }
     }

@@ -1,7 +1,7 @@
 # Scene storage
 
-The [material storage report](materials.md) covers the current 72-byte
-slot and the automatic shared or direct material storage. The figures
+The [material storage report](materials.md) covers the current 64-byte
+hierarchy slot, 8-byte node state and shared or direct material storage. The figures
 below isolate the preceding pose and spatial-index changes.
 
 ## Budget before pose compression

@@ -99,6 +99,7 @@ public record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Material Material)
 
     // Only the owner of the retained command span edits this field. All public
     // properties remain init-only. Avoid copying the matrix and node on a repaint.
+    internal readonly bool HasMaterial(in Material value) => _material.Same(value);
     internal void SetMaterial(in Material value) => _material = value;
 
     /// <summary>Optional persistent identity. Anonymous draws leave this empty.</summary>

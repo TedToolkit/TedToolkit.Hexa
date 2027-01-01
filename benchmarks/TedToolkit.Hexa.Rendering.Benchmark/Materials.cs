@@ -6,7 +6,8 @@ internal static partial class AssemblyCost
 {
     private enum PaintEdit { Repeat, Switch, Animate }
 
-    private const int EntryBudget = 40; // A material and two integers on x64.
+    private const int EntryBudget = 32 + 2 * sizeof(int); // Material, count and cell on x64.
+    private const int IndexedBudget = EntryBudget + 2 * sizeof(int);
 
     internal static void Materials(bool profile)
     {
@@ -52,7 +53,7 @@ internal static partial class AssemblyCost
             {
                 0 => 0,
                 1 or 2 => (Parts + 1L) * sizeof(int) + 2 * EntryBudget,
-                256 => (Parts + 1L) * sizeof(int) + 256 * (EntryBudget + sizeof(int)),
+                256 => (Parts + 1L) * sizeof(int) + 256 * IndexedBudget,
                 _ => (Parts + 1L) * System.Runtime.CompilerServices.Unsafe.SizeOf<Material>(),
             };
             if (materialBytes > maxBytes || panel.VisibleParts != WindowParts)

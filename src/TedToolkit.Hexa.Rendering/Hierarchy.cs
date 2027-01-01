@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace TedToolkit.Hexa.Rendering;
 
@@ -7,22 +8,29 @@ public sealed partial class Scene
     // Higher priorities subsume earlier edits to the same slot.
     internal enum Edit : byte { None, Material, Mesh, Pose }
 
+    // Validate handles and coalesce material edits without touching the hierarchy.
+    private struct NodeState
+    {
+        internal uint Generation;
+        internal Edit PendingEdit;
+        internal bool Counted, Queued;
+    }
+
     internal struct Slot
     {
-        public uint Generation;
         public int Parent, First, Last, Previous, Next, Pending;
         public PickMode Picking;
         public Vector3 Position, WorldPosition;
         public Mesh? Mesh;
-        public Edit PendingEdit;
-        public bool Visible, Shown, Queued, Counted, LocalBasis, WorldBasis;
+        public bool Visible, Shown, LocalBasis, WorldBasis;
     }
 
     // Index zero is the implicit root. Free slots reuse Next.
     private Slot[] _slots;
+    private NodeState[] _states;
     private int _free, _end = 1;
     private uint _generation;
-    private bool _structureDirty;
+    private bool _structureDirty, _pendingGeometry;
     private readonly List<int> _pending;
     private int[] _journal;
     private int _journalWrite;
@@ -36,6 +44,7 @@ public sealed partial class Scene
     {
         if (capacity < 0) throw new ArgumentOutOfRangeException(nameof(capacity));
         _slots = new Slot[checked(capacity + 1)];
+        _states = new NodeState[_slots.Length];
         _pages = new Basis[PageCount(_slots.Length)][];
         _slots[0].Shown = true;
         _journal = new int[Math.Max(16, checked(_slots.Length * 2))];
@@ -45,6 +54,7 @@ public sealed partial class Scene
     /// <summary>Array payload for nodes, poses, materials, pending edits and the panel replay journal.</summary>
     public long StorageBytes => PoseBytes + (_materials?.Bytes ?? 0) +
         (long)_slots.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Slot>() +
+        (long)_states.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<NodeState>() +
         ((long)_pending.Capacity + _journal.Length) * sizeof(int);
 
     /// <summary>Shared spatial index array payload, excluding mesh-local triangle data.</summary>
@@ -71,9 +81,10 @@ public sealed partial class Scene
     {
         ref var slot = ref _slots[index];
         bool counted = slot.Shown && slot.Mesh is not null;
-        if (counted != slot.Counted)
+        ref bool wasCounted = ref _states[index].Counted;
+        if (counted != wasCounted)
         {
-            slot.Counted = counted;
+            wasCounted = counted;
             ShownCount += counted ? 1 : -1;
         }
         Log(index);
@@ -89,10 +100,11 @@ public sealed partial class Scene
 
     private void Queue(int index, Edit edit)
     {
-        ref var pending = ref _slots[index].PendingEdit;
+        ref var pending = ref _states[index].PendingEdit;
         if (pending >= edit) return;
         if (pending == Edit.None) _pending.Add(index);
         pending = edit;
+        if (edit != Edit.Material) _pendingGeometry = true;
     }
 
     /// <summary>Add an occurrence with independent pose and material.</summary>
@@ -102,8 +114,9 @@ public sealed partial class Scene
 
     internal ref Slot Data(int index) => ref _slots[index];
     internal ref readonly Slot Resolved(int index) { Resolve(); return ref _slots[index]; }
-    internal bool Alive(SceneNode node) => node.Owner == this && _slots[node.Index].Generation == node.Generation;
-    internal SceneNode? Handle(int index) => index == 0 ? null : new SceneNode(this, index, _slots[index].Generation);
+    internal bool Alive(SceneNode node) => node.Owner == this && _states[node.Index].Generation == node.Generation;
+    internal SceneNode NodeAt(int index) => new(this, index, _states[index].Generation);
+    internal SceneNode? Handle(int index) => index == 0 ? null : NodeAt(index);
 
     internal SceneNode Create(int parent, Mesh? mesh)
     {
@@ -116,6 +129,7 @@ public sealed partial class Scene
             if (_end == _slots.Length)
             {
                 Array.Resize(ref _slots, checked(_end * 2));
+                Array.Resize(ref _states, _slots.Length);
                 Array.Resize(ref _pages, PageCount(_slots.Length));
                 _materials?.Resize(_slots.Length);
                 if (_journal.Length < _slots.Length * 2)
@@ -127,10 +141,8 @@ public sealed partial class Scene
             }
             index = _end++;
         }
-        _slots[index] = new Slot
-        {
-            Generation = ++_generation, Mesh = mesh, Visible = true,
-        };
+        _states[index].Generation = ++_generation;
+        _slots[index] = new Slot { Mesh = mesh, Visible = true };
         Link(parent, index);
         _structureDirty = true;
         return new SceneNode(this, index, _generation);
@@ -181,6 +193,8 @@ public sealed partial class Scene
 
     internal void Remove(int root)
     {
+        // Removing a pending node can leave a stale index in the queue.
+        _pendingGeometry = true;
         Detach(root);
         var index = root;
         while (true)
@@ -196,6 +210,7 @@ public sealed partial class Scene
             node.Shown = false;
             Publish(index);
             _materials?.Release(index);
+            _states[index] = default;
             node = new Slot { Next = _free };
             _free = index;
             if (index == root) break;
@@ -233,17 +248,59 @@ public sealed partial class Scene
         return i == root ? 0 : _slots[i].Next;
     }
 
+    // Material-only queues contain unique slots. With no removals or other
+    // edits, a matching min/max span proves the range has no holes.
+    private static bool DenseRange(ReadOnlySpan<int> slots, out int first)
+    {
+        var blocks = MemoryMarshal.Cast<int, Vector<int>>(slots);
+        var low = blocks[0];
+        var high = low;
+        foreach (ref readonly var block in blocks[1..])
+        {
+            low = Vector.Min(low, block);
+            high = Vector.Max(high, block);
+        }
+        first = low[0];
+        int last = high[0];
+        for (int i = 1; i < Vector<int>.Count; ++i)
+        {
+            first = Math.Min(first, low[i]);
+            last = Math.Max(last, high[i]);
+        }
+        foreach (int slot in slots[(blocks.Length * Vector<int>.Count)..])
+        {
+            first = Math.Min(first, slot);
+            last = Math.Max(last, slot);
+        }
+        return last - first + 1 == slots.Length;
+    }
+
     internal void Resolve()
     {
         if (_pending.Count == 0) return;
+        // Amortize the range test over at least eight vector loads.
+        const int MinimumBlocks = 8;
+        if (!_pendingGeometry && _pending.Count >= Vector<int>.Count * MinimumBlocks &&
+            DenseRange(CollectionsMarshal.AsSpan(_pending), out int first))
+        {
+            int end = first + _pending.Count;
+            for (int index = first; index < end; index++)
+            {
+                _states[index].PendingEdit = Edit.None;
+                Log(index);
+            }
+            _pending.Clear();
+            return;
+        }
+        _pendingGeometry = false;
         foreach (int index in _pending)
         {
-            ref var edited = ref _slots[index];
-            var edit = edited.PendingEdit;
+            ref var pending = ref _states[index].PendingEdit;
+            var edit = pending;
             if (edit == Edit.None) continue;
             if (edit != Edit.Pose)
             {
-                edited.PendingEdit = Edit.None;
+                pending = Edit.None;
                 if (edit == Edit.Material) Log(index);
                 else Publish(index);
                 continue;
@@ -251,15 +308,15 @@ public sealed partial class Scene
 
             // Edits can arrive child first. Resolve the highest dirty ancestor once.
             int root = index;
-            for (int p = edited.Parent; p != 0; p = _slots[p].Parent)
-                if (_slots[p].PendingEdit == Edit.Pose) root = p;
+            for (int p = _slots[index].Parent; p != 0; p = _slots[p].Parent)
+                if (_states[p].PendingEdit == Edit.Pose) root = p;
             for (int i = root; i != 0; i = Next(i, root: root))
             {
                 ref var node = ref _slots[i];
                 ref readonly var parent = ref _slots[node.Parent];
                 Compose(i, ref node, parent);
                 node.Shown = node.Visible && parent.Shown;
-                node.PendingEdit = Edit.None;
+                _states[i].PendingEdit = Edit.None;
                 WorldUpdates++;
                 MarkBounds(i);
                 Publish(i);

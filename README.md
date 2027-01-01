@@ -426,31 +426,40 @@ index used **14.50 MiB** with the implicit white surface, **14.88 MiB**
 with one custom finish, and **17.55 MiB** with all unique materials.
 The last case switches to direct storage.
 
-A material write and readback on a scene starting with 256 finishes
-took **19 ns** versus 24 ns before this optimization and 8 ns inline.
-Sharing still needs a lookup and ownership checks. Changing roughness on
-one part and submitting a frame with 192 visible parts took **57 ns**
-versus 65 ns previously and 78 ns inline. With unchanged geometry and
-camera the panel updates the material by reference and skips bounds tests.
+Speed takes priority over minimum storage for bulk edits. The palette
+records each finish's index cell, adding four bytes per reserved indexed
+finish. This costs 1 KiB at 256 entries or 32 KiB at 8,192. A node still
+uses 72 bytes on x64, with handle validation and edit flags in an 8-byte
+state array. The public material API is unchanged.
 
-The table shows **microseconds per frame** for 100,000 parts with 4,096
-visible. Each cell compares the previous shared implementation with the
-current one. Each frame submits once after all edits.
+For 100,000 parts with **4,096 visible**, the following times include
+writing all visible materials and submitting once to a CPU recording
+target. OrderOnly shuffles the handles. ValuesOnly varies roughness phases
+in the original handle order. Scattered combines both. Each gap is
+relative to ordered animation in the same version.
 
-| Edits per frame | One shared color | Independent roughness | Split and merge | Shuffled edits |
-| ---: | ---: | ---: | ---: | ---: |
-| 128 | 4.21 → 2.42 | 4.70 → 3.67 | 3.99 → 3.16 | 4.88 → 4.22 |
-| 1,024 | 36.19 → 18.31 | 47.88 → 31.17 | 33.45 → 23.01 | 47.16 → 43.63 |
-| 4,096 | 120.39 → 75.58 | 184.42 → 113.24 | 134.59 → 96.12 | 204.78 → 173.81 |
+| Pattern | Previous frame | Current frame | Previous gap | Current gap |
+| --- | ---: | ---: | ---: | ---: |
+| Animate | 107.76 µs | 83.76 µs | 0.0% | 0.0% |
+| OrderOnly | 120.41 µs | 88.34 µs | 11.7% | 5.5% |
+| ValuesOnly | 164.64 µs | 85.36 µs | 52.8% | 1.9% |
+| Scattered | 167.16 µs | 85.83 µs | 55.1% | 2.5% |
 
-Windows x64, .NET 11 Release, medians of seven runs per version on a CPU
-recording target. Steady edits allocated **0 B** on the calling thread.
-The timings exclude GPU work and presentation. In separate D3D12 and Vulkan
-checks, recoloring 1,024 consecutive instances of one mesh in the same
-batch uploaded a single 128 KiB range per frame. See [measurements and
-reproduction steps](docs/ui/materials.md#update-cost) for `--material-cost`
-and `--material-batch`. CI guards retained storage, traversal, command
-counts and allocations across single edits and batches.
+The mixed case took **48.7% less time**. Across seven runs the largest
+mixed penalty was 8.2%.
+A write and readback on one part took 15 ns versus 20 ns previously.
+Changing one part's roughness and submitting with 192 visible parts
+took 51 ns versus 60 ns previously. Switching between existing finishes
+on one part rose from 54 to 58 ns.
+
+Windows x64, .NET 11 Release, seven runs per version against `b20b5eb`.
+Steady edits allocated **0 B** on the calling thread. The timings exclude
+GPU execution and presentation. D3D12 and Vulkan checks also verify one
+128 KiB transfer range for 1,024 consecutive instances in one batch.
+See [the 128, 1,024 and 4,096 part results](docs/ui/materials.md#update-cost)
+and the `--material-batch`, `--material-locality` and `--material-cost`
+commands. CI guards storage, work counts and allocations, including
+rendering checks with hardware intrinsics disabled.
 
 [Materials](docs/ui/viewport.md#materials-and-lighting) take linear factors.
 UVs and texture maps are optional. The procedural studio works with no

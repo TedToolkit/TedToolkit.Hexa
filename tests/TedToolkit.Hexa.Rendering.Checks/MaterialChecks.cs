@@ -15,6 +15,9 @@ internal static class MaterialChecks
         EditAndReplay(owner, mesh);
         ExclusiveEdits(mesh);
         PaletteReuse(mesh);
+        CollidingFinishes(mesh);
+        ShuffledReplay(owner, mesh);
+        DenseAndSparseReplay(owner, mesh);
         JournalWrap(owner, mesh);
         BatchEdits(owner, mesh);
         MixedReplay(owner, mesh, vertices, indices);
@@ -130,6 +133,137 @@ internal static class MaterialChecks
         a.Material = default;
         b.Material = Red;
         Check(a.Material == default && c.Material == default && b.Material == Red);
+    }
+
+    private static void CollidingFinishes(Mesh mesh)
+    {
+        // Cancel the green-channel polynomial term with blue. All 32
+        // different tints have the same full hash, even after table growth.
+        const int count = 32;
+        var scene = new Scene(256);
+        var parts = new SceneNode[count];
+        for (int i = 0; i < count; i++) parts[i] = scene.Add(mesh).Material(Tint(i));
+        long storage = scene.StorageBytes;
+        var copy = scene.Add(mesh);
+        for (int pass = 0; pass < count; ++pass)
+        {
+            int hole = pass * 7 % count;
+            parts[hole].Material = White;
+            for (int i = count - 1; i >= 0; i--)
+            {
+                if (i == hole) continue;
+                copy.Material = Tint(i);
+                Check(copy.Material == parts[i].Material);
+                // Rejoin through a hole. An early stop or a false match
+                // would duplicate a finish or modify one of its other owners.
+                parts[hole].Material = Tint(hole);
+                Check(scene.StorageBytes == storage && copy.Material == Tint(i));
+                parts[hole].Material = White;
+            }
+            copy.Material = White;
+            parts[hole].Material = Tint(hole);
+        }
+        for (int i = 0; i < count; i++) Check(parts[i].Material == Tint(i));
+
+        static Material Tint(int i)
+        {
+            const uint half = 0x3F000000, prime = 16777619;
+            float green = BitConverter.UInt32BitsToSingle(half + (uint)i);
+            float blue = BitConverter.UInt32BitsToSingle(half - (uint)i * prime);
+            return Material.Simple(new Vector4(0, green, blue, 1));
+        }
+    }
+
+    private static void ShuffledReplay(object owner, Mesh mesh)
+    {
+        const int count = 4096;
+        var scene = new Scene(count * 4);
+        var parts = new SceneNode[count];
+        var expected = new Material[count];
+        var order = new int[count];
+        for (int i = 0; i < count; ++i)
+        {
+            order[i] = i;
+            parts[i] = scene.Add(mesh).Material(Steel);
+        }
+        var random = new Random(42);
+        using var panel = new BatchTarget(owner, expected);
+        for (int frame = -8; frame < 128; ++frame)
+        {
+            random.Shuffle(order);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long storage = scene.StorageBytes;
+            for (int i = 0; i < count; ++i)
+            {
+                int slot = order[i];
+                // Alternate a full palette with shared runs. Hold copies of
+                // the expected values independently of the renderer.
+                var value = (frame & 1) == 0 ? Material.Metal(Vector3.One, i / (float)count) : Steel;
+                expected[slot] = value;
+                parts[slot].Material = value;
+            }
+            using (var view = panel.Begin(64, 64, Matrix4x4.Identity, Vector4.Zero))
+                view.Draw(scene);
+            if (frame < 0) continue;
+            Check(before == GC.GetAllocatedBytesForCurrentThread() && storage == scene.StorageBytes);
+            Check(panel.CommandsVisited == count && panel.BoundsVisited == 0 && panel.Snapshots == 1);
+        }
+    }
+
+    private static void DenseAndSparseReplay(object owner, Mesh mesh)
+    {
+        const int count = 137;
+        var scene = new Scene(count);
+        var parts = new SceneNode[count];
+        var expected = new Material[count];
+        for (int i = 0; i < count; ++i)
+        {
+            parts[i] = scene.Add(mesh).Material(Steel);
+            expected[i] = Steel;
+        }
+        using var fast = new BatchTarget(owner, expected);
+        using var slow = new BatchTarget(owner, expected);
+        Draw(fast);
+        Draw(slow);
+        // A nonzero origin, a partial final vector and a panel one batch behind.
+        for (int i = count - 3; i >= 2; --i) parts[i].Material = expected[i] = Red;
+        Draw(fast);
+        Check(fast.CommandsVisited == count - 4);
+        for (int i = count - 2; i >= 1; --i)
+            if (i != count / 2) parts[i].Material = expected[i] = White;
+        Draw(fast);
+        Check(fast.CommandsVisited == count - 3);
+        Draw(slow);
+        Check(slow.Snapshots == 1 && slow.CommandsVisited == count * 2 - 7);
+
+        // A retired slot and its replacement may both appear in the pending list.
+        // Reusing the index must never replay a material onto a stale handle.
+        for (int i = 0; i < count; ++i) parts[i].Material = Steel;
+        var stale = parts[^1];
+        stale.Remove();
+        parts[^1] = scene.Add(mesh).Material(Red);
+        Array.Fill(expected, Steel);
+        expected[^1] = Red;
+        Draw(fast);
+        Check(!stale.IsAlive && parts[^1].IsAlive && fast.VisibleParts == count);
+
+        void Draw(BatchTarget target)
+        {
+            using var view = target.Begin(64, 64, Matrix4x4.Identity, Vector4.Zero);
+            view.Draw(scene);
+        }
+    }
+
+    private sealed class BatchTarget(object owner, Material[] expected) : RenderTarget(owner)
+    {
+        protected override void Resize(int width, int height) { }
+        protected override void Release() { }
+        protected override void Render(in Matrix4x4 camera, Vector4 background, ReadOnlySpan<MeshDraw> draws)
+        {
+            Check(draws.Length == expected.Length);
+            for (int i = 0; i < draws.Length; i++)
+                Check(draws[i].Material == expected[i] && draws[i].Node.Material == expected[i]);
+        }
     }
 
     private static void JournalWrap(object owner, Mesh mesh)

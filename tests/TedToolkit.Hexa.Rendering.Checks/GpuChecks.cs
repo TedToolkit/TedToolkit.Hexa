@@ -165,12 +165,15 @@ internal static unsafe class GpuChecks
         // Recolor an entire batch with shared animated finishes. Every record
         // changes, but contiguous instance data needs only one transfer range.
         const int finishes = 128;
+        var order = Enumerable.Range(0, count).ToArray();
+        var random = new Random(42);
         for (int frame = -32; frame < 1024; ++frame)
         {
+            random.Shuffle(order);
             long before = GC.GetAllocatedBytesForCurrentThread();
             long bytes = panel.InstanceBytes, ranges = panel.InstanceRanges, uploads = panel.InstanceUploads;
             encoded = panel.InstancesEncoded;
-            for (int i = 0; i < count; ++i)
+            foreach (int i in order)
             {
                 float roughness = ((frame + i) & (finishes - 1)) / (float)finishes;
                 nodes[i].Material = Material.Metal(Vector3.One, roughness);
@@ -182,7 +185,7 @@ internal static unsafe class GpuChecks
             Require(panel.InstanceRanges == ranges + 1 && panel.InstanceBytes == bytes + count * stride);
             Require(panel.InstanceUploads == uploads + 1 && panel.DrawCalls == 1);
         }
-        Console.WriteLine("1024 bulk GPU frames with 1024 recolors, one 128 KiB range and 0 B GC.");
+        Console.WriteLine("1024 bulk GPU frames with 1024 shuffled recolors, one 128 KiB range and 0 B GC.");
 
         encoded = panel.InstancesEncoded;
         nodes[0].Visible = false;
