@@ -102,6 +102,7 @@ const string usage = """
             ui.CheckBox("Disabled").Disabled(); // HEXUI003
             ui.Child().Border(); // HEXUI003
             ui.Split("side").Stacked(); // HEXUI003
+            ui.TreeView("items", new TreeViewState()); // HEXUI003
             row.Slider("Scale").Range(1, 5).Step(1); // HEXUI003
             ui.Button("Save").Disabled(); // HEXUI003
             ui.Button("Style").Primary(); // HEXUI003

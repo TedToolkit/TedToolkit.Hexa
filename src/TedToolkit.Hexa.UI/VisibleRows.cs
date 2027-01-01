@@ -7,18 +7,20 @@ public readonly ref struct VisibleRows
 {
     private readonly int _count;
     private readonly float _height;
+    private readonly int _include;
 
-    internal VisibleRows(int count, float height)
+    internal VisibleRows(int count, float height, int include = -1)
     {
         if (count < 0) throw new ArgumentOutOfRangeException(nameof(count));
         if (!float.IsFinite(height) || height <= 0)
             throw new ArgumentOutOfRangeException(nameof(height));
         _count = count;
         _height = height;
+        _include = include;
     }
 
     /// <summary>Starts native clipping. Use foreach so early exits end the clipper.</summary>
-    public Enumerator GetEnumerator() => WindowScope.Hidden ? default : new(_count, _height);
+    public Enumerator GetEnumerator() => WindowScope.Hidden ? default : new(_count, _height, _include);
 
     /// <summary>Owns a native clipper until the foreach loop exits. Do not copy.</summary>
     public ref struct Enumerator
@@ -26,10 +28,11 @@ public readonly ref struct VisibleRows
         private ImGuiListClipperPtr _clipper;
         private int _end;
 
-        internal Enumerator(int count, float height)
+        internal Enumerator(int count, float height, int include)
         {
             _clipper = ImGui.ImGuiListClipper();
             _clipper.Begin(count, height);
+            if ((uint)include < (uint)count) _clipper.IncludeItemByIndex(include);
             Current = -1;
         }
 

@@ -38,12 +38,13 @@ if (jade || indigo)
     return;
 }
 
-new GalleryWindow(styled, layouts, controls, markdown, functions).Run("Hexa UI Gallery",
+new GalleryWindow(styled, layouts, controls, markdown, functions, args.Contains("--tree")).Run("Hexa UI Gallery",
     narrow ? NarrowWidth : WindowWidth, narrow ? NarrowHeight : WindowHeight,
     snapshot < 0 ? null : args[snapshot + 1]);
 
-internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bool markdown, bool functions) : DesktopWindow
+internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bool markdown, bool functions, bool tree) : DesktopWindow
 {
+    private ModelTree? _tree;
     private GalleryTheme? _theme;
     private Gallery _gallery = null!;
     private MarkdownView? _notes;
@@ -56,6 +57,11 @@ internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bo
 
     protected override void Ready()
     {
+        if (tree)
+        {
+            _tree = new ModelTree(styled);
+            return;
+        }
         _gallery = new Gallery(styled, layouts, controls, functions);
         if (markdown)
             _notes = new MarkdownView();
@@ -63,6 +69,11 @@ internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bo
 
     protected override bool Draw()
     {
+        if (_tree is not null)
+        {
+            _tree.Draw();
+            return false;
+        }
         var light = _gallery.Light;
         _gallery.Draw();
         if (light != _gallery.Light)

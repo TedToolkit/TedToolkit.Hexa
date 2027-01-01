@@ -149,6 +149,8 @@ public readonly ref struct WindowScope
     public bool Cell() => Content.Cell();
     /// <inheritdoc cref="Ui.Tree"/>
     public ImGuiRaii.TreeNodeDisposable0 Tree(string label) => Content.Tree(label);
+    /// <inheritdoc cref="Ui.TreeView"/>
+    public TreeViewBuilder TreeView(string id, TreeViewState state) => Content.TreeView(id, state);
     /// <inheritdoc cref="Ui.Tabs"/>
     public ImGuiRaii.TabBarDisposable0 Tabs(string id) => Content.Tabs(id);
     /// <inheritdoc cref="Ui.Tab"/>
