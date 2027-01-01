@@ -21,7 +21,7 @@ if (snapshot == args.Length - 1 && snapshot >= 0)
 if (args.Contains("--viewport"))
 {
     var driver = args.Contains("--vulkan") ? "vulkan" : args.Contains("--d3d12") ? "direct3d12" : null;
-    new ModelWindow(driver).Run("Hexa Mesh Gallery", narrow ? NarrowWidth : WindowWidth, WindowHeight,
+    new ModelWindow(driver, args.Contains("--assembly")).Run("Hexa Mesh Gallery", narrow ? NarrowWidth : WindowWidth, WindowHeight,
         snapshot < 0 ? null : args[snapshot + 1]);
     return;
 }

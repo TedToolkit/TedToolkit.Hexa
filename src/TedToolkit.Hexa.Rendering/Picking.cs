@@ -42,7 +42,7 @@ internal readonly record struct Bounds(Vector3 Min, Vector3 Max)
 }
 
 // Preorder BVH with escape links for stackless, allocation-free traversal.
-internal sealed class BoundsTree
+internal sealed partial class BoundsTree
 {
     private struct Branch
     {
@@ -50,26 +50,31 @@ internal sealed class BoundsTree
         public int End, Item;
     }
 
+    private const int TrianglesPerLeaf = 8;
+    private readonly bool _triangles;
     private int _axis, _count;
     private readonly Comparison<int> _compare;
     internal int Capacity => _boxes.Length;
     private readonly Branch[] _branches;
     private Bounds[] _boxes;
-    private int[] _items;
+    private readonly int[] _items;
     private int[]? _parents;
     internal long Bytes => (long)_branches.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Branch>()
-        + (long)_boxes.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Bounds>() + (long)_items.Length * sizeof(int);
+        + (long)_boxes.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Bounds>() +
+        ((long)_items.Length + (_parents?.Length ?? 0)) * sizeof(int);
 
     internal void Freeze()
     {
         _boxes = [];
-        _items = [];
     }
 
-    internal BoundsTree(int size)
+    internal BoundsTree(int size, bool triangles = false)
     {
         _compare = Compare;
-        _branches = new Branch[checked(size * 2)];
+        _triangles = triangles;
+        int leaves = triangles ? (int)BitOperations.RoundUpToPowerOf2(
+            (uint)((size + TrianglesPerLeaf - 1) / TrianglesPerLeaf)) : size;
+        _branches = new Branch[checked(leaves * 2)];
         _boxes = new Bounds[size];
         _items = new int[size];
     }
@@ -95,11 +100,12 @@ internal sealed class BoundsTree
     private void Build(int first, int count)
     {
         ref var branch = ref _branches[_count++];
-        branch.Item = count == 1 ? _items[first] : -1;
+        bool split = count > (_triangles ? TrianglesPerLeaf : 1);
+        branch.Item = split ? -1 : _triangles ? first : _items[first];
         var box = _boxes[_items[first]];
         for (int i = 1; i < count; i++) box = box.Union(_boxes[_items[first + i]]);
         branch.Box = box;
-        if (count > 1)
+        if (split)
         {
             var span = box.Max - box.Min;
             _axis = span.X > span.Y ? 0 : 1;
@@ -109,7 +115,8 @@ internal sealed class BoundsTree
             Build(first, mid);
             Build(first + mid, count - mid);
         }
-        branch.End = _count;
+        // Only immutable triangle leaves use End as a range length.
+        branch.End = _triangles && !split ? count : _count;
     }
 
     // Only the movable scene tree needs back-links. Reuse the sort scratch space
@@ -155,6 +162,20 @@ internal sealed class BoundsTree
         }
     }
 
+    internal ReadOnlySpan<int> NextTriangles(ref int cursor, Vector3 origin, Vector3 direction, float far)
+    {
+        while (cursor < _count)
+        {
+            ref readonly var b = ref _branches[cursor++];
+            if (b.Item >= 0)
+            {
+                if (b.Box.Hits(origin, direction, far)) return _items.AsSpan(b.Item, b.End);
+            }
+            else if (!b.Box.Hits(origin, direction, far)) cursor = b.End;
+        }
+        return default;
+    }
+
     internal int Next(ref int cursor, Vector3 o, Vector3 d, float far)
     {
         while (cursor < _count)
@@ -180,7 +201,7 @@ internal sealed class TriangleIndex
         _points = new Vector3[vertices.Length];
         for (var i = 0; i < vertices.Length; i++) _points[i] = vertices[i].Position;
         _indices = indices.ToArray();
-        _tree = new BoundsTree(indices.Length / 3);
+        _tree = new BoundsTree(indices.Length / 3, triangles: true);
         for (int i = 0; i < indices.Length; i += 3)
         {
             var a = _points[indices[i]];
@@ -199,25 +220,28 @@ internal sealed class TriangleIndex
         normal = default;
         while (true)
         {
-            var t = _tree.Next(ref cursor, origin, direction, distance);
-            if (t < 0) return result;
-            var a = _points[_indices[3 * t]];
-            var ab = _points[_indices[3 * t + 1]] - a;
-            var ac = _points[_indices[3 * t + 2]] - a;
-            var p = Vector3.Cross(direction, ac);
-            var det = Vector3.Dot(ab, p);
-            if (det == 0) continue;
-            var s = origin - a;
-            var u = Vector3.Dot(s, p) / det;
-            if (u < 0 || u > 1) continue;
-            var q = Vector3.Cross(s, ab);
-            var v = Vector3.Dot(direction, q) / det;
-            if (v < 0 || u + v > 1) continue;
-            var hit = Vector3.Dot(ac, q) / det;
-            if (!(hit >= 0 && hit < distance)) continue;
-            result = t;
-            distance = hit;
-            normal = Vector3.Cross(ab, ac);
+            var candidates = _tree.NextTriangles(ref cursor, origin, direction, distance);
+            if (candidates.IsEmpty) return result;
+            foreach (int t in candidates)
+            {
+                var a = _points[_indices[3 * t]];
+                var ab = _points[_indices[3 * t + 1]] - a;
+                var ac = _points[_indices[3 * t + 2]] - a;
+                var p = Vector3.Cross(direction, ac);
+                var det = Vector3.Dot(ab, p);
+                if (det == 0) continue;
+                var s = origin - a;
+                var u = Vector3.Dot(s, p) / det;
+                if (u < 0 || u > 1) continue;
+                var q = Vector3.Cross(s, ab);
+                var v = Vector3.Dot(direction, q) / det;
+                if (v < 0 || u + v > 1) continue;
+                var hit = Vector3.Dot(ac, q) / det;
+                if (!(hit >= 0 && hit < distance)) continue;
+                result = t;
+                distance = hit;
+                normal = Vector3.Cross(ab, ac);
+            }
         }
     }
 }
@@ -230,14 +254,14 @@ public sealed partial class Scene
     private void MarkBounds(int index)
     {
         ref var node = ref _slots[index];
-        if (_index is null || _structureDirty || node.Queued || node.Mesh?.PickData is null) return;
+        if (_index is null || _structureDirty || node.Queued || node.Mesh?.HasBounds != true) return;
         node.Queued = true;
         node.Pending = _pendingBounds;
         _pendingBounds = index;
         ++_pendingCount;
     }
 
-    private BoundsTree PickIndex()
+    internal BoundsTree SpatialIndex()
     {
         if (_index is null || _structureDirty)
         {
@@ -247,10 +271,23 @@ public sealed partial class Scene
             {
                 ref var node = ref _slots[i];
                 node.Queued = false;
-                _index.Set(i, node.Mesh?.PickData is { } data ? data.Box.World(node.World) : Bounds.Empty);
+                _index.Set(i, node.Mesh is { HasBounds: true } data ? data.Box.World(node.World) : Bounds.Empty);
             }
             _index.Build(_end);
             _index.Track();
+            // Partition hidden leaves by their actual positions, then exclude
+            // them from the active bounds even on the first camera move.
+            if (ShownCount < _end - 1)
+            {
+                bool hidden = false;
+                for (int i = 1; i < _end; i++)
+                {
+                    if (_slots[i].Shown || _slots[i].Mesh?.HasBounds != true) continue;
+                    _index.Move(i, Bounds.Empty, false);
+                    hidden = true;
+                }
+                if (hidden) _index.Refit();
+            }
             _structureDirty = false;
             _pendingBounds = _pendingCount = 0;
         }
@@ -265,7 +302,7 @@ public sealed partial class Scene
                 ref var node = ref _slots[i];
                 node.Queued = false;
                 _pendingBounds = node.Pending;
-                var box = node.Shown && node.Mesh?.PickData is { } data ? data.Box.World(node.World) : Bounds.Empty;
+                var box = node.Shown && node.Mesh is { HasBounds: true } data ? data.Box.World(node.World) : Bounds.Empty;
                 _index.Move(i, box, !bulk);
             }
             if (bulk) _index.Refit();
@@ -282,7 +319,7 @@ public sealed partial class Scene
         if (!(direction.LengthSquared() > 0) || !float.IsFinite(direction.LengthSquared()))
             throw new ArgumentException("A ray requires a finite direction.", nameof(direction));
         Resolve();
-        var index = PickIndex();
+        var index = SpatialIndex();
         direction = Vector3.Normalize(direction);
         var cursor = 0;
         PickHit? best = null;

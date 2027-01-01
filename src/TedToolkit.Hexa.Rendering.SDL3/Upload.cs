@@ -14,6 +14,7 @@ internal sealed class GpuMesh : Mesh
         HasUV = textured;
         Count = (uint)indices.Length;
         if (pickable) EnablePicking(vertices, indices);
+        else SetBounds(vertices);
     }
     internal SDLGPUBufferPtr Vertices, Indices;
     internal uint Count;

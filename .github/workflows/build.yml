@@ -45,6 +45,10 @@ jobs:
         run: dotnet run --project tests/TedToolkit.Hexa.UI.Checks -c Release --no-build
       - name: Check mesh ownership, invalidation and per-frame allocations
         run: dotnet run --project tests/TedToolkit.Hexa.Rendering.Checks -c Release --no-build
+      - name: Guard scene scaling, culling and allocation budgets
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --assembly
+      - name: Guard command counts and steady-state CPU submission
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --cpu
       - name: Verify UI package contents and dependency direction
         run: ./build/verify-ui-packages.ps1 -IncludeOptional
 

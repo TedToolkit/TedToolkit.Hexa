@@ -7,26 +7,20 @@ namespace TedToolkit.Hexa.Rendering.SDL3;
 
 // Eight float4 attributes. Transforms are affine, with translation in W.
 [StructLayout(LayoutKind.Sequential)]
-internal struct Instance
+internal readonly struct Instance
 {
-    private Vector4 _x, _y, _z, _nx, _ny, _nz, _color, _factors;
+    private readonly Vector4 _x, _y, _z, _nx, _ny, _nz, _color, _factors;
 
-    internal void Set(in MeshDraw draw, int token)
+    internal Instance(in MeshDraw draw, int token)
     {
         var m = draw.Transform;
-        var x = new Vector4(m.M11, m.M21, m.M31, m.M41);
-        var y = new Vector4(m.M12, m.M22, m.M32, m.M42);
-        var z = new Vector4(m.M13, m.M23, m.M33, m.M43);
-        if (x != _x || y != _y || z != _z || _factors.Z == 0)
-        {
-            _x = x;
-            _y = y;
-            _z = z;
-            if (!Matrix4x4.Invert(m, out var inv)) inv = Matrix4x4.Identity;
-            _nx = new(inv.M11, inv.M12, inv.M13, 0);
-            _ny = new(inv.M21, inv.M22, inv.M23, 0);
-            _nz = new(inv.M31, inv.M32, inv.M33, 0);
-        }
+        _x = new(m.M11, m.M21, m.M31, m.M41);
+        _y = new(m.M12, m.M22, m.M32, m.M42);
+        _z = new(m.M13, m.M23, m.M33, m.M43);
+        if (!Matrix4x4.Invert(m, out var inv)) inv = Matrix4x4.Identity;
+        _nx = new(inv.M11, inv.M12, inv.M13, 0);
+        _ny = new(inv.M21, inv.M22, inv.M23, 0);
+        _nz = new(inv.M31, inv.M32, inv.M33, 0);
         var surface = draw.Material;
         _color = new(surface.BaseColor, surface.IsPhysical ? 1 : 0);
         _factors = new(surface.Metallic, surface.Roughness, token, surface.Maps is null ? 0 : 1);
@@ -39,8 +33,7 @@ public sealed unsafe partial class GpuTarget
     {
         internal GpuMesh Mesh = null!;
         internal GpuMaps Maps = null!;
-        internal int Index, Count;
-        internal Instance[] Stream = [];
+        internal int Index, Count, BufferBytes;
         internal int[] Commands = [];
         internal SDLGPUBufferPtr Buffer;
         internal readonly List<int> Changes = new();
@@ -51,7 +44,6 @@ public sealed unsafe partial class GpuTarget
     {
         public Batch? Batch;
         public int Offset;
-        public long Stamp;
     }
 
     private readonly record struct Range(Batch Batch, int First, int Count);
@@ -63,9 +55,27 @@ public sealed unsafe partial class GpuTarget
     private readonly List<Range> _ranges = new();
     private Location[] _locations = [];
     private int _count, _capacity;
-    private long _stamp;
     private bool _retry;
     private SDLGPUTransferBufferPtr _transfer;
+
+    /// <summary>Reserved instance buffer bytes, including reusable empty batches.</summary>
+    public long InstanceCapacityBytes { get; private set; }
+
+    /// <summary>Reserved upload buffer bytes, excluding driver-managed cycling.</summary>
+    public long TransferCapacityBytes => (long)_capacity * sizeof(Instance);
+
+    /// <summary>Retained managed index and change arrays for instance submission.</summary>
+    public long BatchStorageBytes
+    {
+        get
+        {
+            long bytes = (long)_locations.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Location>()
+                + (long)_ranges.Capacity * System.Runtime.CompilerServices.Unsafe.SizeOf<Range>();
+            foreach (var batch in _batches) bytes += ((long)batch.Commands.Length + batch.Changes.Capacity) * sizeof(int);
+            foreach (var batch in _spares) bytes += ((long)batch.Commands.Length + batch.Changes.Capacity) * sizeof(int);
+            return bytes;
+        }
+    }
 
     /// <summary>Indexed draws in the last geometry pass.</summary>
     public int DrawCalls => _batches.Count;
@@ -75,7 +85,7 @@ public sealed unsafe partial class GpuTarget
     public long InstanceUploads { get; private set; }
     /// <summary>Total contiguous instance ranges copied to the GPU.</summary>
     public long InstanceRanges { get; private set; }
-    /// <summary>Total instances encoded, excluding internal moves between slots.</summary>
+    /// <summary>Total final instance records packed into mapped transfer memory.</summary>
     public long InstancesEncoded { get; private set; }
 
     private void Prepare(ReadOnlySpan<MeshDraw> draws)
@@ -90,22 +100,21 @@ public sealed unsafe partial class GpuTarget
 
         // A command may move more than once while a frame is being assembled.
         // Encode its final state just once, after all edits have been applied.
-        ++_stamp;
         if (rebuild)
         {
-            for (int i = 0; i < draws.Length; i++) Encode(i, draws[i]);
+            for (int i = 0; i < draws.Length; i++) Assign(i, draws[i]);
         }
         else
         {
             foreach (int i in ChangedCommands)
-                if (i < draws.Length && _locations[i].Stamp != _stamp) Encode(i, draws[i]);
+                if (i < draws.Length) Assign(i, draws[i]);
         }
         _count = draws.Length;
-        Flush();
+        Flush(draws);
         _retry = false;
     }
 
-    private void Encode(int command, in MeshDraw draw)
+    private void Assign(int command, in MeshDraw draw)
     {
         var mesh = (GpuMesh)draw.Mesh;
         var maps = (GpuMaps?)draw.Material.Maps ?? _device.White;
@@ -123,10 +132,9 @@ public sealed unsafe partial class GpuTarget
                 _groups.Add((mesh, maps), batch);
                 _batches.Add(batch);
             }
-            if (batch.Count == batch.Stream.Length)
+            if (batch.Count == batch.Commands.Length)
             {
                 int size = Math.Max(4, checked(batch.Count * 2));
-                Array.Resize(ref batch.Stream, size);
                 Array.Resize(ref batch.Commands, size);
                 batch.Growing = true;
             }
@@ -134,9 +142,6 @@ public sealed unsafe partial class GpuTarget
             location.Offset = batch.Count++;
             batch.Commands[location.Offset] = command;
         }
-        location.Stamp = _stamp;
-        batch.Stream[location.Offset].Set(draw, command + 1);
-        InstancesEncoded++;
         Mark(batch, location.Offset);
     }
 
@@ -157,7 +162,6 @@ public sealed unsafe partial class GpuTarget
             int moved = batch.Commands[last];
             _locations[moved].Offset = location.Offset;
             batch.Commands[location.Offset] = moved;
-            batch.Stream[location.Offset] = batch.Stream[last];
             Mark(batch, location.Offset);
         }
         location = default;
@@ -178,7 +182,10 @@ public sealed unsafe partial class GpuTarget
         if (batch.Count == 0) return;
         if (batch.Growing)
         {
-            var next = _device.CreateBuffer(SDLGPUBufferUsageFlags.Vertex, checked(batch.Stream.Length * sizeof(Instance)));
+            int size = checked(batch.Commands.Length * sizeof(Instance));
+            var next = _device.CreateBuffer(SDLGPUBufferUsageFlags.Vertex, size);
+            InstanceCapacityBytes += size - batch.BufferBytes;
+            batch.BufferBytes = size;
             if (!batch.Buffer.IsNull) SDL.ReleaseGPUBuffer(_device.Handle, batch.Buffer);
             batch.Buffer = next;
             batch.Growing = false;
@@ -196,7 +203,7 @@ public sealed unsafe partial class GpuTarget
         }
     }
 
-    private void Flush()
+    private void Flush(ReadOnlySpan<MeshDraw> draws)
     {
         foreach (var batch in _pending)
         {
@@ -227,8 +234,9 @@ public sealed unsafe partial class GpuTarget
         int offset = 0;
         foreach (var range in _ranges)
         {
-            range.Batch.Stream.AsSpan(range.First, range.Count).CopyTo(new Span<Instance>((Instance*)mapped + offset, range.Count));
-            offset += range.Count;
+            // The retained commands are the source of truth. Never read write-combined memory.
+            foreach (int index in range.Batch.Commands.AsSpan(range.First, range.Count))
+                ((Instance*)mapped)[offset++] = new Instance(draws[index], index + 1);
         }
         SDL.UnmapGPUTransferBuffer(_device.Handle, _transfer);
 
@@ -253,6 +261,7 @@ public sealed unsafe partial class GpuTarget
         }
         SDL.EndGPUCopyPass(pass);
         Check(SDL.SubmitGPUCommandBuffer(commands));
+        InstancesEncoded += count;
         InstanceUploads++;
         InstanceRanges += _ranges.Count;
         InstanceBytes += source.Offset;
@@ -271,6 +280,7 @@ public sealed unsafe partial class GpuTarget
         _locations = [];
         if (!_transfer.IsNull) SDL.ReleaseGPUTransferBuffer(_device.Handle, _transfer);
         _transfer = default;
+        InstanceCapacityBytes = 0;
         _count = _capacity = 0;
     }
 

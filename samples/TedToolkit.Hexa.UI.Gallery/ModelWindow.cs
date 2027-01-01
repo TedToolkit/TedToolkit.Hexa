@@ -3,7 +3,7 @@ using TedToolkit.Hexa.Rendering;
 
 namespace TedToolkit.Hexa.UI.Gallery;
 
-internal sealed class ModelWindow(string? driver) : GpuWindow
+internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
 {
     private const int Fasteners = 8;
     private const float BoltCircle = 1.11f;
@@ -14,7 +14,12 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
     private static readonly Vector4 Enamel = new(0.18f, 0.72f, 0.7f, 1);
     private static readonly Vector4 Canvas = new(0.103f, 0.136f, 0.19f, 1);
     private static readonly OrbitCamera Home = new() { Target = new(0, -0.21f, 0), Distance = 3.9f, Pitch = 0.62f, Yaw = 0.38f };
+    private const int Columns = 64;
+    private const float Pitch = 0.48f;
+    private static readonly OrbitCamera FieldCamera = new() { Target = new(0, 0.2f, 0), Distance = 3, Pitch = 1, Yaw = 0.27f };
     private readonly Scene _scene = new();
+    private Scene? _field;
+    private bool _assembly = assembly, _culling = true;
     private SceneNode _body, _sleeve, _fasteners;
     private readonly SceneNode[] _bolts = new SceneNode[Fasteners], _washers = new SceneNode[Fasteners];
     private SceneNode? _selected;
@@ -70,8 +75,9 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
             _washers[i] = station.Add(washer).Position(BoltCircle, 0, 0);
             _bolts[i] = station.Add(bolt).Position(BoltCircle, 0, 0);
         }
-        _selected = _bolts[^1];
-        _status = $"HEXA    /    3D       Flange assembly    /    {Device.Driver}    /    {Device.UploadCount} mesh uploads";
+        if (_assembly) _panel.Camera = FieldCamera;
+        else _selected = _bolts[^1];
+        _status = $"HEXA    /    3D       Scene inspector    /    {Device.Driver}    /    {Device.UploadCount} mesh uploads";
     }
 
     protected override bool Draw()
@@ -80,14 +86,18 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
         window.Text(_status, Enamel);
         using (var row = window.Row())
         {
-            row.CheckBox("Bolts", ref _showFasteners);
-            row.CheckBox("Lift", ref _exploded);
+            if (row.CheckBox("4,096 bolts", ref _assembly))
+            {
+                _panel.Camera = _assembly ? FieldCamera : Home;
+                _selected = null;
+            }
+            row.CheckBox("Cull", ref _culling);
             row.CheckBox("Ortho", ref _panel.Camera.Orthographic);
             row.CheckBox("AA", ref _smooth);
-            row.CheckBox("PBR", ref _physical);
             if (row.Button("Reset").Clicked())
             {
-                _panel.Camera = Home;
+                _panel.Camera = _assembly ? FieldCamera : Home;
+                _culling = true;
                 _roughness = 0.27f;
                 _fill = 4;
                 _exploded = false;
@@ -95,25 +105,54 @@ internal sealed class ModelWindow(string? driver) : GpuWindow
                 _selected = null;
             }
         }
+        if (!_assembly)
+        {
+            using var row = window.Row();
+            row.CheckBox("Bolts", ref _showFasteners);
+            row.CheckBox("Lift", ref _exploded);
+            row.CheckBox("PBR", ref _physical);
+            row.CheckBox("Maps", ref _texture);
+        }
         using (var grid = window.Grid(2))
         {
-            using (grid.Cell()) window.Slider("Roughness").Range(0f, 1f).Disabled(!_physical).Draw(ref _roughness);
-            using (grid.Cell()) window.Slider("Fill").Range(0f, 20f).Disabled(!_physical).Draw(ref _fill);
+            if (!_assembly) using (grid.Cell()) window.Slider("Roughness").Range(0f, 1f).Disabled(!_physical).Draw(ref _roughness);
+            using (grid.Cell()) window.Slider("Fill").Range(0f, 20f).Disabled(!_assembly && !_physical).Draw(ref _fill);
         }
         using (var row = window.Row())
         {
-            row.CheckBox("Maps", ref _texture);
             row.CheckBox("IBL", ref _ibl);
             row.Text("Click to select    /    Drag to orbit    /    Scroll to zoom");
         }
-        using var view = window.Viewport(_panel).Environment(_ibl ? _studio : null)
-            .Background(Canvas).Supersample(_smooth).Draw();
-        if (_physical) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));
-        UpdateAssembly();
-        if (view.Clicked()) _selected = view.Pick(_scene)?.Node;
-        view.Draw(_scene);
-        if (_selected is { IsVisible: true } node) view.Outline(node).Draw();
+        if (!_assembly) UpdateAssembly();
+        var scene = _assembly ? _field ??= CreateField(_bolts[0].Mesh!) : _scene;
+        var size = window.Available;
+        long before = _panel.InstanceBytes;
+        using (var view = window.Viewport(_panel).Environment(_ibl ? _studio : null)
+            .Size(size.X, size.Y - 2 * window.LineHeight).Culling(_culling)
+            .Background(Canvas).Supersample(_smooth).Draw())
+        {
+            if (_physical || _assembly) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));
+            if (view.Clicked()) _selected = view.Pick(scene)?.Node;
+            view.Draw(scene);
+            if (_selected is { IsVisible: true } node) view.Outline(node).Draw();
+        }
+        Span<byte> stats = stackalloc byte[128];
+        if (System.Text.Unicode.Utf8.TryWrite(stats,
+            $"Visible {_panel.VisibleParts}    Culled {_panel.CulledParts}    Boxes {_panel.BoundsVisited}    Upload {_panel.InstanceBytes - before} B",
+            out int length)) window.Text(stats[..length], Enamel);
         return false;
+    }
+
+    private static Scene CreateField(Mesh bolt)
+    {
+        var field = new Scene(Columns * Columns);
+        var brass = Material.Metal(new(0.96f, 0.59f, 0.19f));
+        const float center = (Columns - 1) * 0.5f;
+        for (int z = 0; z < Columns; z++)
+        for (int x = 0; x < Columns; x++)
+            field.Add(bolt).Position((x - center) * Pitch, 0, (z - center) * Pitch)
+                .Material(x == z ? brass : Stainless);
+        return field;
     }
 
     private void UpdateAssembly()

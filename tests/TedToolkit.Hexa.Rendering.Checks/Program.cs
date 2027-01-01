@@ -12,6 +12,7 @@ Reject<ArgumentOutOfRangeException>(() => Mesh.Validate(triangle, [0, 1, 3]));
 Reject<ArgumentException>(() => Mesh.Validate([default], [0, 0, 0]));
 
 var device = new object();
+FrustumChecks.Run(device);
 VerifyHierarchy(device, triangle, indices);
 VerifyUpdates(device, triangle, indices);
 using var body = new TestMesh(device);
@@ -129,7 +130,7 @@ static void VerifyUpdates(object owner, Vertex[] vertices, uint[] elements)
     Check(leaf.Position == Vector3.One && leaf.Scale == new Vector3(2));
     void Draw(TestTarget target, SceneNode outline = default, bool extra = false)
     {
-        using var frame = target.Begin(240, 128, Matrix4x4.Identity, Vector4.Zero);
+        using var frame = target.Begin(240, 128, Matrix4x4.Identity, Vector4.Zero, culling: false);
         frame.Draw(scene);
         if (extra) frame.Mesh(mesh).Draw(Transform.Identity.Translate(2, 0, 0));
         if (outline.IsAlive) frame.Outline(outline).Draw();
@@ -183,7 +184,7 @@ static void VerifyUpdates(object owner, Vertex[] vertices, uint[] elements)
     Check(fast.Count == 1026 && !tail.IsAlive && fast.Selection.First != 0);
     Draw(fast, tail);
     Check(fast.Selection.First == 0);
-    using (var frame = fast.Begin(240, 128, Matrix4x4.Identity, Vector4.Zero))
+    using (var frame = fast.Begin(240, 128, Matrix4x4.Identity, Vector4.Zero, culling: false))
     {
         var matrix = Matrix4x4.CreateTranslation(2, 0, 0);
         var builder = frame.Mesh(mesh).Transform(matrix);
@@ -255,7 +256,7 @@ static void VerifyHierarchy(object owner, Vertex[] vertices, uint[] elements)
         }
         frame.Outline(root).Draw();
     }
-    Check(panel.Count == 2 && panel.Selection == (1, 1, 4f));
+    Check(panel.Count == 1 && panel.CulledParts == 1 && panel.Selection == (1, 1, 4f));
     using var otherPanel = new TestTarget(owner);
     foreach (bool ortho in new[] { false, true })
     {

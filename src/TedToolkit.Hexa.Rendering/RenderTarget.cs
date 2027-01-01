@@ -30,12 +30,19 @@ public abstract partial class RenderTarget : IDisposable
     /// <summary>Associate the panel with the device that owns its meshes.</summary>
     protected RenderTarget(object owner) => _owner = owner ?? throw new ArgumentNullException(nameof(owner));
 
+    /// <summary>Retained managed command, lookup, change, light and transform array payloads.</summary>
+    public long CommandStorageBytes =>
+        (long)_draws.Capacity * Unsafe.SizeOf<MeshDraw>() +
+        ((long)_locations.Length + _changes.Capacity) * sizeof(int) +
+        (long)_lights.Length * Unsafe.SizeOf<Light>() +
+        (long)_stack.Capacity * Unsafe.SizeOf<(Matrix4x4, long)>();
+
     /// <summary>Successful render passes, excluding texture reuse.</summary>
     public long PassCount { get; private set; }
 
     /// <summary>Begin one set of declarations. Closing the scope renders changes immediately.</summary>
     public RenderFrame Begin(int width, int height, scoped in Matrix4x4 camera, Vector4 background, Lighting? lighting = null,
-        PanelPointer? pointer = null)
+        PanelPointer? pointer = null, bool culling = true)
     {
         if (_disposed) throw new ObjectDisposedException(GetType().Name);
         if (_active) throw new InvalidOperationException("Close the previous frame first.");
@@ -65,6 +72,8 @@ public abstract partial class RenderTarget : IDisposable
         _camera = camera;
         _background = background;
         _submitted = false;
+        _culling = culling;
+        _visits = _leaves = VisibleParts = CulledParts = 0;
         CommandsVisited = 0;
         _count = 0;
         _active = true;

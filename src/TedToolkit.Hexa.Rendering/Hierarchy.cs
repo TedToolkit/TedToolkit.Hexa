@@ -13,31 +13,59 @@ public sealed partial class Scene
         public Matrix4x4 World;
         public Material Surface;
         public Mesh? Mesh;
-        public bool Visible, Shown, Dirty, Queued, Edited;
+        public bool Visible, Shown, Dirty, Queued, Edited, Counted;
     }
 
     // Index zero is the implicit root. Free slots reuse Next.
-    private Slot[] _slots = [new Slot { World = Matrix4x4.Identity, Shown = true }];
+    private Slot[] _slots;
     private int _free, _end = 1;
     private uint _generation;
     private bool _structureDirty;
-    private readonly List<int> _pending = new();
-    private int[] _journal = new int[16];
+    private readonly List<int> _pending;
+    private int[] _journal;
     private long _earliest;
 
+    /// <summary>Create an empty scene that grows as parts are added.</summary>
+    public Scene() : this(0) { }
+
+    /// <summary>Reserve slots for the expected number of groups and parts.</summary>
+    public Scene(int capacity)
+    {
+        if (capacity < 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+        _slots = new Slot[checked(capacity + 1)];
+        _slots[0] = new Slot { World = Matrix4x4.Identity, Shown = true };
+        _journal = new int[Math.Max(16, checked(_slots.Length * 2))];
+        _pending = new List<int>(capacity);
+    }
+
+    /// <summary>Array payload for nodes, pending edits and the panel replay journal.</summary>
+    public long StorageBytes => (long)_slots.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Slot>() +
+        ((long)_pending.Capacity + _journal.Length) * sizeof(int);
+
+    /// <summary>Shared spatial index array payload, excluding mesh-local triangle data.</summary>
+    public long SpatialIndexBytes => _index?.Bytes ?? 0;
+
+    internal int ShownCount { get; private set; }
     internal long Version { get; private set; }
     internal long Membership { get; private set; }
     internal int Capacity => _slots.Length;
     internal int First => _slots[0].First;
     internal bool CanReplay(long version) => version >= _earliest;
-    internal int Change(long version) => _journal[(int)(version & (_journal.Length - 1))];
+    internal int Change(long version) => _journal[(int)(version % _journal.Length)];
 
     /// <summary>World matrices resolved since creation, including invisible descendants.</summary>
     public long WorldUpdates { get; private set; }
 
     private void Publish(int index)
     {
-        _journal[(int)(Version & (_journal.Length - 1))] = index;
+        ref var slot = ref _slots[index];
+        bool counted = slot.Shown && slot.Mesh is not null;
+        if (counted != slot.Counted)
+        {
+            slot.Counted = counted;
+            ShownCount += counted ? 1 : -1;
+        }
+        _journal[(int)(Version % _journal.Length)] = index;
         _earliest = Math.Max(_earliest, ++Version - _journal.Length);
     }
 
@@ -145,6 +173,7 @@ public sealed partial class Scene
                 continue;
             }
             var parent = node.Parent;
+            node.Shown = false;
             Publish(index);
             node = new Slot { Next = _free };
             _free = index;
@@ -160,7 +189,7 @@ public sealed partial class Scene
         if (mesh?.IsDisposed == true) throw new ObjectDisposedException(nameof(mesh));
         ref var node = ref _slots[index];
         if (ReferenceEquals(node.Mesh, mesh)) return;
-        if ((node.Mesh?.PickData is null) != (mesh?.PickData is null)) _structureDirty = true;
+        if (node.Mesh?.HasBounds != mesh?.HasBounds) _structureDirty = true;
         if (node.Mesh is null || mesh is null) Membership++;
         node.Mesh = mesh;
         Queue(index, false);

@@ -1,0 +1,192 @@
+using System.Numerics;
+using System.Runtime.CompilerServices;
+using TedToolkit.Hexa.Rendering;
+
+internal static class FrustumChecks
+{
+    private const float Half = 0.25f;
+
+    private sealed class Probe(object device) : RenderTarget(device)
+    {
+        internal readonly List<SceneNode> Nodes = [];
+        internal int First, Last;
+        protected override void Resize(int width, int height) { }
+        protected override void Release() { }
+        protected override void Render(in Matrix4x4 camera, Vector4 background, ReadOnlySpan<MeshDraw> draws)
+        {
+            Nodes.Clear();
+            foreach (ref readonly var draw in draws) Nodes.Add(draw.Node);
+        }
+        protected override void Composite(int first, int last, Vector4 color, float width)
+            => (First, Last) = (first, last);
+
+        internal void Draw(Scene scene, in Matrix4x4 camera, SceneNode selection = default,
+            bool cull = true, Matrix4x4? pose = null)
+        {
+            using var view = Begin(640, 480, camera, Vector4.Zero, culling: cull);
+            using (view.Transform(pose ?? Matrix4x4.Identity)) view.Draw(scene);
+            if (selection.IsAlive) view.Outline(selection).Draw();
+        }
+    }
+
+    internal static void Run(object owner)
+    {
+        using var box = new TestMesh(owner);
+        box.Index([new(new(-Half), Vector3.UnitZ), new(new(Half), Vector3.UnitZ),
+            new(new(Half, -Half, Half), Vector3.UnitZ)], [0, 1, 2]);
+        using var unknown = new TestMesh(owner);
+        using var panel = new Probe(owner);
+        var scene = new Scene();
+        var part = scene.Add(box);
+        var identity = Matrix4x4.Identity;
+        foreach (var axis in new[] { Vector3.UnitX, Vector3.UnitY, Vector3.UnitZ })
+        foreach (int sign in new[] { -1, 1 })
+        {
+            var edge = new Vector3(0, 0, 0.5f) + axis * sign * (axis.Z == 0 ? 1 + Half : 0.5f + Half);
+            part.Position = edge;
+            panel.Draw(scene, identity, part);
+            Check(panel.VisibleParts == 1 && panel.First == 1);
+            part.Position += axis * sign * 0.01f;
+            panel.Draw(scene, identity, part);
+            Check(panel.CulledParts == 1 && panel.First == 0);
+        }
+        panel.Draw(scene, identity, part, false);
+        Check(panel.VisibleParts == 1 && panel.BoundsVisited == 0);
+        panel.Draw(scene, identity, part);
+        Check(panel.CulledParts == 1);
+        part.Mesh = unknown;
+        panel.Draw(scene, identity, part);
+        Check(panel.VisibleParts == 1 && panel.First == 1);
+        part.Mesh = null;
+        panel.Draw(scene, identity, part);
+        Check(panel.VisibleParts == 0 && panel.CulledParts == 0);
+        part.Mesh = box;
+        part.Position = new(4, 0, 0.5f);
+        panel.Draw(scene, identity, part, pose: Matrix4x4.CreateTranslation(-4, 0, 0));
+        Check(panel.First == 1);
+        panel.Draw(scene, identity, part);
+        Check(panel.First == 0 && part.IsVisible);
+        panel.Draw(scene, Matrix4x4.CreateTranslation(-4, 0, 0), part);
+        Check(panel.First == 1 && panel.Nodes[0] == part);
+
+        CompareViews(owner, box);
+        CheckTriangles(owner);
+        Console.WriteLine("Frustum planes, two moving views, group selection and original triangle indices passed.");
+    }
+
+    private static void CompareViews(object owner, Mesh box)
+    {
+        var scene = new Scene(200);
+        var root = scene.Group();
+        var group = root.Group();
+        var parts = new SceneNode[192];
+        for (int i = 0; i < parts.Length; i++)
+            parts[i] = (i % 3 == 0 ? root : group).Add(box).Position(i % 16 - 8, i / 16 - 6, i % 5);
+        using var a = new Probe(owner);
+        using var b = new Probe(owner);
+        for (int frame = 0; frame < 100; ++frame)
+        {
+            float t = frame * 0.17f;
+            group.Position = new(MathF.Sin(t), 0, 0);
+            group.Rotation = Quaternion.CreateFromYawPitchRoll(t, 0.3f, 0);
+            group.Scale = new(-1.2f, 0.8f, 1);
+            group.Visible = frame % 11 != 1;
+            parts[frame].Visible = frame % 3 != 1;
+            if (frame == 30)
+            {
+                parts[1].Remove();
+                parts[1] = group.Add(box).Position(0, 0, 2);
+            }
+            if (frame == 42) parts[2].Reparent(root);
+
+            var eye = new Vector3(MathF.Cos(t) * 7, 3, MathF.Sin(t) * 7);
+            var view = Matrix4x4.CreateLookAt(eye, Vector3.Zero, Vector3.UnitY);
+            Verify(a, view * Matrix4x4.CreatePerspectiveFieldOfView(0.8f, 1.2f, 1, 12), group);
+            if (frame % 5 == 0) Verify(b, view * Matrix4x4.CreateOrthographic(6, 4, 2, 10), root);
+        }
+
+        void Verify(Probe panel, Matrix4x4 camera, SceneNode selected)
+        {
+            panel.Draw(scene, camera, selected);
+            int shown = 0;
+            foreach (var node in parts)
+            {
+                bool visible = panel.Nodes.Contains(node);
+                if (!node.IsVisible) { Check(!visible); continue; }
+                shown++;
+                float slack = ClipMargin(node.WorldMatrix, camera);
+                Check(visible ? slack >= -0.0002f : slack < 0);
+            }
+            Check(panel.Nodes.Count == panel.VisibleParts && panel.Nodes.Distinct().Count() == panel.VisibleParts);
+            Check(panel.CulledParts + panel.VisibleParts == shown);
+            for (int i = 0; i < panel.Nodes.Count; i++)
+                Check((i + 1 >= panel.First && i + 1 <= panel.Last) ==
+                    (selected == root || panel.Nodes[i].Parent == selected));
+        }
+    }
+
+    // Independent reference. Enclose all eight transformed corners, then project
+    // the new box's corners and retain the largest signed distance to each plane.
+    private static float ClipMargin(in Matrix4x4 world, in Matrix4x4 camera)
+    {
+        Vector3 min = new(float.PositiveInfinity), max = new(float.NegativeInfinity);
+        for (int i = 0; i < 8; i++)
+        {
+            var p = Vector3.Transform(Corner(i, new(-Half), new(Half)), world);
+            min = Vector3.Min(min, p);
+            max = Vector3.Max(max, p);
+        }
+        Span<float> margins = stackalloc float[6];
+        margins.Fill(float.NegativeInfinity);
+        for (int i = 0; i < 8; i++)
+        {
+            var p = Vector4.Transform(new Vector4(Corner(i, min, max), 1), camera);
+            margins[0] = MathF.Max(margins[0], p.W + p.X);
+            margins[1] = MathF.Max(margins[1], p.W - p.X);
+            margins[2] = MathF.Max(margins[2], p.W + p.Y);
+            margins[3] = MathF.Max(margins[3], p.W - p.Y);
+            margins[4] = MathF.Max(margins[4], p.Z);
+            margins[5] = MathF.Max(margins[5], p.W - p.Z);
+        }
+        float result = float.PositiveInfinity;
+        foreach (float margin in margins) result = MathF.Min(result, margin);
+        return result;
+
+        static Vector3 Corner(int i, Vector3 lo, Vector3 hi) =>
+            new((i & 1) == 0 ? lo.X : hi.X, (i & 2) == 0 ? lo.Y : hi.Y, (i & 4) == 0 ? lo.Z : hi.Z);
+    }
+
+    private static void CheckTriangles(object owner)
+    {
+        const int count = 1024;
+        var vertices = new Vertex[count * 3];
+        var indices = new uint[vertices.Length];
+        for (int i = 0; i < count; ++i)
+        {
+            int x = (count - i) * 2;
+            vertices[3 * i] = new(new(x, 0, 0), Vector3.UnitZ);
+            vertices[3 * i + 1] = new(new(x + 1, 0, 0), Vector3.UnitZ);
+            vertices[3 * i + 2] = new(new(x, 1, 0), Vector3.UnitZ);
+        }
+        for (uint i = 0; i < indices.Length; ++i) indices[i] = i;
+        using var mesh = new TestMesh(owner);
+        mesh.Index(vertices, indices);
+        Check(mesh.PickBytes <= count * 64L);
+        var scene = new Scene();
+        var part = scene.Add(mesh);
+        part.Scale = new(-1, 1, 1);
+        using var panel = new Probe(owner);
+        panel.Draw(scene, Matrix4x4.Identity);
+        Check(panel.CulledParts == 1);
+        for (int i = 0; i < count; ++i)
+        {
+            var hit = scene.Pick(new(-(count - i) * 2 - 0.25f, 0.25f, 1), -Vector3.UnitZ);
+            Check(hit is { Distance: 1 } value && value.Triangle == i && value.Node == part);
+        }
+    }
+
+    private static void Check(bool ok, [CallerArgumentExpression(nameof(ok))] string? expression = null)
+    {
+        if (!ok) throw new InvalidOperationException(expression);
+    }
+}

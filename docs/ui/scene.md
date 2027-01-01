@@ -1,5 +1,7 @@
 # Scene, resources and GPU submission
 
+See [frustum culling and large assemblies](culling.md) for camera changes, storage and regression gates.
+
 ## P0 and P1 submission contract
 
 Keep one `Scene` for an assembly. Add parts once, then edit their state
@@ -50,7 +52,8 @@ Calling `.Transform(matrix)` explicitly captures a value for the builder.
    retained history takes a fresh snapshot. Editors can pick before drawing.
 2. Keep a dense visible command list and slot-to-command lookup per panel.
    Unchanged leading scenes check the journal cursor in constant time with
-   respect to object count. Camera and lighting changes reuse this list.
+   respect to object count. Lighting changes reuse the list.
+   Camera changes update its membership through the shared bounds tree.
    Resource retirement forces validation before reuse. Public commands
    outside the cached scene keep normal declaration semantics.
 3. Retain the mapping from command to batch and from batch position to
@@ -67,8 +70,8 @@ Calling `.Transform(matrix)` explicitly captures a value for the builder.
    Warmed loops must allocate zero managed bytes on the rendering thread.
 
 Initialization, growth, switching scenes, changing an enclosing pose,
-recovering lost journal history and rebuilding pick topology can take
-linear work. GPU rasterization still depends on visible geometry. Timings
+and recovering lost journal history can take linear work.
+Structural edits can also require sorting to rebuild the shared index. GPU rasterization still depends on visible geometry. Timings
 for a recording target exclude actual GPU encoding and transfer.
 
 ## Design and contract
@@ -229,15 +232,16 @@ One panel can outline one visible subtree at a time. The last outline
 declaration wins. Submit the tracked scene once in that view. The shader
 uses an internal ordinal in an R32F attachment and an eight-neighbor
 inner edge. A leaf selection change reuses depth-tested color and token images.
-A group selection visits its subtree to compute a token interval and caches
-it until membership changes. If a swap split a group across the command
+A single root covers the whole command range. Other group selections
+inspect visible commands and their ancestry to compute a token interval,
+cached until membership changes. If a swap split a group across the command
 list, the first group outline can move commands and redraw geometry.
 The composite also runs after each geometry pass. Each panel retains
 four attachments at four bytes per physical sample each, excluding backend
 padding. Supersampling doubles each dimension.
 
 The CPU pick array payload is reported by `mesh.PickBytes`. The scene index
-builds lazily on the first query and rebuilds after structural edits.
+builds on the first culled draw or pick and rebuilds after structural edits.
 The next query updates changed leaves and their ancestors. Many moving
 leaves switch to one bottom-up refit.
 Warm up both drawing and picking at the intended maximum size.

@@ -97,7 +97,8 @@ with `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --vi
 Add `--d3d12` or `--vulkan` to request that driver. By default SDL selects
 the driver. The host can also save a hidden GPU frame with
 `--snapshot assembly.png`. On a headless build agent run the portable
-checks instead.
+checks instead. Add `--assembly` to start the [4,096-bolt field](culling.md)
+and inspect visibility and transfer counters as the camera moves.
 
 The flange, sleeve, bolt and washer use four uploads. Eight placements of
 each fastener give 18 parts in four indexed draws. Each compatible mesh
@@ -181,7 +182,8 @@ The same [lighting functions](../../src/TedToolkit.Hexa.Rendering.SDL3/Shaders/L
 are compiled with HLSL and embedded into Metal source. The CPU sends the
 active light count, environment, exposure and packed emitters as a fragment
 uniform block once per changed pass. A second vertex stream holds 128 bytes per instance.
-A camera change reuses that stream. A pose or material edit
+A camera move reuses that stream while the visible set stays the same.
+Entering or leaving parts can change dense slots. A pose or material edit
 updates the affected instances. Adjacent changes merge into one range.
 Distant edits share a copy pass and skip the unchanged gap. The public counters
 separate mesh uploads, instance bytes, uniform bytes, indexed draws and
@@ -243,23 +245,25 @@ Windows x64, .NET 11.0.1 Release, 800 × 480, one sample per pixel.
 Each column is the median batch mean from the final local run. The
 [benchmark](../../benchmarks/TedToolkit.Hexa.Rendering.Benchmark/Program.cs)
 uploads two 1,024-triangle rings once. The plain mesh is 61,440 bytes and
-the UV version is 77,824 bytes. Each retains 102,400 bytes of CPU picking
+the UV version is 77,824 bytes. Each retains 49,152 bytes of CPU picking
 arrays. Each workload uses one of the meshes at one or 18 transforms,
-warms for at least a second, then measures nine batches.
+warms for at least a second, then measures nine batches. The fixed-count
+suite disables culling to isolate submission costs. The [assembly run](culling.md)
+then compares culling on and off.
 
 | Mean per frame, 18 occurrences | D3D12 | Vulkan | Encodes | Ranges | Instance bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Simple shading, static | 0.949 µs | 0.970 µs | 0 | 0 | 0 |
-| PBR scene, static | 0.097 µs | 0.083 µs | 0 | 0 | 0 |
-| Simple shading, orbit | 630.473 µs | 518.391 µs | 0 | 0 | 0 |
-| Toggle the last occurrence | 618.471 µs | 494.277 µs | 0.5 | 0.5 | 64 |
-| PBR, orbit | 768.166 µs | 668.634 µs | 0 | 0 | 0 |
-| Change roughness on all parts | 814.298 µs | 701.676 µs | 18 | 1 | 2304 |
-| Sweep a hover ray | 1.515 µs | 1.537 µs | 0 | 0 | 0 |
-| Change selection, composite only | 112.799 µs | 77.898 µs | 0 | 0 | 0 |
-| Move one joint | 776.531 µs | 618.847 µs | 1 | 1 | 128 |
-| UV maps and baked IBL, orbit | 796.627 µs | 636.899 µs | 0 | 0 | 0 |
-| Edit first and last materials | 755.134 µs | 616.133 µs | 2 | 2 | 256 |
+| Simple shading, static | 0.825 µs | 0.943 µs | 0 | 0 | 0 |
+| PBR scene, static | 0.086 µs | 0.190 µs | 0 | 0 | 0 |
+| Simple shading, orbit | 633.330 µs | 644.784 µs | 0 | 0 | 0 |
+| Toggle the last occurrence | 609.623 µs | 512.641 µs | 0.5 | 0.5 | 64 |
+| PBR, orbit | 789.541 µs | 724.997 µs | 0 | 0 | 0 |
+| Change roughness on all parts | 892.202 µs | 696.723 µs | 18 | 1 | 2304 |
+| Sweep a hover ray | 0.880 µs | 0.980 µs | 0 | 0 | 0 |
+| Change selection, composite only | 107.945 µs | 77.952 µs | 0 | 0 | 0 |
+| Move one joint | 732.670 µs | 657.352 µs | 1 | 1 | 128 |
+| UV maps and baked IBL, orbit | 816.535 µs | 682.977 µs | 0 | 0 | 0 |
+| Edit first and last materials | 774.405 µs | 660.062 µs | 2 | 2 | 256 |
 
 The toggle case removes the last part and restores it on alternate frames.
 Each sparse frame issues two 128-byte range copies in one copy pass.
@@ -290,7 +294,7 @@ bytes in every timed batch. This budget excludes native and GPU memory.
 
 Run `dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --cpu`.
 A recording target isolates declaration and change detection from graphics
-drivers. Every workload uses the same paint and triangle mesh. The span
+drivers. Culling is off to preserve identical object counts. Every workload uses the same paint and triangle mesh. The span
 contains prebuilt commands. The Fluent case reconstructs the command
 from the same inputs each frame. Tracked nodes retain their local pose.
 Motion changes a single joint. The ray hits its child. Each case warms for
@@ -299,15 +303,15 @@ batch allocated managed memory on the rendering thread.
 
 | CPU time per frame | 18 parts | 1,024 parts | 10,000 parts |
 | --- | ---: | ---: | ---: |
-| Prebuilt span | 0.175 µs | 8.494 µs | 87.886 µs |
-| Fluent inside timing loop | 0.505 µs | 28.008 µs | 270.072 µs |
-| Fluent in draw function | 0.189 µs | 9.120 µs | 90.580 µs |
-| Draw function with borrowed matrix | 0.186 µs | 9.137 µs | 83.131 µs |
-| Tracked scene | 0.029 µs | 0.032 µs | 0.028 µs |
-| Tracked with an outline | 0.043 µs | 0.044 µs | 0.042 µs |
-| Tracked with one ray query | 0.164 µs | 0.215 µs | 0.239 µs |
-| Move a joint | 0.104 µs | 0.101 µs | 0.102 µs |
-| Move a joint and pick | 0.272 µs | 0.374 µs | 0.422 µs |
+| Prebuilt span | 0.097 µs | 4.650 µs | 45.817 µs |
+| Fluent inside timing loop | 0.480 µs | 26.775 µs | 244.356 µs |
+| Fluent in draw function | 0.099 µs | 4.652 µs | 47.198 µs |
+| Draw function with borrowed matrix | 0.120 µs | 5.436 µs | 47.851 µs |
+| Tracked scene | 0.031 µs | 0.031 µs | 0.032 µs |
+| Tracked with an outline | 0.064 µs | 0.044 µs | 0.038 µs |
+| Tracked with one ray query | 0.143 µs | 0.168 µs | 0.190 µs |
+| Move a joint | 0.102 µs | 0.097 µs | 0.092 µs |
+| Move a joint and pick | 0.230 µs | 0.298 µs | 0.325 µs |
 
 On Windows x64 .NET 11 Release the ordinary builder occupies 56 bytes,
 down from 120. A node handle is 16 bytes and a draw 120 bytes. The
@@ -324,7 +328,7 @@ check independent of processor speed.
 
 The static tracked paths revisit zero commands. Moving a joint with one
 child visits one command. The 1,024-object static and moving cases in the
-previous revision measured 7.507 and 10.777 µs respectively on this machine.
+version before incremental replay measured 7.507 and 10.777 µs respectively on this machine.
 The new panel cache avoids scanning the scene in both cases. A group whose
 members changed can require a fresh selection interval. The recording
 target does not encode GPU instances or rasterize pixels.

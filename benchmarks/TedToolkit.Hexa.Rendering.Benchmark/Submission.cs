@@ -71,7 +71,7 @@ internal static class Submission
                     long start = Stopwatch.GetTimestamp();
                     for (int j = 0; j < iterations; j++)
                     {
-                        using var view = target.Begin(800, 480, Matrix4x4.Identity, Vector4.One);
+                        using var view = target.Begin(800, 480, Matrix4x4.Identity, Vector4.One, culling: false);
                         if (mode == Path.Span) view.Draw(draws);
                         else if (mode == Path.Inline)
                         {

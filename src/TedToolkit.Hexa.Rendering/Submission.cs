@@ -33,12 +33,19 @@ public abstract partial class RenderTarget
         var pose = _stack.Count == 0 ? Matrix4x4.Identity : _stack[^1].World;
         if (_count != 0 || _submitted)
         {
-            Snapshot(scene, pose, false);
+            var frustum = _culling ? new Frustum(pose * _camera) : default;
+            int start = _count;
+            Snapshot(scene, pose, frustum, false);
+            VisibleParts += _count - start;
+            CulledParts += scene.ShownCount - (_count - start);
             return;
         }
 
         _submitted = true;
-        bool replay = ReferenceEquals(scene, _scene) && pose == _pose && scene.CanReplay(_cursor);
+        bool replay = ReferenceEquals(scene, _scene) && pose == _pose && scene.CanReplay(_cursor)
+            && _lastCulling == _culling;
+        bool moving = _culling && (!replay || _lastCamera != _camera);
+        var current = moving ? new Frustum(pose * _camera) : _frustum;
         _scene = scene;
         _pose = pose;
         long previous = _cursor;
@@ -48,21 +55,31 @@ public abstract partial class RenderTarget
         {
             _selected = default;
             Array.Clear(_locations);
-            Snapshot(scene, pose, true);
+            if (_culling) scene.SpatialIndex();
+            Snapshot(scene, pose, current, true);
         }
         else
         {
             _count = _sceneCount;
             for (long change = previous; change < scene.Version; change++)
-                Apply(scene, scene.Change(change));
+            {
+                int slot = scene.Change(change);
+                ref readonly var node = ref scene.Data(slot);
+                Apply(scene, slot, node.Shown && node.Mesh is not null && InView(node, current));
+            }
+            if (moving) MoveCamera(scene, current);
         }
         if (_membership != scene.Membership) _selected = default;
         _membership = scene.Membership;
         _cursor = scene.Version;
-        _sceneCount = _count;
+        _sceneCount = VisibleParts = _count;
+        CulledParts = scene.ShownCount - _count;
+        _frustum = current;
+        _lastCamera = _camera;
+        _lastCulling = _culling;
     }
 
-    private void Snapshot(Scene scene, in Matrix4x4 pose, bool cache)
+    private void Snapshot(Scene scene, in Matrix4x4 pose, in Frustum frustum, bool cache)
     {
         Snapshots++;
         for (int i = scene.First; i != 0; i = scene.Next(i, scene.Data(i).Shown))
@@ -71,6 +88,7 @@ public abstract partial class RenderTarget
             if (!node.Shown || node.Mesh is null) continue;
             var command = Command(scene, i, node, pose);
             Validate(command);
+            if (!InView(node, frustum)) continue;
             Record(_count++, command);
             if (cache) _locations[i] = _count;
         }
@@ -80,16 +98,17 @@ public abstract partial class RenderTarget
         new(node.Mesh!, pose.IsIdentity ? node.World : node.World * pose, node.Surface)
         { Node = new SceneNode(scene, index, node.Generation) };
 
-    private void Apply(Scene scene, int slot)
+    private void Apply(Scene scene, int slot, bool visible)
     {
         ref readonly var node = ref scene.Data(slot);
         int position = _locations[slot] - 1;
-        if (node.Shown && node.Mesh is not null)
+        if (visible)
         {
             var command = Command(scene, slot, node, _pose);
             Validate(command);
             if (position < 0)
             {
+                _selected = default;
                 position = _count++;
                 _locations[slot] = _count;
             }
@@ -97,6 +116,7 @@ public abstract partial class RenderTarget
         }
         else if (position >= 0)
         {
+            _selected = default;
             _locations[slot] = 0;
             if (position == --_count) return;
             ref readonly var last = ref CollectionsMarshal.AsSpan(_draws)[_count];
@@ -137,36 +157,31 @@ public abstract partial class RenderTarget
             int token = _locations[selected.Index];
             return _interval = (token, token);
         }
-        int first = int.MaxValue, last = 0, count = 0;
+        // The only root covers every submitted part, even after a camera swap.
         int root = selected.Index;
-        for (int i = root; i != 0; i = _scene.Next(i, root: root))
+        if (_scene.First == root && _scene.Data(root).Next == 0)
+            return _interval = _sceneCount == 0 ? default : (1, _sceneCount);
+
+        // Only examine visible commands. A selected subassembly may have millions
+        // of hidden descendants. Keep its visible tokens contiguous in one pass.
+        var draws = CollectionsMarshal.AsSpan(_draws);
+        int first = -1, end = -1;
+        for (int i = 0; i < _sceneCount; ++i)
         {
-            int token = i < _locations.Length ? _locations[i] : 0;
-            if (token == 0) continue;
-            first = Math.Min(first, token);
-            last = Math.Max(last, token);
-            count++;
-        }
-        if (count == 0) return _interval = default;
-        if (last - first + 1 != count)
-        {
-            var draws = CollectionsMarshal.AsSpan(_draws);
-            int dest = first - 1;
-            for (int i = root; i != 0; i = _scene.Next(i, root: root))
+            int slot = draws[i].Node.Index;
+            while (slot != 0 && slot != root) slot = _scene.Data(slot).Parent;
+            if (slot == 0) continue;
+            if (first < 0) first = end = i;
+            if (i != end)
             {
-                if (i >= _locations.Length || _locations[i] == 0) continue;
-                int from = _locations[i] - 1;
-                if (from != dest)
-                {
-                    (draws[from], draws[dest]) = (draws[dest], draws[from]);
-                    _locations[draws[from].Node.Index] = from + 1;
-                    _locations[i] = dest + 1;
-                    Changed(from);
-                    Changed(dest);
-                }
-                ++dest;
+                (draws[i], draws[end]) = (draws[end], draws[i]);
+                _locations[draws[i].Node.Index] = i + 1;
+                _locations[draws[end].Node.Index] = end + 1;
+                Changed(i);
+                Changed(end);
             }
+            ++end;
         }
-        return _interval = (first, first + count - 1);
+        return _interval = first < 0 ? default : (first + 1, end);
     }
 }

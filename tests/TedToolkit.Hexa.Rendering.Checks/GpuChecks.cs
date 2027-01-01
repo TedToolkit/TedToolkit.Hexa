@@ -52,9 +52,61 @@ internal static unsafe class GpuChecks
             VerifyInstances(device, mesh);
             VerifySparseUpdates(device, mesh);
             VerifyCube(device, mesh);
+            VerifyCulling(device);
             Console.WriteLine($"{driver} depth, clear, resize, first-frame image, orbit, zoom, AA and 1024 UI frames passed. Instancing, selection, UV, IBL and 1024 changing frames at 0 B/frame.");
         }
         finally { SDL.Quit(); }
+    }
+
+    private static void VerifyCulling(GpuDevice device)
+    {
+        const int size = 64;
+        using var mesh = device.CreateMesh(
+            [new Vertex(new(-0.8f, -0.8f, 0.5f), Vector3.UnitZ),
+             new Vertex(new(0.8f, -0.8f, 0.5f), Vector3.UnitZ),
+             new Vertex(new(0, 0.8f, 0.5f), Vector3.UnitZ)], [0, 1, 2], pickable: false);
+        Require(mesh.PickBytes == 0);
+        var scene = new Scene();
+        scene.Add(mesh).Material(Material.Simple(Vector4.UnitX));
+        scene.Add(mesh).Position(4, 0, 0).Material(Material.Simple(Vector4.UnitY));
+        using var panel = device.CreateTarget();
+        using var reference = device.CreateTarget();
+        var pixels = new int[size * size];
+        foreach (int x in new[] { 0, 4, 8, 4, 0 })
+        {
+            var camera = Matrix4x4.CreateTranslation(-x, 0, 0);
+            Compare(reference, false);
+            Compare(panel, true);
+            Require(panel.VisibleParts == (x == 8 ? 0 : 1) && reference.VisibleParts == 2);
+            int center = pixels[(size + 1) * (size / 2)];
+            Require(x == 8 ? center == 0 : x == 0 ? center >> 16 > (center >> 8 & 255) :
+                center >> 16 < (center >> 8 & 255));
+
+            void Compare(GpuTarget target, bool cull)
+            {
+                using (var frame = target.Begin(size, size, camera, Vector4.UnitW, culling: cull))
+                    frame.Draw(scene);
+                Require(SDL.SetRenderTarget(device.Renderer, target.Texture));
+                var surface = SDL.RenderReadPixels(device.Renderer, default);
+                Require(!surface.IsNull);
+                try
+                {
+                    for (int i = 0; i < pixels.Length; ++i)
+                    {
+                        byte r, g, b, a;
+                        Require(SDL.ReadSurfacePixel(surface, i % size, i / size, &r, &g, &b, &a));
+                        int pixel = r << 16 | g << 8 | b;
+                        if (cull) Require(pixels[i] == pixel);
+                        else pixels[i] = pixel;
+                    }
+                }
+                finally
+                {
+                    SDL.DestroySurface(surface);
+                    Require(SDL.SetRenderTarget(device.Renderer, default(SDLTexturePtr)));
+                }
+            }
+        }
     }
 
     private static void VerifySparseUpdates(GpuDevice device, Mesh mesh)
@@ -70,7 +122,7 @@ internal static unsafe class GpuChecks
         var green = Material.Simple(Vector4.UnitY);
         void Submit()
         {
-            using var view = panel.Begin(64, 64, Matrix4x4.Identity, Vector4.UnitW);
+            using var view = panel.Begin(64, 64, Matrix4x4.Identity, Vector4.UnitW, culling: false);
             view.Draw(scene);
         }
 
@@ -202,7 +254,7 @@ internal static unsafe class GpuChecks
 
         void Submit(SceneNode selected)
         {
-            using var frame = panel.Begin(size, size, Matrix4x4.Identity, Vector4.UnitW, lights, pointer);
+            using var frame = panel.Begin(size, size, Matrix4x4.Identity, Vector4.UnitW, lights, pointer, culling: false);
             Require(frame.Pick(scene)?.Node == front);
             frame.Draw(scene);
             if (selected.IsAlive) frame.Outline(selected).Width(4).Color(new(0, 1, 0, 1)).Draw();

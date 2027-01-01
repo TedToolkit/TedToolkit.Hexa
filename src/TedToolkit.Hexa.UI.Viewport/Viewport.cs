@@ -41,7 +41,14 @@ public sealed class Viewport : IDisposable
     /// <summary>Total display passes, including changes to selection.</summary>
     public long CompositeCount => _target.CompositeCount;
 
-    internal unsafe RenderFrame Begin(Vector2 extent, Vector4 background, int samples, Lighting? lights)
+    /// <summary>Tracked parts inside this panel's frustum.</summary>
+    public int VisibleParts => _target.VisibleParts;
+    /// <summary>Shown parts rejected by frustum culling.</summary>
+    public int CulledParts => _target.CulledParts;
+    /// <summary>Number of BVH and object boxes visited this frame.</summary>
+    public int BoundsVisited => _target.BoundsVisited;
+
+    internal unsafe RenderFrame Begin(Vector2 extent, Vector4 background, int samples, Lighting? lights, bool culling)
     {
         if (extent.X <= 0 || extent.Y <= 0) return default;
         var frame = ImGui.GetFrameCount();
@@ -73,7 +80,7 @@ public sealed class Viewport : IDisposable
         var pointer = ImGui.IsItemHovered()
             ? new PanelPointer((io.MousePos - ImGui.GetItemRectMin()) / extent, click, pixels.Y / extent.Y)
             : new PanelPointer(new Vector2(-1), false, pixels.Y / extent.Y);
-        var view = _target.Begin(width, height, Camera.Project((float)width / height), background, lights, pointer);
+        var view = _target.Begin(width, height, Camera.Project((float)width / height), background, lights, pointer, culling);
         var image = new ImTextureRef(null, new ImTextureID(_target.Texture.Handle));
         ImGui.GetWindowDrawList().AddImage(image, ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
         return view;
@@ -99,6 +106,7 @@ public readonly ref struct ViewportBuilder
     private Lighting? Lights { get; init; }
     private EnvironmentMap? Map { get; init; }
     private bool OverrideMap { get; init; }
+    private bool Cull { get; init; }
     private int Samples { get; init; }
     private Vector4 Clear { get; init; }
 
@@ -107,6 +115,7 @@ public readonly ref struct ViewportBuilder
         _panel = panel ?? throw new ArgumentNullException(nameof(panel));
         Extent = extent;
         Samples = 1;
+        Cull = true;
         Clear = new(0.08f, 0.1f, 0.14f, 1);
     }
 
@@ -115,6 +124,9 @@ public readonly ref struct ViewportBuilder
 
     /// <summary>Render at twice the physical width and height. Uses four times as many pixels.</summary>
     public ViewportBuilder Supersample(bool enabled = true) => this with { Samples = enabled ? 2 : 1 };
+
+    /// <summary>Skip tracked objects outside the view. Enabled by default.</summary>
+    public ViewportBuilder Culling(bool enabled = true) => this with { Cull = enabled };
 
     /// <summary>Use device-owned diffuse and specular maps for this view.</summary>
     public ViewportBuilder Environment(EnvironmentMap? map) =>
@@ -128,5 +140,5 @@ public readonly ref struct ViewportBuilder
 
     /// <summary>Reserve an image and submit any changed geometry at the end of the scope.</summary>
     public RenderFrame Draw() => _panel is null ? default : _panel.Begin(Extent, Clear, Samples,
-        OverrideMap ? (Lights ?? global::TedToolkit.Hexa.Rendering.Lighting.Studio) with { EnvironmentMap = Map } : Lights);
+        OverrideMap ? (Lights ?? global::TedToolkit.Hexa.Rendering.Lighting.Studio) with { EnvironmentMap = Map } : Lights, Cull);
 }

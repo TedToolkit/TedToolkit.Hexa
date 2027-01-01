@@ -400,6 +400,21 @@ Independent panel cursors replay only changed occurrences. Direct draws
 can follow the scene. Use `view.Mesh(mesh).Material(paint).Draw(matrix)`
 to pass an existing matrix at submission.
 
+[Frustum culling and large assemblies](docs/ui/culling.md) covers the
+default per-panel visibility check. Use `new Scene(capacity: 100_000)` when
+the node count is known. No camera-specific changes to nodes are needed.
+Use `window.Viewport(panel).Culling(false).Draw()` to compare against full
+submission. Try the Gallery with `--viewport --assembly`.
+
+In a 100,000-part grid showing 192 parts, a one-column pan tested **76
+object boxes** and visited at most **24 commands** with **0 B managed
+allocation** after warmup. A smaller pan uploaded no instances. Reserving
+capacity and culling reduced retained managed memory from **53.00 to
+28.64 MiB** for the scene, shared index and one fresh recording panel.
+The [assembly benchmark](benchmarks/TedToolkit.Hexa.Rendering.Benchmark/AssemblyCost.cs)
+runs in CI with `--assembly` to guard traversal, command, allocation and
+storage budgets.
+
 [Materials](docs/ui/viewport.md#materials-and-lighting) take linear factors.
 UVs and texture maps are optional. The procedural studio works with no
 environment files. `.Environment(studio)` selects an optional prefiltered
@@ -408,7 +423,7 @@ environment. For direct light alone use
 No geometry kernel is required.
 
 At 800 × 480 the [offscreen benchmark](docs/ui/viewport.md#offscreen-cost)
-uses 18 instances of one 1,024-triangle mesh. An orbit uploads **0 instance
+uses 18 instances of one 1,024-triangle mesh. An orbit with unchanged membership uploads **0 instance
 bytes**, moving one part uploads **128 bytes**, and selecting another
 part updates **48 uniform bytes** without redrawing geometry.
 A separate 1,024-part check edits the first and last instances. Each frame
@@ -417,8 +432,8 @@ backends measured **0 B managed allocation and zero repeat mesh uploads**
 after warmup. The [CPU submission benchmark](docs/ui/viewport.md#cpu-submission)
 recorded **0 commands revisited** for a static tracked scene at 18, 1,024
 and 10,000 objects. Moving a joint with one part revisited **one command**.
-On this Windows x64 Release run 1,024 tracked objects took 0.032 µs static
-and 0.101 µs with a moving joint. These CPU figures exclude GPU encoding,
+On this Windows x64 Release run 1,024 tracked objects took 0.031 µs static
+and 0.097 µs with a moving joint. These CPU figures exclude GPU encoding,
 rendering and presentation.
 
 ## Packages

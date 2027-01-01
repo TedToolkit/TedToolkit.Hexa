@@ -12,6 +12,12 @@ const int Columns = 6, Rows = 3;
 const int Sides = 128;
 const int ProfileSegments = 4;
 
+if (args is ["--assembly"])
+{
+    AssemblyCost.Run();
+    return;
+}
+
 if (args is ["--cpu"])
 {
     Submission.Run();
@@ -79,7 +85,7 @@ try
                 if (mode is Motion.Camera or Motion.Physical or Motion.Textured) camera.Yaw = MathF.Sin(frame * MathF.Tau / iterations) * 0.25f;
                 var visible = mode == Motion.Visibility ? count - frame % 2 : count;
                 using var view = target.Begin(Width, Height, camera.Project((float)Width / Height), Vector4.UnitW,
-                    lights, new PanelPointer(new((float)frame / iterations, 0.5f), false));
+                    lights, new PanelPointer(new((float)frame / iterations, 0.5f), false), culling: false);
                 if (mode is Motion.Scene or Motion.Selection or Motion.Hover or Motion.Joint or Motion.Textured or Motion.Sparse)
                 {
                     if (mode == Motion.Hover) _ = view.Pick(tracked);
@@ -129,6 +135,7 @@ try
         Array.Sort(timings);
         Console.WriteLine($"{mode,-11} {count,2} instances {timings[Samples / 2],8:F3} us/frame, 0 B GC, {update} instance bytes, {uniforms} uniform bytes, {encodes} encodes, {ranges} ranges, {target.DrawCalls} draw/main pass, 0 mesh reuploads");
     }
+    AssemblyCost.RunGpu(device);
 }
 finally { SDL.Quit(); }
 
