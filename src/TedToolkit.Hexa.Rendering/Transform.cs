@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace TedToolkit.Hexa.Rendering;
 
@@ -26,6 +27,7 @@ public readonly record struct Transform(Vector3 Position, Quaternion Rotation, V
     public Matrix4x4 Matrix => Matrix4x4.CreateScale(Scale) * Matrix4x4.CreateFromQuaternion(Rotation)
         * Matrix4x4.CreateTranslation(Position);
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Transform Validated()
     {
         var length = Rotation.LengthSquared();

@@ -35,8 +35,9 @@ matrix to store it. A rotated child under nonuniform scale can have shear.
 Store local rotation and scale plus three full-precision world basis rows
 in optional 64-byte records. Allocate these in pages of 128 slots when a
 local or inherited basis first needs them. Local and world presence flags
-are independent. Slot reuse clears both flags. A page stays available after
-a pose returns to identity. Sparse rotations can touch many pages, so test
+are independent. Slot reuse clears both flags. Allocated storage stays available after
+a pose returns to identity. At high page coverage the scene can switch to
+[contiguous basis storage](poses.md#dense-transform-batches) for batch updates. Sparse rotations can touch many pages, so test
 the fully populated case as well as the translation-only case. Count all
 allocated pages and the page directory in `StorageBytes`. First use of
 a new page is capacity growth. Warm the expected poses before timing.

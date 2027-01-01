@@ -66,9 +66,9 @@ jobs:
       - name: Guard changing position batches
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --position-changing
       - name: Guard changing transform batches
-        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --transform-changing
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --transform-changing --paired
       - name: Guard changing transforms with frustum tests
-        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --transform-culled
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --transform-culled --paired
       - name: Guard command counts and steady-state CPU submission
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --cpu
       - name: Verify UI package contents and dependency direction

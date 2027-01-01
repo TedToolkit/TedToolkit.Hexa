@@ -10,10 +10,12 @@ internal static class StorageChecks
         mesh.Index(vertices, indices);
         Pages(mesh);
         CompareCompositions(mesh);
+        DensePoses(mesh);
+        PromotePages(mesh);
         Refit(owner, mesh);
         PoseBatches(owner, mesh);
         ChangingVisibility(owner, mesh);
-        Console.WriteLine("Pose pages, affine composition, shared bounds and in-capacity rebuilding passed.");
+        Console.WriteLine("Pose pages, dense batches, affine composition, shared bounds and in-capacity rebuilding passed.");
     }
 
     private static void Pages(Mesh mesh)
@@ -66,6 +68,96 @@ internal static class StorageChecks
         var extra = root.Add(mesh).Scale(-2);
         Check(extra.WorldMatrix == extra.Transform.Matrix * root.WorldMatrix);
         Check(replacement.WorldMatrix == root.WorldMatrix);
+    }
+
+    private static void PromotePages(Mesh mesh)
+    {
+        // Seven of eight reserved pages have a basis. Even the untouched page
+        // must accept its first rotation without another allocation after promotion.
+        const int count = 1023;
+        var scene = new Scene(count);
+        var nodes = new SceneNode[count];
+        for (int i = 0; i < count; ++i) nodes[i] = scene.Add(mesh);
+        for (int page = 0; page < 7; ++page) nodes[page * 128].Scale = new Vector3(2);
+        var saved = nodes[0].WorldMatrix;
+        for (int i = 1; i <= 64; ++i) nodes[i].Scale = new Vector3(-3);
+        Check(nodes[0].WorldMatrix == saved && nodes[64].WorldMatrix == Matrix4x4.CreateScale(-3));
+
+        long bytes = scene.StorageBytes;
+        long allocations = GC.GetAllocatedBytesForCurrentThread();
+        nodes[^1].Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.5f);
+        Check(nodes[^1].WorldMatrix == nodes[^1].Transform.Matrix);
+        Check(scene.StorageBytes == bytes && GC.GetAllocatedBytesForCurrentThread() == allocations);
+        long updates = scene.WorldUpdates;
+        nodes[^1].Transform = nodes[^1].Transform;
+        var value = nodes[0].Transform;
+        nodes[0].Transform = value with { Rotation = new Quaternion(0, 0, 0, 2) };
+        Check(nodes[0].WorldMatrix == saved && scene.WorldUpdates == updates);
+
+        foreach (var invalid in new[] { value with { Rotation = default }, value with { Position = new Vector3(float.NaN) } })
+        {
+            try
+            {
+                nodes[0].Transform = invalid;
+                throw new InvalidOperationException("Invalid transform accepted.");
+            }
+            catch (ArgumentException)
+            {
+                Check(nodes[0].Transform == value && nodes[0].WorldMatrix == saved && scene.WorldUpdates == updates);
+            }
+        }
+    }
+
+    private static void DensePoses(Mesh mesh)
+    {
+        // Leave a partial last page and a tail of one to three SIMD lanes.
+        const int count = 513;
+        var scene = new Scene(count + 2);
+        var parent = scene.Group().Position(1, -2, 3);
+        var other = scene.Group().Scale(new Vector3(-1, 2, 3)).Rotation(Quaternion.CreateFromYawPitchRoll(0.3f, 0.1f, -0.4f));
+        var nodes = new SceneNode[count];
+        for (int i = 0; i < count; ++i)
+            nodes[i] = (i % 37 == 0 ? other : parent).Add(mesh);
+        _ = parent.WorldMatrix;
+        var order = Enumerable.Range(0, count).ToArray();
+        var random = new Random(9876);
+        long storage = 0;
+        for (int frame = 0; frame < 33; ++frame)
+        {
+            random.Shuffle(order);
+            int edits = count - frame % 4;
+            long world = scene.WorldUpdates;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (int i in order.AsSpan(0, edits))
+            {
+                float t = (i + frame) * 0.031f;
+                var rotation = Quaternion.CreateFromYawPitchRoll(t, 2 * t, -t);
+                var scale = new Vector3(i % 3 - 1, -0.25f, 1.5f);
+                var value = new Transform(new(i, frame + 1, -i), rotation, scale);
+                if ((i + frame) % 29 == 0) value = Transform.Identity with { Position = value.Position };
+                nodes[i].Transform = value;
+                Check(nodes[i].Position == value.Position && nodes[i].Scale == value.Scale);
+            }
+            foreach (var node in nodes)
+            {
+                var expected = node.Transform.Matrix * node.Parent!.Value.WorldMatrix;
+                var actual = node.WorldMatrix;
+                for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    Check(MathF.Abs(actual[r, c] - expected[r, c]) < 0.0005f);
+            }
+            Check(scene.WorldUpdates == world + edits);
+            if (frame == 0) storage = scene.StorageBytes;
+            else Check(scene.StorageBytes == storage && GC.GetAllocatedBytesForCurrentThread() == before);
+        }
+
+        var saved = nodes[^1].WorldMatrix;
+        var extra = scene.Add(mesh).Scale(3);
+        Check(extra.WorldMatrix == Matrix4x4.CreateScale(3) && nodes[^1].WorldMatrix == saved);
+        var retired = nodes[7];
+        retired.Remove();
+        var fresh = scene.Add(mesh);
+        Check(!retired.IsAlive && fresh.Transform == Transform.Identity && fresh.WorldMatrix == Matrix4x4.Identity);
     }
 
     private static void CompareCompositions(Mesh mesh)
@@ -192,7 +284,13 @@ internal static class StorageChecks
         Draw();
         for (int frame = 1; frame < 16; ++frame)
         {
-            for (int i = count - 1; i >= 0; --i) nodes[i].Position = new((i - frame) * 4, 0, 0);
+            for (int i = count - 1; i >= 0; --i)
+            {
+                var position = new Vector3((i - frame) * 4, 0, 0);
+                if ((frame & 1) != 0) nodes[i].Position = position;
+                else nodes[i].Transform = new(position, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, i * 0.1f),
+                    new(1.1f, 0.8f, 1));
+            }
             Draw();
             Check(!panel.Compact && panel.VisibleParts == 1 && panel.Snapshots == 1);
             Check(scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == nodes[frame]);

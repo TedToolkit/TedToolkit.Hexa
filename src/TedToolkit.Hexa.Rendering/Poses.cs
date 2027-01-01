@@ -19,6 +19,33 @@ public sealed partial class Scene
 
     private Basis[]?[] _pages;
     private int _basisCapacity;
+    private Basis[]? _dense;
+
+    // Collapse frequently touched pages once they already cover most of the
+    // reserved slots. Do this between batches, never while a basis is borrowed.
+    private void CompactPages()
+    {
+        // At 7/8 coverage, at most one eighth of the resulting slab is new capacity.
+        const int CoverageDivisor = 8;
+        if (_dense is not null || _basisCapacity < _slots.Length - _slots.Length / CoverageDivisor) return;
+        var dense = new Basis[_slots.Length];
+        for (int i = 0; i < _pages.Length; ++i)
+            _pages[i]?.CopyTo(dense, i * PageSize);
+        _pages = [];
+        _dense = dense;
+        _basisCapacity = dense.Length;
+    }
+
+    private void GrowBases()
+    {
+        if (_dense is null) Array.Resize(ref _pages, PageCount(_slots.Length));
+        else
+        {
+            Array.Resize(ref _dense, _slots.Length);
+            _basisCapacity = _slots.Length;
+        }
+    }
+
     // A batch of position, visibility and material edits leaves all linear maps intact.
     private bool _basisDirty;
     private long PoseBytes => (long)_pages.Length * IntPtr.Size +
@@ -29,6 +56,7 @@ public sealed partial class Scene
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private ref Basis EnsureBasis(int index)
     {
+        if (_dense is { } dense) return ref dense[index];
         var page = _pages[index / PageSize];
         if (page is null || index % PageSize >= page.Length)
             page = GrowPage(index / PageSize);
@@ -45,7 +73,8 @@ public sealed partial class Scene
         return page;
     }
 
-    private ref readonly Basis Axes(int index) => ref _pages[index / PageSize]![index % PageSize];
+    private ref readonly Basis Axes(int index) =>
+        ref (_dense is { } dense ? ref dense[index] : ref _pages[index / PageSize]![index % PageSize]);
 
     internal Transform Local(int index)
     {
@@ -65,22 +94,30 @@ public sealed partial class Scene
         Queue(index, Edit.Pose, leafPose: node.First == 0);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SetPose(int index, in Transform value)
     {
         ref var node = ref _slots[index];
-        if (node.Position != value.Position)
-            StoreLocal(index, value.Validated());
-        else
+        if (node.Position == value.Position)
         {
-            var current = Local(index);
-            if (current == value) return;
-            var next = value.Validated();
-            if (current == next) return;
-            StoreLocal(index, next);
+            SetOrientation(index, value);
+            return;
         }
+        StoreLocal(index, value.Validated());
         Queue(index, Edit.Pose, leafPose: node.First == 0);
     }
 
+    private void SetOrientation(int index, in Transform value)
+    {
+        var current = Local(index);
+        if (current == value) return;
+        var next = value.Validated();
+        if (current == next) return;
+        StoreLocal(index, next);
+        Queue(index, Edit.Pose, leafPose: _slots[index].First == 0);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void StoreLocal(int index, in Transform value)
     {
         ref var node = ref _slots[index];
@@ -93,6 +130,7 @@ public sealed partial class Scene
         basis.Scale = value.Scale;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal Matrix4x4 World(int index)
     {
         ref readonly var node = ref _slots[index];
@@ -147,5 +185,95 @@ public sealed partial class Scene
         basis.X = x;
         basis.Y = y;
         basis.Z = z;
+    }
+
+    // No edited node has children, so each parent is already resolved.
+    private void ComposeLeaves(ReadOnlySpan<int> slots)
+    {
+        if (_basisDirty) CompactPages();
+        var dense = _basisDirty && Vector.IsHardwareAccelerated ? _dense : null;
+        int i = 0;
+        while (i < slots.Length)
+        {
+            if (dense is not null && i <= slots.Length - 4 &&
+                ComposeFour(dense, slots[i], slots[i + 1], slots[i + 2], slots[i + 3]))
+            {
+                FinishPose(slots[i]);
+                FinishPose(slots[i + 1]);
+                FinishPose(slots[i + 2]);
+                FinishPose(slots[i + 3]);
+                i += 4;
+                continue;
+            }
+
+            int index = slots[i++];
+            ref var node = ref _slots[index];
+            Compose(index, ref node, _slots[node.Parent]);
+            FinishPose(index);
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void FinishPose(int index)
+    {
+        _states[index].PendingEdit = Edit.None;
+        MarkBounds(index);
+    }
+
+    // One independent transform per SIMD lane. Siblings of a translation-only
+    // parent need no second linear map. Mixed groups fall back independently.
+    private bool ComposeFour(Basis[] dense, int a, int b, int c, int d)
+    {
+        ref var na = ref _slots[a];
+        ref var nb = ref _slots[b];
+        ref var nc = ref _slots[c];
+        ref var nd = ref _slots[d];
+        if (!(na.LocalBasis & nb.LocalBasis & nc.LocalBasis & nd.LocalBasis) ||
+            na.Parent != nb.Parent || na.Parent != nc.Parent || na.Parent != nd.Parent) return false;
+        ref readonly var parent = ref _slots[na.Parent];
+        if (parent.WorldBasis) return false;
+
+        na.WorldPosition = na.Position + parent.WorldPosition;
+        nb.WorldPosition = nb.Position + parent.WorldPosition;
+        nc.WorldPosition = nc.Position + parent.WorldPosition;
+        nd.WorldPosition = nd.Position + parent.WorldPosition;
+        na.WorldBasis = nb.WorldBasis = nc.WorldBasis = nd.WorldBasis = true;
+
+        ref var first = ref dense[a];
+        ref var second = ref dense[b];
+        ref var third = ref dense[c];
+        ref var fourth = ref dense[d];
+        var x = new Vector4(first.Rotation.X, second.Rotation.X, third.Rotation.X, fourth.Rotation.X);
+        var y = new Vector4(first.Rotation.Y, second.Rotation.Y, third.Rotation.Y, fourth.Rotation.Y);
+        var z = new Vector4(first.Rotation.Z, second.Rotation.Z, third.Rotation.Z, fourth.Rotation.Z);
+        var w = new Vector4(first.Rotation.W, second.Rotation.W, third.Rotation.W, fourth.Rotation.W);
+        var sx = new Vector4(first.Scale.X, second.Scale.X, third.Scale.X, fourth.Scale.X);
+        var sy = new Vector4(first.Scale.Y, second.Scale.Y, third.Scale.Y, fourth.Scale.Y);
+        var sz = new Vector4(first.Scale.Z, second.Scale.Z, third.Scale.Z, fourth.Scale.Z);
+        var xx = x * x;
+        var yy = y * y;
+        var zz = z * z;
+        var xy = x * y;
+        var yz = y * z;
+        var xz = x * z;
+        var wx = w * x;
+        var wy = w * y;
+        var wz = w * z;
+        StoreRows((Vector4.One - 2 * (yy + zz)) * sx, 2 * (xy + wz) * sx, 2 * (xz - wy) * sx,
+            out first.X, out second.X, out third.X, out fourth.X);
+        StoreRows(2 * (xy - wz) * sy, (Vector4.One - 2 * (zz + xx)) * sy, 2 * (yz + wx) * sy,
+            out first.Y, out second.Y, out third.Y, out fourth.Y);
+        StoreRows(2 * (xz + wy) * sz, 2 * (yz - wx) * sz, (Vector4.One - 2 * (xx + yy)) * sz,
+            out first.Z, out second.Z, out third.Z, out fourth.Z);
+        return true;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        static void StoreRows(Vector4 x, Vector4 y, Vector4 z, out Vector3 a, out Vector3 b, out Vector3 c, out Vector3 d)
+        {
+            a = new(x.X, y.X, z.X);
+            b = new(x.Y, y.Y, z.Y);
+            c = new(x.Z, y.Z, z.Z);
+            d = new(x.W, y.W, z.W);
+        }
     }
 }

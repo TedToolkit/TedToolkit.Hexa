@@ -1,27 +1,32 @@
 using System.Numerics;
+using System.Runtime.Intrinsics;
 
 namespace TedToolkit.Hexa.Rendering;
 
 // System.Numerics uses row vectors. Clip inequalities are -w <= x,y <= w and 0 <= z <= w.
 internal readonly struct Frustum
 {
-    private readonly Vector4 _left, _right, _bottom, _top, _near, _far;
+    private readonly Vector4 _near, _far;
+    // One lane per side plane. Keep the depth planes separate for 0 <= z <= w.
+    private readonly Vector128<float> _x, _y, _z, _w;
+    private const float Roundoff = 16 * 1.1920929e-7f;
     private readonly bool _enabled;
 
     internal Frustum(in Matrix4x4 clip)
     {
-        var x = new Vector4(clip.M11, clip.M21, clip.M31, clip.M41);
-        var y = new Vector4(clip.M12, clip.M22, clip.M32, clip.M42);
         var z = new Vector4(clip.M13, clip.M23, clip.M33, clip.M43);
         var w = new Vector4(clip.M14, clip.M24, clip.M34, clip.M44);
-        _left = w + x;
-        _right = w - x;
-        _bottom = w + y;
-        _top = w - y;
+        _x = SidePlanes(clip.M11, clip.M12, clip.M14);
+        _y = SidePlanes(clip.M21, clip.M22, clip.M24);
+        _z = SidePlanes(clip.M31, clip.M32, clip.M34);
+        _w = SidePlanes(clip.M41, clip.M42, clip.M44);
         _near = z;
         _far = w - z;
         _enabled = true;
     }
+
+    private static Vector128<float> SidePlanes(float x, float y, float w) =>
+        Vector128.Create(w + x, w - x, w + y, w - y);
 
     internal enum Relation : byte { Outside, Boundary, Inside }
 
@@ -31,10 +36,16 @@ internal readonly struct Frustum
         if (box.Min.X > box.Max.X) return Relation.Outside;
         var center = new Vector4((box.Min + box.Max) * 0.5f, 1);
         var extent = new Vector4((box.Max - box.Min) * 0.5f, 0);
-        bool inside = true;
-        if (Reject(_left, center, extent, ref inside) || Reject(_right, center, extent, ref inside) ||
-            Reject(_bottom, center, extent, ref inside) || Reject(_top, center, extent, ref inside) ||
-            Reject(_near, center, extent, ref inside) || Reject(_far, center, extent, ref inside))
+        var x = _x * center.X;
+        var y = _y * center.Y;
+        var z = _z * center.Z;
+        var distance = (x + y) + (z + _w);
+        var radius = Vector128.Abs(_x) * extent.X + Vector128.Abs(_y) * extent.Y + Vector128.Abs(_z) * extent.Z;
+        var magnitude = (Vector128.Abs(x) + Vector128.Abs(y)) + (Vector128.Abs(z) + Vector128.Abs(_w));
+        var margin = (Vector128.Create(1f) + magnitude + radius) * Roundoff;
+        if (Vector128.LessThanAny(distance + radius, -margin)) return Relation.Outside;
+        bool inside = Vector128.GreaterThanAll(distance - radius, margin);
+        if (Reject(_near, center, extent, ref inside) || Reject(_far, center, extent, ref inside))
             return Relation.Outside;
         return inside ? Relation.Inside : Relation.Boundary;
     }
@@ -45,8 +56,7 @@ internal readonly struct Frustum
         float distance = Vector4.Dot(plane, center);
         float radius = Vector4.Dot(absolute, extent);
         // Allow for cancellation at large coordinates and for the preceding world transform.
-        const float roundoff = 16 * 1.1920929e-7f;
-        float margin = roundoff * (1 + Vector4.Dot(absolute, Vector4.Abs(center)) + radius);
+        float margin = Roundoff * (1 + Vector4.Dot(absolute, Vector4.Abs(center)) + radius);
         inside &= distance - radius > margin;
         return distance + radius < -margin;
     }

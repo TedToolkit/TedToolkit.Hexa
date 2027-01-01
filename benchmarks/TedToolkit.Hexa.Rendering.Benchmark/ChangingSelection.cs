@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Numerics;
 using TedToolkit.Hexa.Rendering;
 using TedToolkit.Hexa.Rendering.SDL3;
@@ -10,7 +11,7 @@ internal static partial class AssemblyCost
     internal static bool IsSelection(string option) => option is "--material-changing" or
         "--position-changing" or "--transform-changing" or "--transform-culled";
 
-    internal static void ChangingSelection(string option, GpuDevice? device = null, bool compare = false)
+    internal static void ChangingSelection(string option, GpuDevice? device = null, bool compare = false, bool paired = false)
     {
         const int selections = 32;
         bool material = option == "--material-changing", translation = option == "--position-changing";
@@ -46,13 +47,18 @@ internal static partial class AssemblyCost
                 random.Shuffle(indices);
                 var order = frames[k] = new Picked[Visible];
                 for (int j = 0; j < Visible; ++j) order[j] = new(nodes[indices[j]], indices[j]);
-                if (sorted) Array.Sort(order, static (a, b) => a.Index.CompareTo(b.Index));
+                if (sorted && !paired) Array.Sort(order, static (a, b) => a.Index.CompareTo(b.Index));
             }
 
             const int rows = Parts / Columns;
             var camera = Matrix4x4.CreateTranslation(-(Columns - 1) / 2f, -(rows - 1) / 2f, 0.5f) *
                 Matrix4x4.CreateScale(2f / Columns, 2f / rows, 1);
             Draw(target, scene, camera, culling: cull);
+            if (paired)
+            {
+                Paired(scene, target, camera, frames, rotations, partScale, translation, cull);
+                return;
+            }
             device?.WaitIdle();
             long world = scene.WorldUpdates;
             var times = new double[samples];
@@ -74,15 +80,13 @@ internal static partial class AssemblyCost
                     long writing = Stopwatch.GetTimestamp();
                     foreach (ref readonly var pick in order.AsSpan())
                     {
-                        var node = pick.Node;
                         int step = (pick.Index + phase) % Finishes;
-                        if (material) node.Material = colors[step];
-                        else
+                        if (material)
                         {
-                            var p = new Vector3(pick.Index % Columns, pick.Index / Columns, (step + 0.5f) / Finishes - 0.5f);
-                            if (translation) node.Position = p;
-                            else node.Transform = new Transform(p, rotations[step], partScale);
+                            var node = pick.Node;
+                            node.Material = colors[step];
                         }
+                        else SetPose(pick, step, rotations, partScale, translation);
                     }
                     writeTicks += Stopwatch.GetTimestamp() - writing;
                     Draw(target, scene, camera, culling: cull);
@@ -143,9 +147,87 @@ internal static partial class AssemblyCost
             Array.Sort(times);
             Array.Sort(submit);
             Array.Sort(writes);
-            Console.WriteLine($"{device?.Driver ?? "CPU"} {(sorted ? "Ordered" : "Shuffled")}, {times[samples / 2]:F3} us, " +
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"{device?.Driver ?? "CPU"} {(sorted ? "Ordered" : "Shuffled")}, {times[samples / 2]:F3} us, " +
                 $"submit {submit[samples / 2]:F3} us, writes {writes[samples / 2]:F3} us, " +
-                $"{(double)ranges / (samples * selections):F2} ranges, {bytes / (samples * selections)} bytes, 0 B GC");
+                $"{(double)ranges / (samples * selections):F2} ranges, {bytes / (samples * selections)} bytes, 0 B GC"));
         }
+    }
+
+    // Alternate on the same warmed scene. Each order sees all eight phases of
+    // the 256-step animation, and starts half of the pairs.
+    private static void Paired(Scene scene, RenderTarget target, Matrix4x4 camera,
+        Picked[][] shuffled, Quaternion[] rotations, Vector3 scale, bool translation, bool cull)
+    {
+        const int pairs = 16;
+        var ordered = Array.ConvertAll(shuffled, static frame => frame.OrderBy(p => p.Index).ToArray());
+        var timings = new double[2, 4, pairs];
+        int phase = 0;
+        long world = scene.WorldUpdates;
+        var warmup = Stopwatch.StartNew();
+        for (int pair = -pairs; pair < pairs; ++pair)
+        {
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                // Flip the leading order every pair and swap again after
+                // four pairs, when the animation wraps back to phase zero.
+                int order = pass ^ (pair & 1) ^ ((pair >> 2) & 1);
+                var frames = order == 0 ? ordered : shuffled;
+                long initial = GC.GetAllocatedBytesForCurrentThread(), storage = scene.StorageBytes;
+                long writes = 0, resolve = 0;
+                long start = Stopwatch.GetTimestamp();
+                foreach (var frame in frames)
+                {
+                    ++phase;
+                    long begin = Stopwatch.GetTimestamp();
+                    foreach (ref readonly var pick in frame.AsSpan())
+                    {
+                        int step = (pick.Index + phase) % Finishes;
+                        SetPose(pick, step, rotations, scale, translation);
+                    }
+                    long end = Stopwatch.GetTimestamp();
+                    // Force the pending world batch without asking the panel to draw yet.
+                    _ = frame[0].Node.WorldMatrix;
+                    resolve += Stopwatch.GetTimestamp() - end;
+                    writes += end - begin;
+                    Draw(target, scene, camera, culling: cull);
+                    if (target.CommandsVisited != Visible || target.VisibleParts != Parts ||
+                        target.BoundsVisited != (cull ? Visible : 0))
+                        throw new InvalidOperationException("Unexpected pose replay.");
+                }
+                long total = Stopwatch.GetTimestamp() - start;
+                if (pair < 0) continue;
+                if (GC.GetAllocatedBytesForCurrentThread() != initial || scene.StorageBytes != storage ||
+                    scene.WorldUpdates - world != (long)phase * Visible || target.Snapshots != 1)
+                    throw new InvalidOperationException("Paired pose updates allocated or rebuilt.");
+                double us = 1e6 / Stopwatch.Frequency / frames.Length;
+                timings[order, 0, pair] = total * us;
+                timings[order, 1, pair] = writes * us;
+                timings[order, 2, pair] = resolve * us;
+                timings[order, 3, pair] = (total - writes - resolve) * us;
+            }
+            if (pair == -1 && warmup.ElapsedMilliseconds < 750) pair -= pairs;
+        }
+        for (int order = 0; order < 2; ++order)
+        {
+            double Median(int column)
+            {
+                var values = new double[pairs];
+                for (int i = 0; i < pairs; ++i) values[i] = timings[order, column, i];
+                Array.Sort(values);
+                return (values[pairs / 2 - 1] + values[pairs / 2]) / 2;
+            }
+            Console.WriteLine(string.Create(CultureInfo.InvariantCulture,
+                $"CPU {(order == 0 ? "Ordered" : "Shuffled")}, {Median(0):F3} us, writes {Median(1):F3} us, " +
+                $"resolve {Median(2):F3} us, replay {Median(3):F3} us, 0 B GC"));
+        }
+    }
+
+    private static void SetPose(in Picked pick, int step, Quaternion[] rotations, Vector3 scale, bool translation)
+    {
+        var node = pick.Node;
+        var p = new Vector3(pick.Index % Columns, pick.Index / Columns, (step + 0.5f) / Finishes - 0.5f);
+        if (translation) node.Position = p;
+        else node.Transform = new Transform(p, rotations[step], scale);
     }
 }

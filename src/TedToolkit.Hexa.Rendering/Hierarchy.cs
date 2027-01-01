@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace TedToolkit.Hexa.Rendering;
@@ -85,8 +86,8 @@ public sealed partial class Scene
 
     /// <summary>Array payload for nodes, poses, materials, pending edits and the panel replay journal.</summary>
     public long StorageBytes => PoseBytes + (long)_poseBits.Length * sizeof(ulong) + (_materials?.Bytes ?? 0) +
-        (long)_slots.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Slot>() +
-        (long)_states.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<NodeState>() +
+        (long)_slots.Length * Unsafe.SizeOf<Slot>() +
+        (long)_states.Length * Unsafe.SizeOf<NodeState>() +
         ((long)_pending.Capacity + _journal.Length) * sizeof(int);
 
     /// <summary>Shared spatial index array payload, excluding mesh-local triangle data.</summary>
@@ -131,6 +132,7 @@ public sealed partial class Scene
         _earliest = Math.Max(_earliest, ++Version - _journal.Length);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private void Queue(int index, Edit edit, bool leafPose = false)
     {
         // Even a lower-priority edit can disqualify a pose-only batch.
@@ -165,7 +167,7 @@ public sealed partial class Scene
             {
                 Array.Resize(ref _slots, checked(_end * 2));
                 Array.Resize(ref _states, _slots.Length);
-                Array.Resize(ref _pages, PageCount(_slots.Length));
+                GrowBases();
                 _materials?.Resize(_states);
                 if (_journal.Length < _slots.Length * 2)
                 {
@@ -313,14 +315,7 @@ public sealed partial class Scene
     {
         if (_pendingGeometry)
         {
-            // No edited node has children, so each parent is already resolved.
-            foreach (int index in slots)
-            {
-                ref var node = ref _slots[index];
-                Compose(index, ref node, _slots[node.Parent]);
-                _states[index].PendingEdit = Edit.None;
-                MarkBounds(index);
-            }
+            ComposeLeaves(slots);
             TranslationOnly = !_basisDirty;
             WorldUpdates += slots.Length;
         }

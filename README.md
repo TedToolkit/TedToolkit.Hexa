@@ -420,19 +420,41 @@ a complete pose. For eligible leaf batches the CPU resolves each pose
 once. A compute shader patches world positions or writes affine columns
 and derives normal transforms. One upload replaces about 3,932 copies.
 
-| Shuffled edit | CPU recorder before → now | Upload before → now | D3D12 before → now | Vulkan before → now |
+| Shuffled edit | CPU recorder | Upload | D3D12 | Vulkan |
 | --- | ---: | ---: | ---: | ---: |
 | Position | 292 → 105 µs | 512 → 64 KiB | 14.48 → 0.95 ms | 9.59 → 0.84 ms |
 | Transform | 512 → 290 µs | 512 → 256 KiB | 14.48 → 0.97 ms | 9.86 → 0.93 ms |
 
-Windows x64, .NET 11 Release against `b75e9c2`. GPU columns include CPU
-submission, offscreen rendering and a completion wait every 32 frames.
-One mesh, one triangle per part, no culling. CPU order penalties fell
-to 4.4% for translation and 12.8% for complete transforms. With a fixed
-frustum, shuffled transforms took 479 µs versus 768 µs previously,
-13.4% above ordered edits. All warmed update loops allocated **0 B**.
-See [the method and commands](docs/ui/poses.md), [benchmark source](benchmarks/TedToolkit.Hexa.Rendering.Benchmark/)
-and [versioned measurements](benchmarks/results/rendering/).
+Windows x64, .NET 11 Release. The table above compares `b75e9c2` with
+`cf11710`. GPU columns include CPU submission, offscreen rendering and a
+completion wait every 32 frames. One mesh, one triangle per part, no culling.
+
+#### CPU batch layout and SIMD
+
+Sparse poses keep their optional pages. When pages cover at least 7/8 of
+reserved slots, an eligible batch moves them into one continuous array.
+Four independent siblings can then share a SIMD matrix calculation.
+Four side planes are tested together when culling is enabled. The same
+property setters work on all paths. Warm the scene through the one-time
+storage conversion before measuring steady allocations.
+
+| 4,096 full transforms | Shuffled at `cf11710` | Shuffled with SIMD | Time saved | Median paired order gap |
+| --- | ---: | ---: | ---: | ---: |
+| No culling | 313.33 µs | 262.46 µs | **16.2%** | **+1.3%** |
+| Fixed frustum | 457.02 µs | 390.02 µs | **14.7%** | **+2.8%** |
+
+Five processes per version, affinity `0xFFFC`, **0 B** steady managed
+allocations on the calling thread. Each process alternates the same
+selections in both orders. The gap is the median of per-process ratios.
+All five paired runs were below 10% in both cases. Separate scenes
+gave +10.1% and +1.7% by the previous ratio-of-medians method.
+A second run pinned to two logical CPUs saw a +51.8% frustum outlier.
+Position-only edits bypass this kernel and had a +16.3% paired gap on
+the original affinity. Timings depend on system load.
+
+See [the phase breakdown and commands](docs/ui/poses.md#comparing-dense-pose-updates),
+[benchmark source](benchmarks/TedToolkit.Hexa.Rendering.Benchmark/),
+[comparison script](benchmarks/compare-poses.ps1) and [raw results](benchmarks/results/rendering/).
 
 ### Material edits
 

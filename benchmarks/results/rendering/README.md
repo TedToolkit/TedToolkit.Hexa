@@ -2,7 +2,8 @@
 
 These files are process results, with one row per workload and order.
 All runs used a Windows x64 Intel Core i7-14700HX machine, .NET 11
-Release and process affinity mask `0xFFFC`. Wall times are local
+Release and process affinity mask `0xFFFC` except for the explicitly
+pinned `0xC0` run. Wall times are local
 observations. Compare runs within one file.
 
 | File | Before | After | Process count per version and workload |
@@ -10,6 +11,8 @@ observations. Compare runs within one file.
 | [Dispersed materials](dispersed-materials.csv) | `bc09119` | `8802c6d` | 7 |
 | [Changing materials](changing-materials.csv) | `8802c6d` | `b75e9c2` | 3 |
 | [Changing poses](poses.csv) | `b75e9c2` | Candidate in the commit introducing this CSV | 5 CPU, 3 per GPU driver |
+| [Pose SIMD, original affinity](pose-simd-wide.csv) | `cf11710` | Candidate in this CSV's commit | 5 per protocol |
+| [Pose SIMD, pinned to two logical CPUs](pose-simd.csv) | `cf11710` | Candidate in this CSV's commit | 7 per protocol |
 
 For each case, take the median of the reported process times in
 microseconds. An order penalty divides the shuffled median by the ordered
@@ -19,7 +22,15 @@ completion times include a wait once per group of 32 frames.
 
 ## Reproduce
 
-Build `benchmarks/TedToolkit.Hexa.Rendering.Benchmark` in Release. Run
+For the SIMD files, use the [comparison script](../../compare-poses.ps1)
+and the [paired and separate protocols](../../../docs/ui/poses.md#comparing-dense-pose-updates).
+Match rows by version, round, protocol and workload. For a paired gap,
+divide each process's shuffled time by its ordered time, subtract one
+and then take the median over processes. We also report the original
+ratio of the two independently aggregated medians. The pinned run had
+large timing swings. All measurements are retained.
+
+For the earlier three files, build `benchmarks/TedToolkit.Hexa.Rendering.Benchmark` in Release. Run
 [the pose workloads](../../../docs/ui/poses.md) and
 [the material workloads](../../../docs/ui/materials.md) from the repository
 root. GPU commands require a working SDL driver. For an A/B comparison,
