@@ -22,6 +22,9 @@ public readonly ref partial struct Ui
     /// <summary>Configure a child. Draw enters it under the active native parent.</summary>
     public ChildBuilder Child() => default;
 
+    /// <summary>Split the remaining content into two resizable child panes with a stable ID.</summary>
+    public SplitBuilder Split(string id) => new(id);
+
     /// <summary>Whether the current UI scope accepts controls.</summary>
     public bool Visible => !WindowScope.Hidden;
 
