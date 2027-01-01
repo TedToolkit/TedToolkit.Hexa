@@ -8,7 +8,10 @@ namespace TedToolkit.Hexa.UI.Gallery;
 // normal so chamfers and flat faces can share positions without smoothing.
 internal static class TurnedPart
 {
-    internal static Mesh Create(GpuDevice device, Dictionary<Mesh, FaceMap> faces, int sides,
+    internal static Mesh Create(GpuDevice device, int sides, ReadOnlySpan<Vector2> profile, bool textured = false) =>
+        Create(device, null, sides, profile, textured: textured);
+
+    internal static Mesh Create(GpuDevice device, Dictionary<Mesh, FaceMap>? faces, int sides,
         ReadOnlySpan<Vector2> profile, bool flat = false, bool textured = false)
     {
         const int verticesPerQuad = 4;
@@ -57,7 +60,7 @@ internal static class TurnedPart
         var mesh = device.CreateMesh(vertices, indices, uv);
         // One smooth profile band is one face. A faceted part has one face per sector quad.
         int trianglesPerFace = flat ? 2 : sides * 2;
-        faces.Add(mesh, new FaceMap(mesh, indices.Length / 3 / trianglesPerFace, trianglesPerFace));
+        faces?.Add(mesh, new FaceMap(mesh, indices.Length / 3 / trianglesPerFace, trianglesPerFace));
         return mesh;
 
         Vector3 Direction(int sector)

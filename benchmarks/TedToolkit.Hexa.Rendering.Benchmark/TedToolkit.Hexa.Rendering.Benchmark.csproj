@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/TedToolkit.Hexa.Rendering.SDL3/TedToolkit.Hexa.Rendering.SDL3.csproj" />
     <Compile Include="../../samples/TedToolkit.Hexa.UI.Gallery/TurnedPart.cs" Link="TurnedPart.cs" />
+    <Compile Include="../../samples/TedToolkit.Hexa.UI.Gallery/FaceMap.cs" Link="FaceMap.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="../../samples/TedToolkit.Hexa.UI.Gallery/Studio/*" Link="Studio/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
