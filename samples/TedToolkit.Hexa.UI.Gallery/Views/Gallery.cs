@@ -13,6 +13,7 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
     internal bool Animating => _transition.Running || (_showLayouts && _layouts.Animating);
     private const int WideLayoutEm = 45;
     private const float ListShare = 0.4f;
+    private float _listShare = ListShare;
     private readonly ConversationList _conversations = new(styled);
     private readonly Composer _composer = new(styled);
     private readonly LayoutSettings _settings = new();
@@ -39,6 +40,7 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
             if (reset.Clicked())
             {
                 Light = false;
+                _listShare = ListShare;
                 _conversations.Reset();
                 _composer.Reset();
                 _settings.Reset();
@@ -55,12 +57,12 @@ internal sealed class Gallery(bool styled, bool layouts = false, bool controls =
         }
         var available = window.Available;
         var wide = available.X >= window.FontSize * WideLayoutEm;
-        using (var list = window.Child().Size(wide ? available.X * ListShare : 0,
-                   wide ? 0 : available.Y * ListShare).Border().Draw())
+        var panes = window.Split("chat").Stacked(!wide).Border()
+            .MinSizes(window.FontSize * 12, window.FontSize * 18).Draw(ref _listShare);
+        using (var list = panes.First())
             _conversations.Draw(list);
 
-        if (wide) window.SameLine();
-        using var details = window.Child().Border().Draw();
+        using var details = panes.Second();
         _composer.Draw(details, _conversations.SelectedTitle, _settings.Gap, _settings.ShowExample);
         _settings.Draw();
     }

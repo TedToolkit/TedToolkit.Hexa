@@ -109,7 +109,7 @@ public sealed class ButtonDrawAnalyzer : DiagnosticAnalyzer
                 {
                     // Layout options mutate a shared lease. Immutable options need their return value.
                     if (last.Type is { } type && SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, direct.ContainingAssembly)
-                        && type.Name is "Change" or "WindowBuilder" or "ChildBuilder" or "CheckBoxBuilder" or
+                        && type.Name is "Change" or "WindowBuilder" or "ChildBuilder" or "SplitBuilder" or "CheckBoxBuilder" or
                             "TextInputBuilder" or "RangedSlider" or "LayoutCheck" or "LayoutTextInput" or "LayoutRange")
                         operation.ReportDiagnostic(Diagnostic.Create(Unused, last.Syntax.GetLocation(), method.Name));
                     return;

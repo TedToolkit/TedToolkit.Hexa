@@ -45,6 +45,35 @@ specific width or explicit stack edits before the end of the scope.
   Frame-local slots never retain caller references. After warmup and capacity
   growth, drawing unchanged content must allocate zero managed bytes.
 
+## Resizable panes
+
+Keep the first pane's share in an application field, for example
+`private float _share = 0.4f;`. Pass it by reference each frame.
+
+```csharp
+static void DrawWorkspace(Ui ui, ref float share)
+{
+    var panes = ui.Split("workspace").Stacked(ui.Available.X < 600)
+        .MinSizes(120, 180).Border().Draw(ref share);
+    using (var tree = panes.First())
+        tree.Text("Model");
+    using (var inspector = panes.Second())
+        inspector.Text("Properties");
+}
+```
+
+The split fills the remaining content area. Use a stable ID within the
+parent. Open the left pane first, or the top pane when stacked. Dispose
+it before opening the second. Each is a regular child scope and can host
+another split. Keep the returned pane positions local to the current frame.
+
+The fraction ranges from 0 to 1 and excludes the divider. Dragging writes
+back immediately. Resizing alone preserves the preference. Minimum lengths
+are in pixels along the split axis. When both cannot fit, they shrink in
+proportion, with a four-pixel floor per child. If even those children and
+a divider cannot fit, both scopes are hidden. Assign the initial fraction
+again to reset the split.
+
 ## Windows, cells and chaining
 
 A window or child owns the matching native

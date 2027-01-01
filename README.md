@@ -369,7 +369,9 @@ dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release
 ```
 
 The gallery includes a local composer, a searchable list of 10,000 rows,
-spacing controls and a theme switch. It sends no messages. The core UI
+spacing controls and a theme switch. Drag the [divider](docs/ui/fluent.md#resizable-panes)
+between the list and the composer. Try `--narrow` to stack the panes and
+use Reset to restore the 40% list share. It sends no messages. The core UI
 library works in an existing ImGui context without SDL3. The gallery defaults
 to native ImGui styling. To try the [optional semantic colors](docs/ui/fluent.md#optional-semantic-colors)
 and the sample's font and spacing preset,

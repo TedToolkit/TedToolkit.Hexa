@@ -49,6 +49,9 @@ public readonly ref struct WindowScope
     /// <inheritdoc cref="Ui.Child"/>
     public ChildBuilder Child() => Content.Child();
 
+    /// <inheritdoc cref="Ui.Split"/>
+    public SplitBuilder Split(string id) => Content.Split(id);
+
     /// <summary>Restore the parent content and native stack.</summary>
     public void Dispose()
     {
