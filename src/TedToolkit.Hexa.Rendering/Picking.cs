@@ -289,7 +289,7 @@ public sealed partial class Scene
     private void MarkBounds(int index)
     {
         ref var node = ref _slots[index];
-        if (_index is null || _structureDirty || _states[index].Queued || node.Mesh?.HasBounds != true) return;
+        if (_index is null || _structureDirty || _states[index].Queued || _parts[index].Mesh?.HasBounds != true) return;
         _states[index].Queued = true;
         node.Pending = _pendingBounds;
         _pendingBounds = index;
@@ -304,9 +304,8 @@ public sealed partial class Scene
             // Keep a leaf for hidden geometry so revealing it only requires a refit.
             for (int i = 0; i < _end; i++)
             {
-                ref var node = ref _slots[i];
                 _states[i].Queued = false;
-                _index.Set(i, node.Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty);
+                _index.Set(i, _parts[i].Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty);
             }
             _index.Build(_end);
             // Partition hidden leaves by their actual positions, then exclude
@@ -316,7 +315,7 @@ public sealed partial class Scene
                 bool hidden = false;
                 for (int i = 1; i < _end; i++)
                 {
-                    if (_slots[i].Shown || _slots[i].Mesh?.HasBounds != true) continue;
+                    if (_slots[i].Shown || _parts[i].Mesh?.HasBounds != true) continue;
                     _index.Move(i, Bounds.Empty, false);
                     hidden = true;
                 }
@@ -336,7 +335,7 @@ public sealed partial class Scene
                 ref var node = ref _slots[i];
                 _states[i].Queued = false;
                 _pendingBounds = node.Pending;
-                var box = node.Shown && node.Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty;
+                var box = node.Shown && _parts[i].Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty;
                 _index.Move(i, box, !bulk);
             }
             if (bulk) _index.Refit();
@@ -362,7 +361,7 @@ public sealed partial class Scene
             var i = index.Next(ref cursor, origin, direction, distance);
             if (i < 0) return best;
             ref readonly var node = ref _slots[i];
-            if (!node.Shown || node.Picking == PickMode.Ignore || node.Mesh?.PickData is not { } mesh) continue;
+            if (!node.Shown || _parts[i].Picking == PickMode.Ignore || _parts[i].Mesh?.PickData is not { } mesh) continue;
             Vector3 normal;
             int triangle;
             if (!node.WorldBasis)
@@ -381,7 +380,7 @@ public sealed partial class Scene
                 if (world.GetDeterminant() < 0) normal = -normal;
             }
             if (triangle < 0) continue;
-            if (node.Picking == PickMode.Occlude) { best = null; continue; }
+            if (_parts[i].Picking == PickMode.Occlude) { best = null; continue; }
             normal = Vector3.Normalize(normal);
             best = new PickHit(NodeAt(i), triangle,
                 origin + direction * distance, normal, distance);

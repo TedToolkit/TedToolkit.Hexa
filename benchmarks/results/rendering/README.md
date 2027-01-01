@@ -1,7 +1,7 @@
 # Assembly benchmark records
 
-The comparison files contain process results, with one row per workload
-and order. [Visibility kernels](visibility.csv) holds 15 samples of four
+Most comparison files contain process results, with one row per workload
+and order. Interleaved files report individual 32-frame blocks. [Visibility kernels](visibility.csv) holds 15 samples of four
 isolated CPU loops from one process.
 All runs used a Windows x64 Intel Core i7-14700HX machine, .NET 11
 Release and process affinity mask `0xFFFC` except for the explicitly
@@ -17,14 +17,24 @@ observations. Compare runs within one file.
 | [Pose SIMD, pinned to two logical CPUs](pose-simd.csv) | `cf11710` | Candidate in this CSV's commit | 7 per protocol |
 | [Pose replay](replay.csv) | `4733cb1` | Candidate in this CSV's commit | 5 paired |
 | [Pose replay repeat](replay-repeat.csv) | `4733cb1` | Same candidate | 5 paired |
+| [Motion](motion.csv) | `4e3f232` | Candidate in this CSV's commit | 9 paired |
+| [Transform control](transform-interleaved.csv) | `4733cb1`, `4e3f232` | Same candidate | 5 interleaved |
+| [Position stress](position-interleaved.csv) | `4733cb1`, `4e3f232` | Same candidate | 5 interleaved |
 
-For each case, take the median of the reported process times in
+For the earlier unpaired cases, take the median of the reported process times in
 microseconds. An order penalty divides the shuffled median by the ordered
 median for the same version, then subtracts one. The redraw control forces
 rendering without instance changes. Blank fields are unmeasured. GPU
 completion times include a wait once per group of 32 frames.
 
 ## Reproduce
+
+For the [motion comparison](../../../docs/ui/poses.md#reproduce-the-motion-comparison)
+use `./benchmarks/summarize-replay.ps1 -Path benchmarks/results/rendering/motion.csv`
+for paired process ratios and [summarize-transform.ps1](../../summarize-transform.ps1)
+with each interleaved CSV for matched block ratios. The latter files label
+`4733cb1` as older and `4e3f232` as baseline. The larger combined working set
+makes absolute timings across the two protocols unsuitable for comparison.
 
 For the replay and visibility files see the [commands and results](../../../docs/ui/poses.md#command-replay-and-visibility).
 The replay comparison uses the same paired protocol as the SIMD files,

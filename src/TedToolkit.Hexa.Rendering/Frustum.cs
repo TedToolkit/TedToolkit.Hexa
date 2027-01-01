@@ -116,9 +116,9 @@ public abstract partial class RenderTarget
     public int CulledParts { get; private set; }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private bool InView(Scene scene, int index, in Scene.Slot node, in Frustum frustum, bool retained = false)
+    private bool InView(Scene scene, int index, in Frustum frustum, bool retained = false)
     {
-        if (!_culling || node.Mesh is not { HasBounds: true } mesh) return true;
+        if (!_culling || scene.Content(index).Mesh is not { HasBounds: true } mesh) return true;
         _visits++;
         _leaves++;
         // The box center in the frustum proves intersection. A point outside

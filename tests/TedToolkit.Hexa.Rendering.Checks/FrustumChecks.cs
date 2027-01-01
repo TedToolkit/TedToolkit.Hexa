@@ -70,9 +70,44 @@ internal static class FrustumChecks
         Check(panel.First == 1 && panel.Nodes[0] == part);
 
         CompareViews(owner, box);
+        ContiguousReplay(owner, box);
         PoseReplay(owner, box);
         CheckTriangles(owner);
         Console.WriteLine("Frustum planes, two moving views, group selection and original triangle indices passed.");
+    }
+
+    private static void ContiguousReplay(object owner, Mesh centered)
+    {
+        // The 67 edits straddle the end of the 262-entry journal on frame two.
+        const int count = 130, batch = 67;
+        var scene = new Scene(count);
+        var nodes = new SceneNode[count];
+        for (int i = 0; i < count; ++i)
+            nodes[i] = scene.Add(centered).Position(0, 0, 0.5f);
+        using var panel = new Probe(owner);
+        panel.Draw(scene, Matrix4x4.Identity);
+        for (int frame = 1; frame <= 12; ++frame)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < batch; ++i)
+            {
+                int index = (i * 37 + frame) % count;
+                nodes[index].Position = new(frame * 0.01f, 0, 0.5f);
+            }
+            panel.Draw(scene, Matrix4x4.Identity);
+            if (frame > 2) Check(GC.GetAllocatedBytesForCurrentThread() == before);
+            Check(panel.Snapshots == 1 && panel.VisibleParts == count);
+            Check(panel.BoundsVisited == batch && panel.CommandsVisited == batch);
+        }
+
+        // A center outside the plane can still overlap. Reject a later part,
+        // then update the last command after it has moved to the rejected slot.
+        for (int i = 0; i < count; ++i)
+            nodes[i].Position = new(i == 17 ? 1.125f : i == 53 ? 3 : 0, 0.1f, 0.5f);
+        panel.Draw(scene, Matrix4x4.Identity, nodes[^1]);
+        Check(panel.VisibleParts == count - 1 && panel.BoundsVisited == count);
+        Check(panel.Nodes.Contains(nodes[17]) && !panel.Nodes.Contains(nodes[53]));
+        Check(panel.First == 54 && panel.Nodes[53] == nodes[^1] && panel.Snapshots == 1);
     }
 
     private static void PoseReplay(object owner, Mesh centered)
@@ -87,8 +122,12 @@ internal static class FrustumChecks
         var root = scene.Group();
         var nodes = new SceneNode[count];
         for (int i = 0; i < count; ++i)
-            nodes[i] = root.Add(i == 0 ? offset : centered).Position(i == 0 ? -2 : 0, 0, 0.5f);
+            nodes[i] = root.Add(centered).Position(0, 0, 0.5f);
         using var panel = new Probe(owner);
+        panel.Draw(scene, Matrix4x4.Identity);
+        // Replace a visible mesh in place, preserving contiguous slot indices.
+        nodes[0].Position = new(-2, 0, 0.5f);
+        nodes[0].Mesh = offset;
         panel.Draw(scene, Matrix4x4.Identity);
         Check(panel.Nodes.Count == count);
         var order = Enumerable.Range(0, count).ToArray();

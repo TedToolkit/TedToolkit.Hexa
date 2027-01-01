@@ -1,8 +1,9 @@
 # Scene storage
 
-The [material storage report](materials.md) covers the current 64-byte
-hierarchy slot, 8-byte node state and shared or direct material storage. The figures
-below isolate the preceding pose and spatial-index changes.
+On x64 each slot has a [40-byte motion record and 24-byte part record](poses.md#motion-batches)
+plus an [8-byte state](materials.md#node-state-and-replay). The extra array
+header belongs to the scene. Shared and direct material storage are unchanged.
+The figures below isolate the preceding pose and spatial-index changes.
 
 ## Budget before pose compression
 

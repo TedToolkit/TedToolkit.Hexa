@@ -456,7 +456,39 @@ See [the phase breakdown and commands](docs/ui/poses.md#comparing-dense-pose-upd
 [benchmark source](benchmarks/TedToolkit.Hexa.Rendering.Benchmark/),
 [comparison script](benchmarks/compare-poses.ps1) and [raw results](benchmarks/results/rendering/).
 
-#### Command replay and visibility
+#### Position and Transform cost
+
+The public setters are unchanged. Motion now uses a 40-byte record
+on x64. Mesh references, picking and sibling links occupy a separate
+24 bytes. The panel reads changed indices directly from the journal
+and updates consecutive commands until it needs a full visibility test.
+
+Nine paired rounds on Windows x64, .NET 11 Release, 4,096 changing
+parts per frame out of 100,000. Each percentage is the median of
+per-round ratios. Times cover CPU writes, world updates and submission.
+
+| Single scene | Shuffled time vs `4e3f232` | Shuffled replay | Shuffled vs ordered |
+| --- | ---: | ---: | ---: |
+| Position, fixed frustum | **−28.4%** | −32.7% | **+3.7%** |
+| Transform, culling off | **−22.8%** | −18.5% | −10.0% |
+
+Position exceeded 10% in two of nine rounds. The reference gap also
+varied, from 11.3% in the earlier run to 1.8% here. Rotating three
+resident scenes in a separate stress test reduced the gap from 16.8%
+to **12.8%**, still above 10%, while shuffled time fell 23.8%.
+
+The previous +3.1% Transform regression included slower writes (+7.3%)
+and faster replay (−2.7%). A three-version comparison in one process
+reproduced the slower writes alone. This revision reduced shuffled
+Transform time by 15.1% against `4e3f232` in that control. All measured
+blocks allocated **0 B** on the calling thread.
+
+See [phase timings and reproduction steps](docs/ui/poses.md#motion-batches),
+[single-scene data](benchmarks/results/rendering/motion.csv),
+[Position stress](benchmarks/results/rendering/position-interleaved.csv)
+and [Transform control](benchmarks/results/rendering/transform-interleaved.csv).
+
+#### Command replay and visibility at `4e3f232`
 
 A retained part stays visible if the transformed center of its box
 lies inside the frustum. A center outside triggers the full box test.

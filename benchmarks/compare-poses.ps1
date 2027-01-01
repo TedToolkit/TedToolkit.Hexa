@@ -8,6 +8,7 @@ param(
     [string] $CandidateDirectory = "$PSScriptRoot/TedToolkit.Hexa.Rendering.Benchmark/bin/Release/net11.0",
     [ValidateRange(1, 100)] [int] $Rounds = 7,
     [switch] $Replay,
+    [switch] $Focus,
     [long] $Affinity = 0
 )
 $ErrorActionPreference = 'Stop'
@@ -33,6 +34,10 @@ $modes = 'transform-changing', 'transform-culled', 'position-changing'
 $protocols = 'paired', 'separate'
 if ($Replay) {
     $modes += 'position-culled', 'transform-offset', 'transform-partial', 'transform-hidden'
+    $protocols = @('paired')
+}
+if ($Focus) {
+    $modes = 'position-culled', 'transform-changing'
     $protocols = @('paired')
 }
 try {

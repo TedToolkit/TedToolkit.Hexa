@@ -45,14 +45,25 @@ public sealed partial class Scene
         }
     }
 
+    // Batch pose edits need only these fields. Keep mesh references and sibling
+    // links in a parallel array so a moving leaf touches less unrelated data.
     internal struct Slot
     {
-        public int Parent, First, Last, Previous, Next, Pending;
-        public PickMode Picking;
+        public int Parent, First;
         public Vector3 Position, WorldPosition;
-        public Mesh? Mesh;
+        public int Pending;
         public bool Visible, Shown, LocalBasis, WorldBasis;
     }
+
+    internal struct Part
+    {
+        public Mesh? Mesh;
+        public int Last, Previous, Next;
+        public PickMode Picking;
+    }
+
+    private Part[] _parts;
+    internal ref Part Content(int index) => ref _parts[index];
 
     // Index zero is the implicit root. Free slots reuse Next.
     private Slot[] _slots;
@@ -77,6 +88,7 @@ public sealed partial class Scene
     {
         if (capacity < 0) throw new ArgumentOutOfRangeException(nameof(capacity));
         _slots = new Slot[checked(capacity + 1)];
+        _parts = new Part[_slots.Length];
         _states = new NodeState[_slots.Length];
         _pages = new Basis[PageCount(_slots.Length)][];
         _slots[0].Shown = true;
@@ -86,7 +98,7 @@ public sealed partial class Scene
 
     /// <summary>Array payload for nodes, poses, materials, pending edits and the panel replay journal.</summary>
     public long StorageBytes => PoseBytes + (long)_poseBits.Length * sizeof(ulong) + (_materials?.Bytes ?? 0) +
-        (long)_slots.Length * Unsafe.SizeOf<Slot>() +
+        (long)_slots.Length * (Unsafe.SizeOf<Slot>() + Unsafe.SizeOf<Part>()) +
         (long)_states.Length * Unsafe.SizeOf<NodeState>() +
         ((long)_pending.Capacity + _journal.Length) * sizeof(int);
 
@@ -100,6 +112,19 @@ public sealed partial class Scene
     internal int Capacity => _slots.Length;
     internal int First => _slots[0].First;
     internal bool CanReplay(long version) => version >= _earliest;
+    // A single batch occupies at most two contiguous slices of the ring.
+    internal ReadOnlySpan<int> PoseChanges(out ReadOnlySpan<int> wrapped)
+    {
+        int first = _journalWrite - PoseBatchSize;
+        if (first >= 0)
+        {
+            wrapped = default;
+            return _journal.AsSpan(first, PoseBatchSize);
+        }
+        wrapped = _journal.AsSpan(0, _journalWrite);
+        return _journal.AsSpan(_journal.Length + first);
+    }
+
     internal int Change(long version)
     {
         // CanReplay guarantees that the requested entry is at most one lap behind.
@@ -113,7 +138,7 @@ public sealed partial class Scene
     private void Publish(int index)
     {
         ref var slot = ref _slots[index];
-        bool counted = slot.Shown && slot.Mesh is not null;
+        bool counted = slot.Shown && _parts[index].Mesh is not null;
         bool wasCounted = _states[index].Counted;
         if (counted != wasCounted)
         {
@@ -160,12 +185,13 @@ public sealed partial class Scene
         if (mesh?.IsDisposed == true) throw new ObjectDisposedException(nameof(mesh));
         if (_generation == uint.MaxValue) throw new InvalidOperationException("Scene node generations exhausted.");
         var index = _free;
-        if (index != 0) _free = _slots[index].Next;
+        if (index != 0) _free = _parts[index].Next;
         else
         {
             if (_end == _slots.Length)
             {
                 Array.Resize(ref _slots, checked(_end * 2));
+                Array.Resize(ref _parts, _slots.Length);
                 Array.Resize(ref _states, _slots.Length);
                 GrowBases();
                 _materials?.Resize(_states);
@@ -179,7 +205,8 @@ public sealed partial class Scene
             index = _end++;
         }
         _states[index].Generation = ++_generation;
-        _slots[index] = new Slot { Mesh = mesh, Visible = true };
+        _parts[index] = new Part { Mesh = mesh };
+        _slots[index] = new Slot { Visible = true };
         Link(parent, index);
         _structureDirty = true;
         return new SceneNode(this, index, _generation);
@@ -187,13 +214,13 @@ public sealed partial class Scene
 
     private void Link(int parent, int index)
     {
-        ref var p = ref _slots[parent];
-        ref var child = ref _slots[index];
-        child.Parent = parent;
+        ref var p = ref _parts[parent];
+        ref var child = ref _parts[index];
+        _slots[index].Parent = parent;
         child.Previous = p.Last;
         child.Next = 0;
-        if (p.Last != 0) _slots[p.Last].Next = index;
-        else p.First = index;
+        if (p.Last != 0) _parts[p.Last].Next = index;
+        else _slots[parent].First = index;
         p.Last = index;
         _basisDirty = true;
         Membership++;
@@ -202,11 +229,12 @@ public sealed partial class Scene
 
     private void Detach(int index)
     {
-        ref var child = ref _slots[index];
-        ref var p = ref _slots[child.Parent];
-        if (child.Previous != 0) _slots[child.Previous].Next = child.Next;
-        else p.First = child.Next;
-        if (child.Next != 0) _slots[child.Next].Previous = child.Previous;
+        ref var child = ref _parts[index];
+        int parent = _slots[index].Parent;
+        ref var p = ref _parts[parent];
+        if (child.Previous != 0) _parts[child.Previous].Next = child.Next;
+        else _slots[parent].First = child.Next;
+        if (child.Next != 0) _parts[child.Next].Previous = child.Previous;
         else p.Last = child.Previous;
     }
 
@@ -240,7 +268,7 @@ public sealed partial class Scene
             if (node.First != 0)
             {
                 index = node.First;
-                node.First = _slots[index].Next;
+                node.First = _parts[index].Next;
                 continue;
             }
             var parent = node.Parent;
@@ -248,7 +276,8 @@ public sealed partial class Scene
             Publish(index);
             _materials?.Release(index);
             _states[index] = default;
-            node = new Slot { Next = _free };
+            node = default;
+            _parts[index] = new Part { Next = _free };
             _free = index;
             if (index == root) break;
             index = parent;
@@ -260,7 +289,7 @@ public sealed partial class Scene
     internal void Replace(int index, Mesh? mesh)
     {
         if (mesh?.IsDisposed == true) throw new ObjectDisposedException(nameof(mesh));
-        ref var node = ref _slots[index];
+        ref var node = ref _parts[index];
         if (ReferenceEquals(node.Mesh, mesh)) return;
         if (node.Mesh?.HasBounds != mesh?.HasBounds) _structureDirty = true;
         if (node.Mesh is null || mesh is null) Membership++;
@@ -281,8 +310,8 @@ public sealed partial class Scene
     internal int Next(int i, bool descend = true, int root = 0)
     {
         if (descend && _slots[i].First != 0) return _slots[i].First;
-        while (i != root && _slots[i].Next == 0) i = _slots[i].Parent;
-        return i == root ? 0 : _slots[i].Next;
+        while (i != root && _parts[i].Next == 0) i = _slots[i].Parent;
+        return i == root ? 0 : _parts[i].Next;
     }
 
     internal int MaterialBatchSize { get; private set; }

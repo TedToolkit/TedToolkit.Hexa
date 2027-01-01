@@ -434,3 +434,117 @@ than taking the median of matched ratios.
 | transform-offset | 280.98 → 165.86 | 484.73 → 348.36 | 1.9% → 4.9% |
 | transform-partial | 171.00 → 114.44 | 342.70 → 266.57 | 4.2% → 0.2% |
 | transform-hidden | 73.50 → 72.10 | 202.81 → 207.66 | -9.1% → -10.5% |
+
+## Motion batches
+
+The renderer splits the x64 hierarchy record into a 40-byte slot for
+motion and a parallel 24-byte record for the mesh, sibling links, last
+child and picking mode. A batch of leaf edits needs the parent and first
+child, local and world positions, bounds queue link and flags. It no
+longer pulls mesh references into that array. At 100,000 slots the
+motion array drops from about 6.10 to 3.81 MiB. The sum of the two
+payloads stays at 64 bytes per slot, plus the existing 8-byte state.
+There is one extra array header per scene. Both arrays grow together
+and removal clears the mesh reference before a slot can be reused.
+
+The panel borrows one or two spans from the circular journal for the
+latest pose batch. With an identity panel transform and consecutive
+visible commands it can address the command directly. For fixed culling
+the shortcut also requires bounded meshes centered at the local origin.
+A retained part whose world position lies inside all planes stays visible.
+Replacing a mesh rechecks this assumption. The first uncertain position
+resumes the general path **at that edit**, including the full box test
+when necessary. Hiding or inserting an object disables direct addressing.
+The wrapped span then uses the updated locations. No prefix is processed
+twice. Camera motion, lagging panels, group changes and mixed edits keep
+their existing paths. The public setters and upload formats are unchanged.
+
+### Single scene
+
+The [nine rounds](../../benchmarks/results/rendering/motion.csv) use the
+same Windows x64 machine, .NET 11 Release and affinity mask as the previous
+replay benchmark. Each process warms one 100,000-part scene and cycles
+through the same 32 seeded subsets of 4,096 parts. Each block runs all
+32 frames. Both traversal orders see the same animation phases. The
+frustum is fixed and all parts remain visible. This measures CPU submission
+including setters, world resolution and command replay, excluding GPU work.
+Every measured block checks for zero calling-thread allocation, unchanged
+storage, one snapshot, expected world updates, command visits and bounds tests.
+
+| Shuffled workload vs `4e3f232` | Writes | Resolve | Replay | Total | Old → new order gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Position with frustum | −26.0% | −7.7% | −32.7% | −28.4% | +1.8% → +3.7% |
+| Transform without frustum | −30.8% | −9.2% | −18.5% | −22.8% | −1.2% → −10.0% |
+
+Each change is the median of the nine within-round ratios minus one.
+The order gap uses shuffled / ordered within the same process. For context,
+the candidate's independently aggregated ordered and shuffled medians
+were 73.33 and 75.16 µs for Position, 175.51 and 163.07 µs for Transform.
+Dividing these medians yields a different statistic. Two Position
+rounds exceeded 10% (11.4% and 12.1%). The baseline itself moved from
+11.3% in the previous report to 1.8% here. The stronger evidence is the
+drop in shuffled time. These data do not establish an improvement in
+the order gap relative to the baseline under every load.
+
+### Checking the earlier Transform regression
+
+In the previous ten separate-process rounds, Transform without culling
+took 3.1% longer overall. Writes were 7.3% slower and resolution 3.5%
+slower, while replay was 2.7% faster. The comparison cannot isolate
+a cause for variation in the setters. It already rules out slower
+command replay as the explanation for those aggregate results.
+
+The [three-build control](../../benchmarks/results/rendering/transform-interleaved.csv)
+loads the same benchmark assembly in three load contexts, each with
+its own renderer and scene. Each process rotates through all six
+execution orders across 48 measured blocks after warmup. For each
+phase, match identical blocks across versions, take the median change
+over the 24 shuffled blocks, then take the median over five processes.
+Each block processes 32 frames. Three resident scenes change cache
+pressure, so compare versions within this experiment only.
+
+| Shuffled Transform, no culling | Writes | Resolve | Replay | Total |
+| --- | ---: | ---: | ---: | ---: |
+| `4733cb1` → `4e3f232` | +5.4% | −10.6% | −7.3% | −9.0% |
+| `4e3f232` → current | −15.8% | +0.6% | −19.7% | −15.1% |
+| `4733cb1` → current | −15.6% | −13.7% | −26.9% | −21.2% |
+
+Only the slower writes persisted across both old-version comparisons.
+The new layout improves that phase in both protocols. The small increase
+in world resolution in this control is within the observed variability.
+
+The [same control for Position with culling](../../benchmarks/results/rendering/position-interleaved.csv)
+shows the limit of the single-scene result. The order gap fell from
+16.8% to 12.8% under three-scene rotation. Here the gap divides each
+process's median shuffled block by its median ordered block before
+combining processes. Shuffled writes, resolve and replay took 24.2%,
+19.2% and 27.2% less time respectively, reducing total time by 23.8%.
+Ordered time also fell 23.7%. Random writes to positions and retained
+commands still cost more in this larger working set. There are no
+hardware counter measurements to attribute the difference to a
+specific cache level. Both experiments retained all samples.
+
+### Reproduce the motion comparison
+
+Run in PowerShell 7.2+ from the candidate checkout. Use new output paths
+for each run. The scripts keep the harness fixed and load the two
+Rendering libraries from each reference build.
+
+```powershell
+$bench = "benchmarks/TedToolkit.Hexa.Rendering.Benchmark"
+git worktree add --detach ../Hexa-older 4733cb1
+git worktree add --detach ../Hexa-baseline 4e3f232
+dotnet build "../Hexa-older/$bench" -c Release
+dotnet build "../Hexa-baseline/$bench" -c Release
+dotnet build $bench -c Release
+$older = "../Hexa-older/$bench/bin/Release/net11.0"
+$baseline = "../Hexa-baseline/$bench/bin/Release/net11.0"
+$common = @{ BaselineDirectory = $baseline; Affinity = 0xFFFC }
+./benchmarks/compare-poses.ps1 @common -BaselineRevision 4e3f232 -Rounds 9 -Focus -Output ./artifacts/motion.csv
+./benchmarks/summarize-replay.ps1 -Path ./artifacts/motion.csv | Format-Table
+foreach ($mode in 'transform-changing', 'position-culled') {
+    $file = "./artifacts/$mode-interleaved.csv"
+    ./benchmarks/compare-transform.ps1 @common -OlderDirectory $older -Workload $mode -Rounds 5 -Output $file
+    ./benchmarks/summarize-transform.ps1 -Path $file | Format-Table
+}
+```

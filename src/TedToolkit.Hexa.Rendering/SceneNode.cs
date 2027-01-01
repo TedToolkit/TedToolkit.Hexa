@@ -60,14 +60,14 @@ public readonly struct SceneNode : IEquatable<SceneNode>
     /// <summary>Borrowed geometry. Groups have no mesh.</summary>
     public Mesh? Mesh
     {
-        get => Scene.Data(Index).Mesh;
+        get => Scene.Content(Index).Mesh;
         set => Scene.Replace(Index, value);
     }
     /// <summary>Choose how this occurrence participates in ray queries.</summary>
     public PickMode Picking
     {
-        get => Scene.Data(Index).Picking;
-        set => Scene.Data(Index).Picking = value;
+        get => Scene.Content(Index).Picking;
+        set => Scene.Content(Index).Picking = value;
     }
     /// <summary>Material for this occurrence.</summary>
     public Material Material

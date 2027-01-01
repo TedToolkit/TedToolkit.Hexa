@@ -30,6 +30,7 @@ $ratios = foreach ($file in $Path) {
         [pscustomobject]@{
             Workload = $b.workload
             Total = [double]$b.total_us / $a.total_us - 1
+            Writes = [double]$b.writes_us / $a.writes_us - 1
             Resolve = [double]$b.resolve_us / $a.resolve_us - 1
             Replay = [double]$b.replay_us / $a.replay_us - 1
             OldShare = [double]$a.replay_us / $a.total_us
@@ -41,7 +42,7 @@ $ratios = foreach ($file in $Path) {
 }
 foreach ($case in ($ratios | Group-Object Workload)) {
     $report = [ordered]@{ Workload = $case.Name; Rounds = $case.Count }
-    foreach ($field in 'Total', 'Resolve', 'Replay', 'OldShare', 'NewShare', 'OldGap', 'NewGap') {
+    foreach ($field in 'Total', 'Writes', 'Resolve', 'Replay', 'OldShare', 'NewShare', 'OldGap', 'NewGap') {
         $report[$field] = Get-MedianPercent $case.Group.$field
     }
     [pscustomobject]$report

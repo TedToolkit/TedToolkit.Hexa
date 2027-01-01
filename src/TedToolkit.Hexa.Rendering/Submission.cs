@@ -15,7 +15,7 @@ public abstract partial class RenderTarget
     // A contiguous snapshot maps slot to command by subtraction. The lookup
     // table stays valid for holes, visibility swaps and selection repacking.
     private int _sceneCount, _firstSlot;
-    private bool _submitted;
+    private bool _submitted, _centered;
     private SceneNode _selected;
     private (int First, int Last) _interval;
 
@@ -80,12 +80,13 @@ public abstract partial class RenderTarget
             Array.Clear(_locations);
             if (_culling) scene.SpatialIndex();
             _firstSlot = 0;
+            _centered = true;
             Snapshot(scene, pose, current, true);
         }
         else if (!moving && scene.PoseBatchSize > 0 && scene.Version - previous == scene.PoseBatchSize)
         {
             _count = _sceneCount;
-            ReplayPoses(scene, previous, current);
+            ReplayPoses(scene, current);
         }
         else if (!moving && previous >= scene.GeometryVersion)
         {
@@ -99,7 +100,7 @@ public abstract partial class RenderTarget
             {
                 int slot = scene.Change(change);
                 ref readonly var node = ref scene.Data(slot);
-                Apply(scene, slot, node.Shown && node.Mesh is not null && InView(scene, slot, node, current));
+                Apply(scene, slot, node.Shown && scene.Content(slot).Mesh is not null && InView(scene, slot, current));
             }
             if (moving) MoveCamera(scene, current);
         }
@@ -113,22 +114,61 @@ public abstract partial class RenderTarget
         _lastCulling = _culling;
     }
 
-    private void ReplayPoses(Scene scene, long previous, in Frustum frustum)
+    private void ReplayPoses(Scene scene, in Frustum frustum)
     {
-        bool identity = _pose.IsIdentity;
-        var draws = CollectionsMarshal.AsSpan(_draws);
-        bool translate = scene.TranslationOnly && identity;
         int initial = _changes.Count;
+        bool translate = scene.TranslationOnly && _pose.IsIdentity;
         if (initial == 0) BatchUpdate = translate ? UpdateKind.Translation : UpdateKind.Transform;
-        for (long change = previous; change < scene.Version; ++change)
+        var first = scene.PoseChanges(out var wrapped);
+        ReplayRun(scene, first, frustum, translate);
+        if (!wrapped.IsEmpty) ReplayRun(scene, wrapped, frustum, translate);
+        if (_changes.Count != initial) InstancesChanged = _dirty = true;
+    }
+
+    private void ReplayRun(Scene scene, ReadOnlySpan<int> slots, in Frustum frustum, bool translate)
+    {
+        var draws = CollectionsMarshal.AsSpan(_draws);
+        bool identity = _pose.IsIdentity;
+        int first = _firstSlot;
+        int i = 0;
+        if (first != 0 && identity && (!_culling || _centered))
         {
-            int slot = scene.Change(change);
+            // Until a visibility transition the retained commands are consecutive.
+            // Resume at the first uncertain slot without replaying earlier edits.
+            var commands = draws[.._count];
+            for (; i < slots.Length; ++i)
+            {
+                int slot = slots[i];
+                int position = slot - first;
+                if ((uint)position >= (uint)commands.Length) break;
+                ref readonly var node = ref scene.Data(slot);
+                if (_culling && !frustum.Contains(node.WorldPosition)) break;
+                ref var draw = ref commands[position];
+                if (translate ? draw.Move(node.WorldPosition) : draw.SetTransform(scene.World(slot)))
+                    _changes.Add(position);
+            }
+            CommandsVisited += i;
+            if (_culling)
+            {
+                _visits += i;
+                _leaves += i;
+            }
+        }
+        if (i < slots.Length) ReplayRemaining(scene, slots[i..], frustum, translate);
+    }
+
+    private void ReplayRemaining(Scene scene, ReadOnlySpan<int> slots, in Frustum frustum, bool translate)
+    {
+        var draws = CollectionsMarshal.AsSpan(_draws);
+        bool identity = _pose.IsIdentity;
+        foreach (int slot in slots)
+        {
             int position = _firstSlot == 0 ? _locations[slot] - 1 : slot - _firstSlot;
             if ((uint)position >= (uint)_count) position = -1;
             ref readonly var node = ref scene.Data(slot);
             if (_culling)
             {
-                bool visible = node.Shown && node.Mesh is not null && InView(scene, slot, node, frustum, position >= 0);
+                bool visible = node.Shown && scene.Content(slot).Mesh is not null && InView(scene, slot, frustum, position >= 0);
                 if (visible != (position >= 0))
                 {
                     BatchUpdate = UpdateKind.Full;
@@ -153,7 +193,6 @@ public abstract partial class RenderTarget
             }
             _changes.Add(position);
         }
-        if (_changes.Count != initial) InstancesChanged = _dirty = true;
     }
 
     // The panel has already seen the latest geometry and camera. Its visible
@@ -202,29 +241,30 @@ public abstract partial class RenderTarget
         for (int i = scene.First; i != 0; i = scene.Next(i, scene.Data(i).Shown))
         {
             ref readonly var node = ref scene.Data(i);
-            if (!node.Shown || node.Mesh is null) continue;
-            var command = Command(scene, i, node, pose);
+            if (!node.Shown || scene.Content(i).Mesh is null) continue;
+            var command = Command(scene, i, pose);
             Validate(command);
-            if (!InView(scene, i, node, frustum)) continue;
+            if (!InView(scene, i, frustum)) continue;
             Record(_count++, command);
             if (!cache) continue;
+            _centered &= command.Mesh.HasBounds && command.Mesh.Center == Vector3.Zero;
             _locations[i] = _count;
             if (_count == 1) _firstSlot = i;
             else if (i - _firstSlot != _count - 1) _firstSlot = 0;
         }
     }
 
-    private static MeshDraw Command(Scene scene, int index, in Scene.Slot node, in Matrix4x4 pose) =>
-        new(node.Mesh!, pose.IsIdentity ? scene.World(index) : scene.World(index) * pose, scene.Surface(index))
+    private static MeshDraw Command(Scene scene, int index, in Matrix4x4 pose) =>
+        new(scene.Content(index).Mesh!, pose.IsIdentity ? scene.World(index) : scene.World(index) * pose, scene.Surface(index))
         { Node = scene.NodeAt(index) };
 
     private void Apply(Scene scene, int slot, bool visible)
     {
-        ref readonly var node = ref scene.Data(slot);
         int position = _locations[slot] - 1;
         if (visible)
         {
-            var command = Command(scene, slot, node, _pose);
+            var command = Command(scene, slot, _pose);
+            _centered &= command.Mesh.HasBounds && command.Mesh.Center == Vector3.Zero;
             Validate(command);
             if (position < 0)
             {
@@ -282,7 +322,7 @@ public abstract partial class RenderTarget
         }
         // The only root covers every submitted part, even after a camera swap.
         int root = selected.Index;
-        if (_scene.First == root && _scene.Data(root).Next == 0)
+        if (_scene.First == root && _scene.Content(root).Next == 0)
             return _interval = _sceneCount == 0 ? default : (1, _sceneCount);
 
         // Only examine visible commands. A selected subassembly may have millions

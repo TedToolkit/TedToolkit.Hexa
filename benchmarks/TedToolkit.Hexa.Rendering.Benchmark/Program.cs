@@ -12,6 +12,13 @@ const int Columns = 6, Rows = 3;
 const int Sides = 128;
 const int ProfileSegments = 4;
 
+if (args is [var workloadName, "--interleave", var older, var baseline] &&
+    (AssemblyCost.IsReplayControl(workloadName) || AssemblyCost.IsSelection(workloadName) && workloadName != "--material-changing"))
+{
+    AssemblyCost.Interleave(workloadName, older, baseline);
+    return;
+}
+
 if ((args is [_] or [_, "--compare"]) &&
     args[0] is "--material-batch" or "--material-locality" or "--material-spread" or
         "--material-spread-profile" or "--material-spread-all")
