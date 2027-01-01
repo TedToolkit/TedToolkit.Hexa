@@ -9,6 +9,7 @@ internal static class StorageChecks
         using var mesh = new TestMesh(owner);
         mesh.Index(vertices, indices);
         Pages(mesh);
+        LinkFlags(mesh);
         CompareCompositions(mesh);
         DensePoses(mesh);
         PromotePages(mesh);
@@ -16,6 +17,43 @@ internal static class StorageChecks
         PoseBatches(owner, mesh);
         ChangingVisibility(owner, mesh);
         Console.WriteLine("Pose pages, dense batches, affine composition, shared bounds and in-capacity rebuilding passed.");
+    }
+
+    private static void LinkFlags(Mesh mesh)
+    {
+        var scene = new Scene(1);
+        var parent = scene.Group().Scale(2);
+        var child = parent.Add(mesh).Scale(3);
+        Check(child.WorldMatrix == Matrix4x4.CreateScale(6));
+        // Changing the first child must preserve the parent's local basis.
+        // Changing the local basis must preserve the link to that child.
+        var sibling = parent.Add(mesh).Position(1, 0, 0);
+        child.Reparent(null);
+        Check(child.Parent is null && child.WorldMatrix == Matrix4x4.CreateScale(3));
+        Check(parent.Scale == new Vector3(2) && sibling.WorldMatrix.Translation.X == 2);
+        parent.Scale = Vector3.One;
+        Check(sibling.Parent == parent && sibling.WorldMatrix.Translation.X == 1);
+        parent.Scale = new Vector3(-2);
+        Check(sibling.WorldMatrix.Translation.X == -2);
+        child.Reparent(parent);
+        Check(child.WorldMatrix == Matrix4x4.CreateScale(-6));
+        sibling.Remove();
+        Check(parent.Scale == new Vector3(-2));
+        parent.Remove();
+        Check(!child.IsAlive);
+        var replacement = scene.Add(mesh);
+        Check(replacement.Parent is null && replacement.WorldMatrix == Matrix4x4.Identity);
+        RejectWrite(parent);
+        RejectWrite(default);
+        Check(replacement.Position == Vector3.Zero);
+
+        static void RejectWrite(SceneNode stale)
+        {
+            // A recycled slot may already contain the requested position.
+            try { stale.Position = Vector3.Zero; }
+            catch (InvalidOperationException) { return; }
+            throw new InvalidOperationException("A stale position write succeeded.");
+        }
     }
 
     private static void Pages(Mesh mesh)

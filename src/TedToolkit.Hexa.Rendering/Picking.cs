@@ -288,10 +288,9 @@ public sealed partial class Scene
 
     private void MarkBounds(int index)
     {
-        ref var node = ref _slots[index];
         if (_index is null || _structureDirty || _states[index].Queued || _parts[index].Mesh?.HasBounds != true) return;
         _states[index].Queued = true;
-        node.Pending = _pendingBounds;
+        _parts[index].Pending = _pendingBounds;
         _pendingBounds = index;
         ++_pendingCount;
     }
@@ -315,7 +314,7 @@ public sealed partial class Scene
                 bool hidden = false;
                 for (int i = 1; i < _end; i++)
                 {
-                    if (_slots[i].Shown || _parts[i].Mesh?.HasBounds != true) continue;
+                    if (_parts[i].Shown || _parts[i].Mesh?.HasBounds != true) continue;
                     _index.Move(i, Bounds.Empty, false);
                     hidden = true;
                 }
@@ -332,10 +331,9 @@ public sealed partial class Scene
             while (_pendingBounds != 0)
             {
                 int i = _pendingBounds;
-                ref var node = ref _slots[i];
                 _states[i].Queued = false;
-                _pendingBounds = node.Pending;
-                var box = node.Shown && _parts[i].Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty;
+                _pendingBounds = _parts[i].Pending;
+                var box = _parts[i].Shown && _parts[i].Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty;
                 _index.Move(i, box, !bulk);
             }
             if (bulk) _index.Refit();
@@ -361,7 +359,7 @@ public sealed partial class Scene
             var i = index.Next(ref cursor, origin, direction, distance);
             if (i < 0) return best;
             ref readonly var node = ref _slots[i];
-            if (!node.Shown || _parts[i].Picking == PickMode.Ignore || _parts[i].Mesh?.PickData is not { } mesh) continue;
+            if (!_parts[i].Shown || _parts[i].Picking == PickMode.Ignore || _parts[i].Mesh?.PickData is not { } mesh) continue;
             Vector3 normal;
             int triangle;
             if (!node.WorldBasis)

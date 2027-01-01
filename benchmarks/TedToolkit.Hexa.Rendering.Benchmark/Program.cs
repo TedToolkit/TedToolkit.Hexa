@@ -30,7 +30,7 @@ if ((args is [_] or [_, "--compare"]) &&
     return;
 }
 
-if (args is [var scenario, "--paired"] && (AssemblyCost.IsReplayControl(scenario) ||
+if (args is [var scenario, "--paired"] && (scenario == "--position-rotating" || AssemblyCost.IsReplayControl(scenario) ||
     AssemblyCost.IsSelection(scenario) && scenario != "--material-changing"))
 {
     AssemblyCost.ChangingSelection(scenario, paired: true);

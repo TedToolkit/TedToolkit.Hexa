@@ -135,7 +135,7 @@ public abstract partial class RenderTarget
         {
             int slot = index.NextChange(ref cursor, _frustum, current, ref _visits, ref _leaves, out bool visible);
             if (slot < 0) return;
-            if (visible != (_locations[slot] != 0) && scene.Data(slot).Shown)
+            if (visible != (_locations[slot] != 0) && scene.Content(slot).Shown)
                 Apply(scene, slot, visible);
         }
     }

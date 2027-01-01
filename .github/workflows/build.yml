@@ -65,6 +65,8 @@ jobs:
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --material-changing
       - name: Guard changing position batches
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --position-changing
+      - name: Guard position updates rotating across three scenes
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --position-rotating --paired
       - name: Guard changing transform batches
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --transform-changing --paired
       - name: Guard changing transforms with frustum tests

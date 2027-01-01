@@ -25,7 +25,14 @@ internal static partial class AssemblyCost
             {
                 int version = (n + ((n & 1) == 0 ? pass : -pass)) % runners.Length;
                 var runner = runners[version];
-                if (!runner.MoveNext()) throw new InvalidOperationException("Incomplete comparison.");
+                try
+                {
+                    if (!runner.MoveNext()) throw new InvalidOperationException("Incomplete comparison.");
+                }
+                catch (InvalidOperationException error)
+                {
+                    throw new InvalidOperationException($"{versions[version]} block {block} failed.", error);
+                }
                 if (block >= 0) data[block, version] = runner.Current;
             }
             if (block == -1 && timer.ElapsedMilliseconds < 1000) block -= 32;

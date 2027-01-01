@@ -9,6 +9,7 @@ param(
     [ValidateRange(1, 100)] [int] $Rounds = 7,
     [switch] $Replay,
     [switch] $Focus,
+    [switch] $Rotation,
     [long] $Affinity = 0
 )
 $ErrorActionPreference = 'Stop'
@@ -38,6 +39,10 @@ if ($Replay) {
 }
 if ($Focus) {
     $modes = 'position-culled', 'transform-changing'
+    $protocols = @('paired')
+}
+if ($Rotation) {
+    $modes = 'position-culled', 'position-rotating'
     $protocols = @('paired')
 }
 try {

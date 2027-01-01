@@ -19,7 +19,17 @@ foreach ($version in 'older', 'baseline', 'candidate') {
         $shuffled = $round.Group | Where-Object order -eq 'Shuffled'
         (Get-Median $shuffled.total_us) / (Get-Median $ordered.total_us) - 1
     }
-    Write-Host "$version order gap $([Math]::Round(100 * (Get-Median $gaps), 1))%"
+    $cost = [ordered]@{}
+    foreach ($field in $fields) {
+        $deltas = foreach ($round in ($rows | Where-Object version -eq $version | Group-Object round)) {
+            $ordered = $round.Group | Where-Object order -eq 'Ordered'
+            $shuffled = $round.Group | Where-Object order -eq 'Shuffled'
+            (Get-Median $shuffled.$field) - (Get-Median $ordered.$field)
+        }
+        $cost[$field] = [Math]::Round((Get-Median $deltas), 2)
+    }
+    Write-Host "$version order gap $([Math]::Round(100 * (Get-Median $gaps), 1))% across $($gaps.Count) rounds"
+    Write-Host "Shuffled minus ordered (us): total $($cost.total_us), writes $($cost.writes_us), resolve $($cost.resolve_us), replay $($cost.replay_us)"
 }
 foreach ($order in 'Ordered', 'Shuffled') {
     $rounds = $rows | Where-Object order -eq $order | Group-Object round

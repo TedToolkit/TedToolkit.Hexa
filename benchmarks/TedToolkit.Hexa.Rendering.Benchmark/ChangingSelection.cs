@@ -238,7 +238,7 @@ internal static partial class AssemblyCost
     {
         const int pairs = 16;
         var timings = new double[2, 4, pairs];
-        using var blocks = PoseBlocks(option);
+        using var blocks = option == "--position-rotating" ? RotatingPositions() : PoseBlocks(option);
         var warmup = Stopwatch.StartNew();
         for (int pair = -pairs; pair < pairs; ++pair)
         {

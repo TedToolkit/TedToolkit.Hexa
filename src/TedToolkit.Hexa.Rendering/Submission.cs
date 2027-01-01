@@ -99,8 +99,7 @@ public abstract partial class RenderTarget
             for (long change = previous; change < scene.Version; change++)
             {
                 int slot = scene.Change(change);
-                ref readonly var node = ref scene.Data(slot);
-                Apply(scene, slot, node.Shown && scene.Content(slot).Mesh is not null && InView(scene, slot, current));
+                Apply(scene, slot, scene.Content(slot).Shown && scene.Content(slot).Mesh is not null && InView(scene, slot, current));
             }
             if (moving) MoveCamera(scene, current);
         }
@@ -136,6 +135,29 @@ public abstract partial class RenderTarget
             // Until a visibility transition the retained commands are consecutive.
             // Resume at the first uncertain slot without replaying earlier edits.
             var commands = draws[.._count];
+            if (translate)
+            {
+                // Gather independent positions before testing the four centers.
+                // No command is written until the entire group is known to be
+                // retained. The scalar loop handles a failed group and the tail.
+                const int groupSize = 4;
+                for (; i <= slots.Length - groupSize; i += groupSize)
+                {
+                    int a = slots[i], b = slots[i + 1], c = slots[i + 2], d = slots[i + 3];
+                    if ((uint)(a - first) >= (uint)commands.Length || (uint)(b - first) >= (uint)commands.Length ||
+                        (uint)(c - first) >= (uint)commands.Length || (uint)(d - first) >= (uint)commands.Length) break;
+                    var pa = scene.Data(a).WorldPosition;
+                    var pb = scene.Data(b).WorldPosition;
+                    var pc = scene.Data(c).WorldPosition;
+                    var pd = scene.Data(d).WorldPosition;
+                    if (_culling && !(frustum.Contains(pa) & frustum.Contains(pb) &
+                                      frustum.Contains(pc) & frustum.Contains(pd))) break;
+                    if (commands[a - first].Move(pa)) _changes.Add(a - first);
+                    if (commands[b - first].Move(pb)) _changes.Add(b - first);
+                    if (commands[c - first].Move(pc)) _changes.Add(c - first);
+                    if (commands[d - first].Move(pd)) _changes.Add(d - first);
+                }
+            }
             for (; i < slots.Length; ++i)
             {
                 int slot = slots[i];
@@ -168,7 +190,7 @@ public abstract partial class RenderTarget
             ref readonly var node = ref scene.Data(slot);
             if (_culling)
             {
-                bool visible = node.Shown && scene.Content(slot).Mesh is not null && InView(scene, slot, frustum, position >= 0);
+                bool visible = scene.Content(slot).Shown && scene.Content(slot).Mesh is not null && InView(scene, slot, frustum, position >= 0);
                 if (visible != (position >= 0))
                 {
                     BatchUpdate = UpdateKind.Full;
@@ -238,10 +260,9 @@ public abstract partial class RenderTarget
     private void Snapshot(Scene scene, in Matrix4x4 pose, in Frustum frustum, bool cache)
     {
         Snapshots++;
-        for (int i = scene.First; i != 0; i = scene.Next(i, scene.Data(i).Shown))
+        for (int i = scene.First; i != 0; i = scene.Next(i, scene.Content(i).Shown))
         {
-            ref readonly var node = ref scene.Data(i);
-            if (!node.Shown || scene.Content(i).Mesh is null) continue;
+            if (!scene.Content(i).Shown || scene.Content(i).Mesh is null) continue;
             var command = Command(scene, i, pose);
             Validate(command);
             if (!InView(scene, i, frustum)) continue;

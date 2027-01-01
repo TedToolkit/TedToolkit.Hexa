@@ -45,20 +45,43 @@ public sealed partial class Scene
         }
     }
 
-    // Batch pose edits need only these fields. Keep mesh references and sibling
-    // links in a parallel array so a moving leaf touches less unrelated data.
     internal struct Slot
     {
-        public int Parent, First;
-        public Vector3 Position, WorldPosition;
-        public int Pending;
-        public bool Visible, Shown, LocalBasis, WorldBasis;
+        // Two 16-byte groups. Position writes need First to detect leaves,
+        // while world composition needs Parent. A link is a nonnegative
+        // array index so its sign bit can hold the corresponding basis flag.
+        public Vector3 Position;
+        private int _first;
+        public Vector3 WorldPosition;
+        private int _parent;
+
+        public int Parent
+        {
+            readonly get => _parent & int.MaxValue;
+            set => _parent = (_parent & int.MinValue) | value;
+        }
+        public int First
+        {
+            readonly get => _first & int.MaxValue;
+            set => _first = (_first & int.MinValue) | value;
+        }
+        public bool LocalBasis
+        {
+            readonly get => _first < 0;
+            set => _first = First | (value ? int.MinValue : 0);
+        }
+        public bool WorldBasis
+        {
+            readonly get => _parent < 0;
+            set => _parent = Parent | (value ? int.MinValue : 0);
+        }
     }
 
     internal struct Part
     {
         public Mesh? Mesh;
-        public int Last, Previous, Next;
+        public int Last, Previous, Next, Pending;
+        public bool Visible, Shown;
         public PickMode Picking;
     }
 
@@ -91,7 +114,7 @@ public sealed partial class Scene
         _parts = new Part[_slots.Length];
         _states = new NodeState[_slots.Length];
         _pages = new Basis[PageCount(_slots.Length)][];
-        _slots[0].Shown = true;
+        _parts[0].Shown = true;
         _journal = new int[Math.Max(16, checked(_slots.Length * 2))];
         _pending = new List<int>(capacity);
     }
@@ -137,8 +160,8 @@ public sealed partial class Scene
 
     private void Publish(int index)
     {
-        ref var slot = ref _slots[index];
-        bool counted = slot.Shown && _parts[index].Mesh is not null;
+        ref var slot = ref _parts[index];
+        bool counted = slot.Shown && slot.Mesh is not null;
         bool wasCounted = _states[index].Counted;
         if (counted != wasCounted)
         {
@@ -175,7 +198,7 @@ public sealed partial class Scene
     public SceneNode Group() => Create(0, null);
 
     internal ref Slot Data(int index) => ref _slots[index];
-    internal ref readonly Slot Resolved(int index) { Resolve(); return ref _slots[index]; }
+    internal ref readonly Part Resolved(int index) { Resolve(); return ref _parts[index]; }
     internal bool Alive(SceneNode node) => node.Owner == this && _states[node.Index].Generation == node.Generation;
     internal SceneNode NodeAt(int index) => new(this, index, _states[index].Generation);
     internal SceneNode? Handle(int index) => index == 0 ? null : NodeAt(index);
@@ -205,8 +228,8 @@ public sealed partial class Scene
             index = _end++;
         }
         _states[index].Generation = ++_generation;
-        _parts[index] = new Part { Mesh = mesh };
-        _slots[index] = new Slot { Visible = true };
+        _parts[index] = new Part { Mesh = mesh, Visible = true };
+        _slots[index] = default;
         Link(parent, index);
         _structureDirty = true;
         return new SceneNode(this, index, _generation);
@@ -272,7 +295,7 @@ public sealed partial class Scene
                 continue;
             }
             var parent = node.Parent;
-            node.Shown = false;
+            _parts[index].Shown = false;
             Publish(index);
             _materials?.Release(index);
             _states[index] = default;
@@ -300,7 +323,7 @@ public sealed partial class Scene
 
     internal void SetVisible(int index, bool visible)
     {
-        ref var node = ref _slots[index];
+        ref var node = ref _parts[index];
         if (node.Visible == visible) return;
         node.Visible = visible;
         Membership++;
@@ -403,7 +426,7 @@ public sealed partial class Scene
                 ref var node = ref _slots[i];
                 ref readonly var parent = ref _slots[node.Parent];
                 Compose(i, ref node, parent);
-                node.Shown = node.Visible && parent.Shown;
+                _parts[i].Shown = _parts[i].Visible && _parts[node.Parent].Shown;
                 _states[i].PendingEdit = Edit.None;
                 WorldUpdates++;
                 MarkBounds(i);

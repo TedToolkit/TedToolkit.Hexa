@@ -9,11 +9,12 @@ internal static class FrustumChecks
     private sealed class Probe(object device) : RenderTarget(device)
     {
         internal readonly List<SceneNode> Nodes = [];
-        internal int First, Last;
+        internal int First, Last, Changes;
         protected override void Resize(int width, int height) { }
         protected override void Release() { }
         protected override void Render(in Matrix4x4 camera, Vector4 background, ReadOnlySpan<MeshDraw> draws)
         {
+            Changes = ChangedCommands.Length;
             Nodes.Clear();
             foreach (ref readonly var draw in draws) Nodes.Add(draw.Node);
         }
@@ -71,9 +72,39 @@ internal static class FrustumChecks
 
         CompareViews(owner, box);
         ContiguousReplay(owner, box);
+        GroupedReplay(owner, box);
         PoseReplay(owner, box);
         CheckTriangles(owner);
         Console.WriteLine("Frustum planes, two moving views, group selection and original triangle indices passed.");
+    }
+
+    private static void GroupedReplay(object owner, Mesh centered)
+    {
+        const int count = 68;
+        // Exercise every position of the first group, plus the scalar tail.
+        for (int lane = 0; lane < 4; ++lane)
+        {
+            var scene = new Scene(count);
+            using var panel = new Probe(owner);
+            var nodes = new SceneNode[count];
+            for (int i = 0; i < count; ++i)
+                nodes[i] = scene.Add(centered).Position(0, 0, 0.5f);
+            panel.Draw(scene, Matrix4x4.Identity);
+            for (int i = 0; i < count - 1; ++i)
+            {
+                nodes[i].Position = new(0, 0.25f, 0.5f);
+                if (i == lane) nodes[i].Position = new(1.125f, 0, 0.5f);
+                if (i == 9) nodes[i].Position = new(0, 0, 0.5f);
+            }
+            panel.Draw(scene, Matrix4x4.Identity);
+            Check(panel.CommandsVisited == count - 1 && panel.BoundsVisited == count - 1);
+            Check(panel.Changes == count - 2 && panel.VisibleParts == count);
+            for (int i = 0; i < count; ++i)
+                nodes[i].Position = new(i == lane ? 3 : 0, -0.25f, 0.5f);
+            panel.Draw(scene, Matrix4x4.Identity);
+            Check(panel.VisibleParts == count - 1 && panel.Nodes[lane] == nodes[^1]);
+            Check(panel.BoundsVisited == count && panel.Snapshots == 1);
+        }
     }
 
     private static void ContiguousReplay(object owner, Mesh centered)

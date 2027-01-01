@@ -36,7 +36,7 @@ public readonly struct SceneNode : IEquatable<SceneNode>
     /// <summary>Local visibility, retained when ancestors hide.</summary>
     public bool Visible
     {
-        get => Scene.Data(Index).Visible;
+        get => Scene.Content(Index).Visible;
         set => Scene.SetVisible(Index, value);
     }
     /// <summary>Visibility including ancestors.</summary>
