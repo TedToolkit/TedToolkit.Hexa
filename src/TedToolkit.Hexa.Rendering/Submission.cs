@@ -95,7 +95,7 @@ public abstract partial class RenderTarget
     }
 
     private static MeshDraw Command(Scene scene, int index, in Scene.Slot node, in Matrix4x4 pose) =>
-        new(node.Mesh!, pose.IsIdentity ? scene.World(index) : scene.World(index) * pose, node.Surface)
+        new(node.Mesh!, pose.IsIdentity ? scene.World(index) : scene.World(index) * pose, scene.Surface(index))
         { Node = new SceneNode(scene, index, node.Generation) };
 
     private void Apply(Scene scene, int slot, bool visible)

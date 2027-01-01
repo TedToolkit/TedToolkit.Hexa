@@ -54,7 +54,7 @@ internal static partial class AssemblyCost
             var start = Camera(32.5f);
             Draw(panel, scene, start);
             if (panel.VisibleParts != WindowParts || panel.CulledParts != count - WindowParts ||
-                scene.StorageBytes > count * 117L || scene.SpatialIndexBytes > count * 69L ||
+                scene.StorageBytes > count * 85L || scene.SpatialIndexBytes > count * 69L ||
                 panel.CommandStorageBytes > 4L * (count + 1) + 40 * 1024)
                 throw new InvalidOperationException("Visibility or reserved storage budget exceeded.");
             Report(scene, panel, count, "reserved");

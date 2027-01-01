@@ -152,7 +152,13 @@ internal static unsafe class GpuChecks
         Require(SDL.SetRenderTarget(device.Renderer, panel.Texture));
         Require((Read(device.Renderer, 32) & 0xff00) != 0);
         Require(SDL.SetRenderTarget(device.Renderer, default(SDLTexturePtr)));
+        Require(nodes[0].Material == green && nodes[1].Material == red && nodes[2].Material == green);
+        long sharedBytes = panel.InstanceBytes;
+        nodes[0].Material = red;
+        Submit();
+        Require(nodes[2].Material == green && panel.CommandsVisited == 1 && panel.InstanceBytes == sharedBytes + stride);
         var passes = panel.PassCount;
+        nodes[0].Material = nodes[1].Material;
         Submit();
         Require(panel.CommandsVisited == 0 && panel.PassCount == passes);
         encoded = panel.InstancesEncoded;
@@ -318,6 +324,7 @@ internal static unsafe class GpuChecks
             if (i >= 0)
             {
                 Require(GC.GetAllocatedBytesForCurrentThread() == before);
+                Require(front.Material == physical && panel.CommandsVisited == 1);
                 Require(panel.DrawCalls == ((i & 1) == 0 ? 3 : 2));
                 Require(panel.InstancesEncoded == encodes + 1);
             }

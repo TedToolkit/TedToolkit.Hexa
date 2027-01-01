@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace TedToolkit.Hexa.Rendering;
 
@@ -29,6 +30,17 @@ public readonly record struct Material
 
     /// <summary>Optional images shared across occurrences.</summary>
     public MaterialMaps? Maps { get; private init; }
+
+    /// <summary>Compare factors by value and device resources by identity.</summary>
+    public bool Equals(Material other) => Same(other);
+
+    internal bool Same(in Material other) => ReferenceEquals(Maps, other.Maps) &&
+        IsPhysical == other.IsPhysical && BaseColor.Equals(other.BaseColor) &&
+        Metallic.Equals(other.Metallic) && Roughness.Equals(other.Roughness);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(BaseColor, Metallic, Roughness, IsPhysical,
+        Maps is null ? 0 : RuntimeHelpers.GetHashCode(Maps));
 
     /// <summary>Bind immutable maps. Meshes using this surface require a UV channel.</summary>
     public Material WithMaps(MaterialMaps? maps) => this with { Maps = maps };

@@ -108,12 +108,12 @@ maxima. Timings exclude initial construction, GPU work and presentation.
 
 | Parts | Horizontal pan in grid units | CPU µs/frame | Boxes | Object boxes | Commands visited |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10,000 | 0 | 0.029 | 0 | 0 | 0 |
-| 10,000 | 0.1 | 3.248 | 131 | 26 | 0 |
-| 10,000 | 1 | 5.349 | 205 | 56 | 24 |
-| 100,000 | 0 | 0.028 | 0 | 0 | 0 |
-| 100,000 | 0.1 | 4.969 | 205 | 46 | 0 |
-| 100,000 | 1 | 6.835 | 279 | 76 | 24 |
+| 10,000 | 0 | 0.033 | 0 | 0 | 0 |
+| 10,000 | 0.1 | 3.130 | 131 | 26 | 0 |
+| 10,000 | 1 | 4.914 | 205 | 56 | 24 |
+| 100,000 | 0 | 0.030 | 0 | 0 | 0 |
+| 100,000 | 0.1 | 4.784 | 205 | 46 | 0 |
+| 100,000 | 1 | 6.444 | 279 | 76 | 24 |
 
 One column brings 12 objects in and takes 12 out. Both Windows drivers
 uploaded at most 3,072 instance bytes per pan with one indexed draw.
@@ -125,7 +125,7 @@ incorrect part count, or idle traversal. For this grid, each pan is limited
 to 2,048 boxes, 512 object boxes and 24 command visits. A sub-cell move
 must leave commands alone. A fully enclosed or excluded assembly must
 visit only the root during further small moves. The reserved scene and
-index budgets are 117 and 69 bytes per slot respectively. The small
+index budgets are 85 and 69 bytes per slot respectively. The small
 window permits a four-byte lookup per slot plus 40 KiB of panel arrays.
 The [density check](storage.md) also covers dense poses and in-capacity rebuilds.
 The separate `--cpu` check exercises unculled submissions and sparse edits.
@@ -133,7 +133,9 @@ Timings are local observations, independent of the pass criteria.
 
 ## Where the memory goes
 
-All numbers below use 100,000 placements of **one** shared triangle.
+All numbers below use 100,000 placements of **one** shared triangle
+with the implicit white material. See [material costs](materials.md) for
+custom surfaces.
 A separate recording-target probe warmed up first, sampled
 `GC.GetTotalMemory(true)` before creating the scene, after the first
 pick built the spatial index, and after one draw with both objects kept
@@ -142,18 +144,18 @@ measurement with the current implementation gives the following deltas.
 
 | Capacity | Submission | Scene + shared index | One recording panel | Total managed |
 | --- | --- | ---: | ---: | ---: |
-| Automatic | All | 23.01 MiB | 16.00 MiB | 39.01 MiB |
-| 100,000 | All | 17.55 MiB | 15.88 MiB | 33.44 MiB |
-| Automatic | 192 parts | 23.01 MiB | 0.53 MiB | 23.54 MiB |
-| 100,000 | 192 parts | 17.55 MiB | 0.41 MiB | 17.97 MiB |
+| Automatic | All | 19.01 MiB | 16.00 MiB | 35.01 MiB |
+| 100,000 | All | 14.50 MiB | 15.88 MiB | 30.39 MiB |
+| Automatic | 192 parts | 19.01 MiB | 0.53 MiB | 19.54 MiB |
+| 100,000 | 192 parts | 14.50 MiB | 0.41 MiB | 14.92 MiB |
 
 With [compact scene storage](storage.md), reservation and culling, this
-view uses about 66% less than the original baseline. This grid uses only
+view uses about 72% less than the original baseline. This grid uses only
 translations. All runs include picking. If a scene never needs picking and always fits in the camera,
 `.Culling(false)` on every panel avoids building the shared index.
 The result depends on the visible fraction and any earlier peak. Reserve the expected number of
 nodes when importing a known assembly. Automatic growth rounds 100,001
-slots up to 131,072 here. Reservation keeps scene arrays at 11,606,368
+slots up to 131,072 here. Reservation keeps scene arrays at 8,406,336
 bytes and the shared index at 6,800,068 bytes.
 At this zoom those two allocations dominate. A second panel shares both,
 but retains its own four-byte slot lookup and visible commands.

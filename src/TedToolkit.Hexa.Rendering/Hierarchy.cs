@@ -10,7 +10,6 @@ public sealed partial class Scene
         public int Parent, First, Last, Previous, Next, Pending;
         public PickMode Picking;
         public Vector3 Position, WorldPosition;
-        public Material Surface;
         public Mesh? Mesh;
         public bool Visible, Shown, Dirty, Queued, Edited, Counted, LocalBasis, WorldBasis;
     }
@@ -38,8 +37,9 @@ public sealed partial class Scene
         _pending = new List<int>(capacity);
     }
 
-    /// <summary>Array payload for nodes, pose pages, pending edits and the panel replay journal.</summary>
-    public long StorageBytes => PoseBytes + (long)_slots.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Slot>() +
+    /// <summary>Array payload for nodes, poses, materials, pending edits and the panel replay journal.</summary>
+    public long StorageBytes => PoseBytes + (_materials?.Bytes ?? 0) +
+        (long)_slots.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Slot>() +
         ((long)_pending.Capacity + _journal.Length) * sizeof(int);
 
     /// <summary>Shared spatial index array payload, excluding mesh-local triangle data.</summary>
@@ -100,6 +100,7 @@ public sealed partial class Scene
             {
                 Array.Resize(ref _slots, checked(_end * 2));
                 Array.Resize(ref _pages, PageCount(_slots.Length));
+                _materials?.Resize(_slots.Length);
                 if (_journal.Length < _slots.Length * 2)
                 {
                     _journal = new int[checked(_slots.Length * 2)];
@@ -111,7 +112,6 @@ public sealed partial class Scene
         _slots[index] = new Slot
         {
             Generation = ++_generation, Mesh = mesh, Visible = true,
-            Surface = Material.Simple(Vector4.One),
         };
         Link(parent, index);
         _structureDirty = true;
@@ -177,6 +177,7 @@ public sealed partial class Scene
             var parent = node.Parent;
             node.Shown = false;
             Publish(index);
+            _materials?.Release(index);
             node = new Slot { Next = _free };
             _free = index;
             if (index == root) break;
@@ -196,14 +197,6 @@ public sealed partial class Scene
         node.Mesh = mesh;
         Queue(index, false);
         MarkBounds(index);
-    }
-
-    internal void SetMaterial(int index, in Material value)
-    {
-        ref var node = ref _slots[index];
-        if (node.Surface == value) return;
-        node.Surface = value;
-        Queue(index, false);
     }
 
     internal void SetVisible(int index, bool visible)

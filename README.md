@@ -408,15 +408,27 @@ submission. Try the Gallery with `--viewport --assembly`.
 
 In a 100,000-part grid showing 192 parts, a one-column pan tested **76
 object boxes** and visited at most **24 commands** with **0 B managed
-allocation** after warmup. A smaller pan uploaded no instances. [Compact scene storage](docs/ui/storage.md)
-reduced the reserved scene and shared index from **28.23 to 17.55 MiB**
-for translation-only placements. Fully populated rotation and scale pages
-use **23.66 MiB**. The API is unchanged. Pages grow on first use, including
-rotations inherited from parents. Warm those poses before measuring.
-With a fresh recording panel, the translation-only view used **17.97 MiB**.
-The [assembly benchmark](benchmarks/TedToolkit.Hexa.Rendering.Benchmark/AssemblyCost.cs)
-runs in CI with `--assembly` and `--density` to guard traversal, command, allocation and
-storage budgets.
+allocation** after warmup. A smaller pan uploaded no instances.
+[Pose storage](docs/ui/storage.md) grows on first use of local or inherited
+rotations and scale. Warm the expected poses and materials before timing.
+
+[Automatic material sharing](docs/ui/materials.md) keeps identical
+finishes together. Edits affect only the chosen occurrence.
+
+```csharp
+var left = scene.Add(bolt).Material(steel);
+var right = scene.Add(bolt).Position(2, 0, 0).Material(steel);
+left.Material = paint;
+```
+
+For 100,000 reserved, translation-only placements, the scene and shared
+index used **14.50 MiB** with the implicit white surface, **14.88 MiB**
+with one custom finish, and **17.55 MiB** with all unique materials.
+The last case switches to direct storage. With 256 finishes, changing
+roughness on one part and submitting the frame took 114 ns versus 73 ns
+with inline materials. Both measured 0 B managed allocation after warmup.
+CI runs `--assembly`, `--density` and `--materials` to guard retained
+storage, traversal, command counts and allocations.
 
 [Materials](docs/ui/viewport.md#materials-and-lighting) take linear factors.
 UVs and texture maps are optional. The procedural studio works with no
@@ -435,8 +447,8 @@ backends measured **0 B managed allocation and zero repeat mesh uploads**
 after warmup. The [CPU submission benchmark](docs/ui/viewport.md#cpu-submission)
 recorded **0 commands revisited** for a static tracked scene at 18, 1,024
 and 10,000 objects. Moving a joint with one part revisited **one command**.
-On this Windows x64 Release run 1,024 tracked objects took 0.031 µs static
-and 0.069 µs with a moving joint. These CPU figures exclude GPU encoding,
+On this Windows x64 Release run 1,024 tracked objects took 0.032 µs static
+and 0.068 µs with a moving joint. These CPU figures exclude GPU encoding,
 rendering and presentation.
 
 ## Packages

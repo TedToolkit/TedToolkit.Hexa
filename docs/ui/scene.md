@@ -1,5 +1,6 @@
 # Scene, resources and GPU submission
 
+See [automatic material sharing](materials.md) for per-part edits, texture identity and memory costs.
 See [scene storage](storage.md) for the pose layout and shared index.
 See [frustum culling and large assemblies](culling.md) for camera changes, storage and regression gates.
 
@@ -249,7 +250,7 @@ Warm up both drawing and picking at the intended maximum size. Include
 the rotations and scales the scene will use, including those inherited
 from a moving parent. First use of a [pose page](storage.md) can allocate.
 Motion, material changes and visibility transitions can reuse capacity.
-Creating resources, growing arrays, loading images, changing scene
+New peaks in distinct materials, growing arrays, loading images, changing scene
 membership and initial picking are outside the steady-state allocation budget.
 A repeated removal and insertion within reserved capacity can reuse the
 scene BVH arrays and their sorting workspace. A scene generation counter retires

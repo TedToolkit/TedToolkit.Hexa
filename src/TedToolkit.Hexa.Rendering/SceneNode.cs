@@ -72,7 +72,7 @@ public readonly struct SceneNode : IEquatable<SceneNode>
     /// <summary>Material for this occurrence.</summary>
     public Material Material
     {
-        get => Scene.Data(Index).Surface;
+        get => Scene.Surface(Index);
         set => SetSurface(value);
     }
     /// <summary>Translation relative to the parent.</summary>

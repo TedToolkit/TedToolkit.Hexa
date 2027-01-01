@@ -29,7 +29,7 @@ internal static class StorageChecks
         for (int i = 0; i < leaves.Length; i++) leaves[i] = root.Add(mesh).Position(i, 0, 0);
         var leaf = leaves[^1];
         long compact = scene.StorageBytes;
-        Check(compact <= 117L * 1024 && leaf.WorldMatrix.Translation.X == 1022);
+        Check(compact <= 85L * 1024 && leaf.WorldMatrix.Translation.X == 1022);
         Check(scene.StorageBytes == compact);
         var copy = leaf;
         copy.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, 0.4f);
@@ -48,7 +48,7 @@ internal static class StorageChecks
         root.Transform = turn;
         Check(replacement.WorldMatrix == turn.Matrix);
         long dense = scene.StorageBytes;
-        Check(dense > sparse && dense <= 181L * 1024);
+        Check(dense > sparse && dense <= 154L * 1024);
         for (int i = -16; i < 1024; ++i)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();

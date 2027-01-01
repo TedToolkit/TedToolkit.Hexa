@@ -152,6 +152,8 @@ cutoff. Directional lights point from the surface toward the source.
 
 ## Materials and lighting
 
+See [automatic material sharing](materials.md) for scene-local storage, per-part edits and array budgets.
+
 A surface is per draw and a light rig is per viewport. Both are small
 value descriptions. Changing either invalidates the image on the current
 frame. The same uploaded mesh can be painted metal in one panel and
@@ -303,15 +305,15 @@ batch allocated managed memory on the rendering thread.
 
 | CPU time per frame | 18 parts | 1,024 parts | 10,000 parts |
 | --- | ---: | ---: | ---: |
-| Prebuilt span | 0.098 µs | 4.582 µs | 45.791 µs |
-| Fluent inside timing loop | 0.467 µs | 25.424 µs | 249.328 µs |
-| Fluent in draw function | 0.097 µs | 4.773 µs | 46.088 µs |
-| Draw function with borrowed matrix | 0.102 µs | 4.802 µs | 47.601 µs |
-| Tracked scene | 0.031 µs | 0.031 µs | 0.032 µs |
-| Tracked with an outline | 0.042 µs | 0.042 µs | 0.045 µs |
-| Tracked with one ray query | 0.096 µs | 0.154 µs | 0.165 µs |
-| Move a joint | 0.068 µs | 0.069 µs | 0.073 µs |
-| Move a joint and pick | 0.168 µs | 0.255 µs | 0.308 µs |
+| Prebuilt span | 0.106 µs | 4.646 µs | 44.756 µs |
+| Fluent inside timing loop | 0.438 µs | 23.789 µs | 239.302 µs |
+| Fluent in draw function | 0.092 µs | 4.695 µs | 52.458 µs |
+| Draw function with borrowed matrix | 0.101 µs | 4.677 µs | 43.227 µs |
+| Tracked scene | 0.031 µs | 0.032 µs | 0.031 µs |
+| Tracked with an outline | 0.043 µs | 0.041 µs | 0.038 µs |
+| Tracked with one ray query | 0.087 µs | 0.138 µs | 0.166 µs |
+| Move a joint | 0.069 µs | 0.068 µs | 0.070 µs |
+| Move a joint and pick | 0.158 µs | 0.252 µs | 0.287 µs |
 
 On Windows x64 .NET 11 Release the ordinary builder occupies 56 bytes,
 down from 120. A node handle is 16 bytes and a draw 120 bytes. The

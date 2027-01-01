@@ -1,6 +1,10 @@
 # Scene storage
 
-## Budget before this change
+The [material storage report](materials.md) covers the current 72-byte
+slot and the automatic shared or direct material storage. The figures
+below isolate the preceding pose and spatial-index changes.
+
+## Budget before pose compression
 
 At revision `fd978bc`, a reserved scene with 100,000 parts and a built
 spatial index retains 29,600,292 bytes (28.23 MiB) of managed arrays on
@@ -22,8 +26,8 @@ is the implicit root. The pending list reserves only user slots.
 ## Design
 
 Keep the public 16-byte handle, generation checks and all property and
-Fluent calls. Applications do not choose a storage mode. Keep materials
-inline so even a unique animated material needs no lookup or interning.
+Fluent calls. Applications do not choose a storage mode. See [automatic material sharing](materials.md) for the subsequent
+change to the original inline material field.
 Keep local and resolved translations inline. A translation-only path
 adds two vectors and offsets the local bounds. Never decompose a world
 matrix to store it. A rotated child under nonuniform scale can have shear.
@@ -61,7 +65,7 @@ retirement, page transitions, hierarchy composition, negative scale,
 visibility, material independence, multi-panel replay, culling and ray
 hits. Steady frames must allocate zero managed bytes after warmup.
 
-## Measured storage
+## Pose storage baseline at `e5a7db5`
 
 Run the [density workload](../../benchmarks/TedToolkit.Hexa.Rendering.Benchmark/Density.cs)
 and the camera workload in Release.
@@ -71,7 +75,7 @@ dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -
 dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --assembly
 ```
 
-The base slot is now 104 bytes. Queue and journal entries still add
+The base slot at this revision was 104 bytes. Queue and journal entries still add
 12 bytes per user slot. The directory costs one reference per 128 slots.
 The last page grows only to the reserved tail. Each populated pose entry
 adds 64 bytes. Branches and the slot lookup cost 68 bytes per position.
@@ -87,8 +91,8 @@ For 100,000 reserved user slots and one root, the measurements are as follows.
 These are array payloads. Object headers, alignment and the application’s
 own handles are extra. For example, retaining every returned `SceneNode`
 in a separate 100,000-element array adds 1,600,000 bytes. A recording
-panel with 192 submitted parts brings the translation-only managed heap
-delta to [17.97 MiB](culling.md#where-the-memory-goes).
+panel with 192 submitted parts brought the translation-only managed heap
+delta to 17.97 MiB in that revision. See [current panel costs](culling.md#where-the-memory-goes).
 
 **Distribution matters.** In a separate 100,000-part probe, rotating the
 first 782 placements used 17.61 MiB. Rotating every 128th placement
@@ -99,7 +103,7 @@ together. No manual handles or sorting are required for correctness.
 Deleting parts or returning to identity leaves allocated pages in place
 until the scene can be collected.
 
-## CPU comparison
+## CPU comparison at `e5a7db5`
 
 The portable workload uses a 400-column grid with 99,999 placements and
 one group containing the first 256 parts. The dense case gives every
