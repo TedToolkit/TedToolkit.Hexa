@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
+  <PropertyGroup>
+    <TargetFrameworks>net7.0;net8.0;net9.0</TargetFrameworks>
+    <Title>TedToolkit.Hexa.UI.Viewport</Title>
+    <Description>Optional interactive 3D viewports in SDL3 ImGui windows.</Description>
+    <PackageTags>hexa;rendering;3d;sdl3</PackageTags>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/TedToolkit.Hexa.Rendering.SDL3/TedToolkit.Hexa.Rendering.SDL3.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.SDL3/TedToolkit.Hexa.UI.SDL3.csproj" />
+  </ItemGroup>
+</Project>

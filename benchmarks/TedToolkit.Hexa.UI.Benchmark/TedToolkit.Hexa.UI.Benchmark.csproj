@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../src/TedToolkit.Hexa.UI.Generator/UseGenerator.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="BenchmarkDotNet" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Markdown/TedToolkit.Hexa.UI.Markdown.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+  </ItemGroup>
+</Project>

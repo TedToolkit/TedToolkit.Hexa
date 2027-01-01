@@ -13,9 +13,80 @@ concurrency:
 jobs:
   run-build-project:
     if: github.ref != 'refs/heads/main'
-    uses: TedToolkit/TedToolkit/.github/workflows/build.yml@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+    uses: TedToolkit/TedToolkit/.github/workflows/build.yml@31ddb44ee8bd964be7c337a560590be0ac2b9253
+    with:
+      solution: &solution TedToolkit.Hexa.slnx
+      generator-project: &generator build/TedToolkit.Hexa.Raii.Generator/TedToolkit.Hexa.Raii.Generator.csproj
+      pack-projects: &packages |
+        src/TedToolkit.Hexa.Raii.ImGui/TedToolkit.Hexa.Raii.ImGui.csproj
+        src/TedToolkit.Hexa.Raii.ImNodes/TedToolkit.Hexa.Raii.ImNodes.csproj
+        src/TedToolkit.Hexa.Raii.ImPlot/TedToolkit.Hexa.Raii.ImPlot.csproj
+        src/TedToolkit.Hexa.Raii.ImPlot3D/TedToolkit.Hexa.Raii.ImPlot3D.csproj
+        src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj
+        src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj
+        src/TedToolkit.Hexa.UI.Themes/TedToolkit.Hexa.UI.Themes.csproj
+
+  ui-checks:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Generate RAII scopes
+        run: dotnet run --project build/TedToolkit.Hexa.Raii.Generator -c Release
+      - name: Build all target frameworks, checks and gallery
+        run: dotnet build TedToolkit.Hexa.slnx -c Release
+      - name: Check missing Draw diagnostics and code fixes
+        run: dotnet run --project tests/TedToolkit.Hexa.UI.AnalyzerChecks -c Release --no-build
+      - name: Check native layout, interaction and allocations
+        run: dotnet run --project tests/TedToolkit.Hexa.UI.Checks -c Release --no-build
+      - name: Check mesh ownership, invalidation and per-frame allocations
+        run: dotnet run --project tests/TedToolkit.Hexa.Rendering.Checks -c Release --no-build
+      - name: Check rendering without hardware intrinsics
+        env:
+          DOTNET_EnableHWIntrinsic: '0'
+        run: dotnet run --project tests/TedToolkit.Hexa.Rendering.Checks -c Release --no-build
+      - name: Guard scene scaling, culling and allocation budgets
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --assembly
+      - name: Guard scene density, spatial rebuilds and pose edits
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --density
+      - name: Guard material sharing and steady recoloring
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --materials
+      - name: Guard bulk material changes and sharing
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --material-batch
+      - name: Guard scattered material edits in a culled view
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --material-spread
+      - name: Guard scattered material edits with all commands retained
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --material-spread-all
+      - name: Guard a different 4096-part selection each frame
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --material-changing
+      - name: Guard changing position batches
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --position-changing
+      - name: Guard position updates rotating across three scenes
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --position-rotating --paired
+      - name: Guard changing transform batches
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --transform-changing --paired
+      - name: Guard changing transforms with frustum tests
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --transform-culled --paired
+      - name: Guard pose replay with offset, partial and hidden bounds
+        shell: pwsh
+        run: |
+          foreach ($mode in '--position-culled', '--transform-offset', '--transform-partial', '--transform-hidden') {
+            dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- $mode --paired
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Check isolated visibility kernels
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Visibility.Benchmark -c Release --no-build
+      - name: Guard command counts and steady-state CPU submission
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --cpu
+      - name: Verify UI package contents and dependency direction
+        run: ./build/verify-ui-packages.ps1 -IncludeOptional
 
   publish:
+    needs: ui-checks
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -23,12 +94,16 @@ jobs:
       id-token: write
     steps:
       - uses: TedToolkit/TedToolkit/.github/actions/publish-nuget@d6bb5f60256d6f922b0d0a2a398e6022242e34ae
+        env:
+          BUILD_SOLUTION: *solution
+          BUILD_GENERATOR_PROJECT: *generator
+          BUILD_PACK_PROJECTS: *packages
         with:
           nuget-user: ArchiTed
           vars: ${{ toJSON(vars) }}
 
   release-pr:
-    needs: run-build-project
+    needs: [run-build-project, ui-checks]
     if: github.ref == 'refs/heads/development'
     runs-on: ubuntu-latest
     permissions:
