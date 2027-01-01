@@ -130,14 +130,21 @@ const string usage = """
     }
     sealed class Other { public void OnClick(Action action) { } }
     """;
-var consumer = await project.AddDocument("Usage.cs", usage).Project.GetCompilationAsync() ?? throw new InvalidOperationException();
-var invalid = consumer.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
-if (invalid.Length != 0) throw new InvalidOperationException(string.Join("\n", invalid.AsEnumerable()));
-var diagnostics = await consumer.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
-var expectedUsage = usage.Split('\n').Select((line, i) => (Line: i, Id: line.Split("// ").Last()))
-    .Where(x => x.Id.StartsWith("HEXUI", StringComparison.Ordinal)).ToArray();
-var found = diagnostics.OrderBy(d => d.Location.SourceSpan.Start)
-    .Select(d => (d.Location.GetLineSpan().StartLinePosition.Line, d.Id));
-if (!expectedUsage.SequenceEqual(found) || diagnostics.Any(d => d.Severity != DiagnosticSeverity.Error))
-    throw new InvalidOperationException(string.Join("\n", diagnostics));
-Console.WriteLine($"HEXUI002-004 matched {expectedUsage.Length} errors and accepted valid UI and unrelated methods.");
+// Raw string literals retain checkout line endings. Use Roslyn's line boundaries for both sides.
+foreach (var newline in new[] { "\n", "\r\n" })
+{
+    var sample = project.AddDocument("Usage.cs", usage.ReplaceLineEndings(newline));
+    var consumer = await sample.Project.GetCompilationAsync() ?? throw new InvalidOperationException();
+    var invalid = consumer.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+    if (invalid.Length != 0) throw new InvalidOperationException(string.Join("\n", invalid.AsEnumerable()));
+
+    var diagnostics = await consumer.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync();
+    var expectedUsage = (await sample.GetTextAsync()).Lines
+        .Select(line => (Line: line.LineNumber, Id: line.ToString().Split("// ").Last()))
+        .Where(x => x.Id.StartsWith("HEXUI", StringComparison.Ordinal)).ToArray();
+    var found = diagnostics.OrderBy(d => d.Location.SourceSpan.Start)
+        .Select(d => (d.Location.GetLineSpan().StartLinePosition.Line, d.Id));
+    if (expectedUsage.Length == 0 || !expectedUsage.SequenceEqual(found) || diagnostics.Any(d => d.Severity != DiagnosticSeverity.Error))
+        throw new InvalidOperationException($"Expected {string.Join(", ", expectedUsage)}\n{string.Join("\n", diagnostics)}");
+    Console.WriteLine($"HEXUI002-004 matched {expectedUsage.Length} errors with {(newline.Length == 1 ? "LF" : "CRLF")} line endings.");
+}
