@@ -25,6 +25,12 @@ if (args.Contains("--viewport"))
         snapshot < 0 ? null : args[snapshot + 1]);
     return;
 }
+if (args.Contains("--history"))
+{
+    new HistoryWindow().Run("Hexa History", narrow ? NarrowWidth : WindowWidth,
+        narrow ? NarrowHeight : WindowHeight, snapshot < 0 ? null : args[snapshot + 1]);
+    return;
+}
 var jade = args.Contains("--jade");
 var indigo = args.Contains("--indigo");
 if (jade && indigo)
@@ -41,6 +47,21 @@ if (jade || indigo)
 new GalleryWindow(styled, layouts, controls, markdown, functions, args.Contains("--tree")).Run("Hexa UI Gallery",
     narrow ? NarrowWidth : WindowWidth, narrow ? NarrowHeight : WindowHeight,
     snapshot < 0 ? null : args[snapshot + 1]);
+
+internal sealed class HistoryWindow : DesktopWindow
+{
+    private readonly History _history = new();
+
+    protected override unsafe void Configure()
+    {
+        GalleryTheme.Load().Apply();
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "msyh.ttc");
+        var io = ImGui.GetIO();
+        if (File.Exists(path)) io.FontDefault = io.Fonts.AddFontFromFileTTF(path, 16);
+    }
+
+    protected override bool Draw() => _history.Draw();
+}
 
 internal sealed class GalleryWindow(bool styled, bool layouts, bool controls, bool markdown, bool functions, bool tree) : DesktopWindow
 {

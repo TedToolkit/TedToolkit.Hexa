@@ -53,6 +53,7 @@ static void Preferences(ref bool open, ref bool sync, ref int volume, Action sav
 | `OnChange(handler).Draw(value)` | Supply data last. Direct editors notify on change during the call. Layouts dispatch once when the root closes. |
 | `Clicked()`, `Changed(ref value)` | Get an answer on this line when subsequent declarations depend on it. This fixes the submitted prefix. |
 | `Key`, `VisibleRows` | Give changing items stable identity or enumerate only the visible portion of a fixed-height list. |
+| [`VariableRows`](docs/ui/fluent.md#variable-height-history) | Scroll through wrapped messages or logs with measured heights, stable keys and optional end following. |
 | [`TreeView`](docs/ui/fluent.md#model-trees) | Navigate a clipped hierarchy, keep selection by key and reveal a part inside a collapsed assembly. |
 | [`PropertyGrid`](docs/ui/fluent.md#property-grids) | Group typed editors for the selected object. Pass fields by reference and keep changes in an application-owned draft. |
 | `Submit()` | Explicitly finish a root layout for its size, a width override or a set of edits. Normally `using` handles this. |

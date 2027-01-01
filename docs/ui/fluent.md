@@ -511,3 +511,38 @@ foreach (var index in ui.VisibleRows(items.Length, ImGui.GetTextLineHeightWithSp
         Open(item);
 }
 ```
+
+## Variable-height history
+
+Keep a `VariableRowIndex` per scrolling child. Choose an estimated pitch in
+pixels, including the vertical gap. When the order changes, call
+`rows.SetItems(keys)` with unique integer keys in display order. This copies
+the snapshot and reuses heights for surviving keys. Call `rows.Invalidate(key)`
+when the text changes, or supply its new pitch if known. Finish edits before
+enumerating. The index stores no text or Markdown state.
+
+```csharp
+private readonly VariableRowIndex _history = new(72);
+
+void ShowHistory(Ui ui, string[] messages)
+{
+    using var child = ui.Child().Border().Draw();
+    foreach (int i in child.VariableRows(_history, followEnd: true))
+        child.WrappedText(messages[i]);
+}
+```
+
+Give the list its own child and let each row advance the cursor vertically.
+The enumerator pushes the stable ID and measures the cursor delta. It visits
+the visible range plus up to two extra rows per side by default. Unseen rows
+use estimates. Width, font size and vertical spacing changes reset measured
+heights. Native scroll corrections take effect on the next frame, so allow
+the view to settle after large changes. A removed anchor falls forward to
+the next surviving key, then back to the previous one.
+
+With `followEnd` enabled, the list opens at the bottom. Scrolling up pauses
+following until you return to the end or call `_history.ScrollToEnd()`.
+Run `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --history`
+for a [10,000-message example](../../samples/TedToolkit.Hexa.UI.Gallery/Views/History.cs).
+It uses Microsoft YaHei when installed. Provide a CJK font in the host for
+other systems.
