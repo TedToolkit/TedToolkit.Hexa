@@ -51,6 +51,8 @@ jobs:
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --density
       - name: Guard material sharing and steady recoloring
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --materials
+      - name: Guard bulk material changes and sharing
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --material-batch
       - name: Guard command counts and steady-state CPU submission
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --cpu
       - name: Verify UI package contents and dependency direction

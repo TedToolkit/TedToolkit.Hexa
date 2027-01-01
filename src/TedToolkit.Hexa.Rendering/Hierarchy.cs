@@ -25,6 +25,7 @@ public sealed partial class Scene
     private bool _structureDirty;
     private readonly List<int> _pending;
     private int[] _journal;
+    private int _journalWrite;
     private long _earliest;
 
     /// <summary>Create an empty scene that grows as parts are added.</summary>
@@ -56,7 +57,12 @@ public sealed partial class Scene
     internal int Capacity => _slots.Length;
     internal int First => _slots[0].First;
     internal bool CanReplay(long version) => version >= _earliest;
-    internal int Change(long version) => _journal[(int)(version % _journal.Length)];
+    internal int Change(long version)
+    {
+        // CanReplay guarantees that the requested entry is at most one lap behind.
+        int position = _journalWrite - (int)(Version - version);
+        return _journal[position < 0 ? position + _journal.Length : position];
+    }
 
     /// <summary>World matrices resolved since creation, including invisible descendants.</summary>
     public long WorldUpdates { get; private set; }
@@ -76,7 +82,8 @@ public sealed partial class Scene
 
     private void Log(int index)
     {
-        _journal[(int)(Version % _journal.Length)] = index;
+        _journal[_journalWrite] = index;
+        if (++_journalWrite == _journal.Length) _journalWrite = 0;
         _earliest = Math.Max(_earliest, ++Version - _journal.Length);
     }
 
@@ -114,6 +121,7 @@ public sealed partial class Scene
                 if (_journal.Length < _slots.Length * 2)
                 {
                     _journal = new int[checked(_slots.Length * 2)];
+                    _journalWrite = 0;
                     _earliest = Version;
                 }
             }

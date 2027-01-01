@@ -6,9 +6,10 @@ internal static partial class AssemblyCost
 {
     private enum PaintEdit { Repeat, Switch, Animate }
 
+    private const int EntryBudget = 40; // A material and two integers on x64.
+
     internal static void Materials(bool profile)
     {
-        const int EntryBudget = 40; // A material and two integers on x64.
         object owner = new();
         using var mesh = new Triangle(owner);
         var camera = Camera(32.5f);
@@ -35,6 +36,15 @@ internal static partial class AssemblyCost
                     TimeMaterial(scene, panel, sample, camera, edit, colors);
                 TimeWrites(sample, resolve: false);
                 TimeWrites(sample, resolve: true);
+                // The same setter and readback with direct and linear storage.
+                var dense = new Scene(3);
+                var direct = dense.Add(mesh).Material(Paint(0, 3));
+                dense.Add(mesh).Material(Paint(1, 3));
+                dense.Add(mesh).Material(Paint(2, 3));
+                Console.Write("Direct");
+                TimeWrites(direct, resolve: false);
+                Console.Write("Linear");
+                TimeWrites(new Scene(32).Add(mesh), resolve: false);
                 continue;
             }
             long materialBytes = scene.StorageBytes - initial;

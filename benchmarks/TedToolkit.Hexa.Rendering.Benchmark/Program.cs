@@ -12,6 +12,12 @@ const int Columns = 6, Rows = 3;
 const int Sides = 128;
 const int ProfileSegments = 4;
 
+if (args is ["--material-batch"] or ["--material-batch", "--compare"])
+{
+    AssemblyCost.MaterialBatches(compare: args.Length == 2);
+    return;
+}
+
 if (args is ["--materials" or "--material-cost"])
 {
     AssemblyCost.Materials(args[0] == "--material-cost");

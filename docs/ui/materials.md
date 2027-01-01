@@ -36,12 +36,31 @@ If there is no match, edit an exclusive entry in place and relink it only
 when its hash bucket changes. A shared entry instead loses one reference
 and the edited node takes another entry. White needs no entry. The hash
 only selects a bucket. Full equality decides whether to share.
+
+Two integers on the store remember the last live key and its bucket.
+Consecutive writes of the same finish can verify it directly. Editing
+that exclusive key again can reuse its previous bucket. Dropping the
+last owner invalidates the hint. Growth rehashes all live entries and
+the insertion records the new bucket. The hint holds no object references.
+
+Nearby floating-point values often have identical low bits. The palette
+combines physical factors, discards the sign contribution of negative zero
+and uses the high bits of a Fibonacci hash to select a bucket. Simple
+tints use float equality-compatible component hashes, including for NaN.
+Texture identity still participates in lookup. No public hash or equality
+contract changes.
 Removing a subtree releases each occurrence. Clear the map reference when
 the last owner leaves. Never mutate a value still used by another node.
 Reclaim entries so a continuously changing color cannot grow a history.
 Rendering borrows the current value by readonly reference and snapshots
 it into the existing command. Independent panel cursors and culled nodes
 therefore do not extend the lifetime of an internal lookup key.
+
+The bounded journal advances a wrapping write position. Each panel reads
+relative to it, avoiding two integer divisions per changed occurrence.
+A panel exactly one journal length behind can replay all entries. A panel
+further behind refreshes its snapshot. Growth resets the write position
+and invalidates earlier history.
 
 The scene tracks the last geometry change as a single sequence number.
 If a panel has already seen that change, its culling view is unchanged
@@ -80,6 +99,7 @@ Release timing with the inline build on the same machine.
 ```powershell
 dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --materials
 dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --material-cost
+dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --material-batch
 dotnet run --project tests/TedToolkit.Hexa.Rendering.Checks -c Release
 ```
 
@@ -120,53 +140,93 @@ storage until capacity grows or the scene is released.
 
 ## Update cost
 
-The initial comparison measured **73 ns inline and 114 ns shared** for
-one visible part changing roughness every frame. To isolate the regression,
-run `--material-cost` on a 100,000-part scene with 256 initial finishes
-and 192 visible parts. Use the same Release benchmark executable with
-each rendering assembly. This mode keeps the correctness and allocation
-checks while skipping storage budgets that differ between revisions.
+The original 7 ns inline and 23 ns shared figures included construction,
+assignment and readback. A single inline value lived directly on the node.
+The shared path checks a node key, looks for an equal value, maintains
+ownership and may move an exclusive entry between buckets. A getter
+follows the key again. An unchanged value still returns immediately.
 
-Windows x64, .NET 11 Release. Alternate forward and reverse order across
-15 runs per variant. Each run warms each workload for at least 300 ms,
-then measures nine batches of 1,024 iterations. Each cell is the median
-of the 15 run medians in nanoseconds. The intermediate build changes
-journal replay but keeps the old palette and whole-command replacement.
+The following tables use the same Release benchmark executable with
+three rendering assemblies on Windows x64, .NET 11. The seven runs
+per version alternated between forward and reverse order. Each workload warms for
+at least 300 ms, then times nine samples. Each cell shows the median of the seven
+run medians. Each measured loop allocated **0 B on the calling thread**.
+Submission uses a CPU recording target and includes readback checks.
+It excludes GPU execution, presentation and initial capacity growth.
 
-| Work per iteration | Inline `e5a7db5` | Shared `fba89da` | Replay only | Current |
-| --- | ---: | ---: | ---: | ---: |
-| Create, write and read back, coalescing edits | 7 | 33 | 33 | 23 |
-| Create, write, resolve the journal and read back | 13 | 39 | 39 | 28 |
-| Repeat unchanged material and submit | 34 | 34 | 34 | 34 |
-| Switch two existing finishes and submit | 69 | 89 | 66 | 52 |
-| Animate roughness and submit | 70 | 116 | 92 | **61** |
+### One part
 
-The first two rows are independent probes, so their times do not add to
-the submission rows. The last three include assignment, submission to a
-CPU recording target, and readback checks. They exclude GPU execution and
-presentation. The middle half of roughness run medians ranged from 69 to
-76 ns inline, 111 to 119 ns with the first shared implementation and 59 to
-65 ns now. The current median is **12.9% below inline** and **47.4% below
-the initial shared implementation**. The 10% overhead goal applies to
-this submitted frame. An isolated setter with readback still costs more
-than inline storage. These results do not predict a full-assembly repaint.
+Run `--material-cost` for 1,024 iterations per sample. The main workload
+has 100,000 parts, 256 initial finishes and 192 visible parts.
+The write probes coalesce repeated edits to the same node until resolved.
 
-The original shared path released and reinserted the sole animated
-entry each frame, hashing the old finish once and the new one twice.
-It also repeated a bounds test and rebuilt the command. Reusing the
-visible position removed 24 ns in the intermediate comparison. Editing
-exclusive entries, reusing bucket lookups and updating commands by
-reference saved another 31 ns together. On this x64 Tier 1 JIT, replacing
-the 120-byte command with a `with` expression emitted three managed
-reference write helpers. Updating the material field emitted one.
+| Work per iteration | Inline `e5a7db5` | Shared `042e75d` | Current |
+| --- | ---: | ---: | ---: |
+| Create, write and read back | 8 ns | 24 ns | **19 ns** |
+| Create, write, resolve the journal and read back | 14 ns | 29 ns | 26 ns |
+| Repeat unchanged material and submit | 37 ns | 36 ns | 35 ns |
+| Switch two existing finishes and submit | 73 ns | 55 ns | 51 ns |
+| Animate roughness and submit | 78 ns | 65 ns | **57 ns** |
 
-The measured loops allocated **0 B** on the calling thread after warmup.
-The first split from 256 to 257 live finishes can still grow the table.
-CI uses `--materials` to check storage, allocations, command counts,
-bounds visits, world updates and snapshots independently of machine speed.
-A repeated assignment visits zero commands. A changed visible surface
-visits one command and zero bounds with a stationary camera.
-The [material checks](../../tests/TedToolkit.Hexa.Rendering.Checks/MaterialChecks.cs)
-also exercise 128 simultaneous edits over 1,024 warmed frames, a full
-palette, map validation, two panels at different journal positions,
-mixed mesh and pose edits and reentry after culling.
+The same write probe on a three-part scene forced into direct storage
+took 11 ns in both shared implementations. With a single live entry in
+a small linear palette it took 12 ns previously and 13 ns now. A hashed
+palette still costs more than either. These probes change the storage
+mode and working set, so their differences are estimates. The rows
+are independent measurements. The isolated shared write is still
+slower than inline. Submission benefits from replaying just the material
+field through a reference, without testing bounds or copying a 120-byte
+command.
+
+### Many parts
+
+Run `--material-batch`. For comparisons against older assemblies only,
+`--material-batch --compare` skips the current storage and zero-bounds
+requirements. All versions must still produce the expected command
+counts, visibility and readback without growing storage, allocating,
+taking extra snapshots or updating world transforms.
+
+The [batch benchmark](../../benchmarks/TedToolkit.Hexa.Rendering.Benchmark/MaterialBatches.cs)
+holds 4,096 of 100,000 parts in view with 256 starting finishes. Each sample
+contains 65,536 edits. Every frame updates the stated number of parts and
+submits once. Recolor alternates between two existing finishes. Animate
+gives each edited part a distinct roughness. Split/merge alternates those
+individual finishes with a common one. Scattered shuffles both the visible
+handles and initial roughness phases with a fixed seed. This simulates
+irregular edits within the visible block. The 4,096 visible slots are
+contiguous in the scene. Times below are **microseconds per submitted frame**.
+
+| Edited parts | Pattern | Inline | Previous shared | Current | Time saved vs previous |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 128 | Recolor | 5.36 | 4.21 | 2.42 | 42.5% |
+| 128 | Animate | 5.30 | 4.70 | 3.67 | 21.8% |
+| 128 | Split/merge | 5.12 | 3.99 | 3.16 | 20.8% |
+| 128 | Scattered | 6.40 | 4.88 | 4.22 | 13.7% |
+| 1,024 | Recolor | 42.79 | 36.19 | 18.31 | 49.4% |
+| 1,024 | Animate | 45.42 | 47.88 | 31.17 | 34.9% |
+| 1,024 | Split/merge | 42.42 | 33.45 | 23.01 | 31.2% |
+| 1,024 | Scattered | 50.65 | 47.16 | 43.63 | 7.5% |
+| 4,096 | Recolor | 167.76 | 120.39 | 75.58 | 37.2% |
+| 4,096 | Animate | 174.49 | 184.42 | 113.24 | 38.6% |
+| 4,096 | Split/merge | 163.78 | 134.59 | 96.12 | 28.6% |
+| 4,096 | Scattered | 191.65 | 204.78 | 173.81 | 15.1% |
+
+Consecutive equal writes benefit most from the live-entry hint. Shuffled
+edits have less locality and still need independent bucket lookups.
+For 4,096 distinct animations the palette can reach 4,352 live finishes.
+Its 8,192-entry capacity and 100,001 keys occupy **760,452 bytes**.
+The direct array would take 3,200,032 bytes. The hint adds two integers
+per store and the journal cursor adds one integer per scene. There are
+no new per-node fields or arrays. The retained payload numbers exclude
+object headers and scalar fields.
+
+CI runs both `--materials` and `--material-batch` with deterministic work,
+storage and allocation checks. The [material tests](../../tests/TedToolkit.Hexa.Rendering.Checks/MaterialChecks.cs)
+also cover signed zero, hint invalidation, free-slot reuse, mixed edits,
+map retirement, journal wrap and delayed panels. In a separate
+[GPU check](../../tests/TedToolkit.Hexa.Rendering.Checks/GpuChecks.cs)
+on Windows D3D12 and Vulkan, 1,024 consecutive instances shared 128
+animated finishes for 1,024 warmed frames. Each frame encoded 1,024
+records, uploaded a single 128 KiB range and issued one draw call with
+0 B of managed allocations on the calling thread. This assumes the same
+mesh and maps. Changing texture batches can require additional transfers.

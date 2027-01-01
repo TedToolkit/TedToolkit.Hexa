@@ -426,18 +426,31 @@ index used **14.50 MiB** with the implicit white surface, **14.88 MiB**
 with one custom finish, and **17.55 MiB** with all unique materials.
 The last case switches to direct storage.
 
-With 256 finishes and 192 visible parts, changing roughness on one part
-and submitting to a CPU recording target took **61 ns** per frame.
-In the same 15-run comparison the inline version took **70 ns** and the
-first shared version took **116 ns**. The new path was **12.9% faster
-than inline** on this Windows x64 .NET 11 Release run. A write and
-readback alone still cost 23 ns versus 7 ns inline. With unchanged geometry
-and camera, the panel skips bounds tests and updates just the material in
-one retained command. Steady edits allocated **0 B** on the calling thread.
-See [the breakdown and reproduction steps](docs/ui/materials.md#update-cost)
-for `--material-cost`. These timings exclude GPU work and presentation.
-CI runs `--assembly`, `--density` and `--materials` to guard retained
-storage, traversal, command counts and allocations.
+A material write and readback on a scene starting with 256 finishes
+took **19 ns** versus 24 ns before this optimization and 8 ns inline.
+Sharing still needs a lookup and ownership checks. Changing roughness on
+one part and submitting a frame with 192 visible parts took **57 ns**
+versus 65 ns previously and 78 ns inline. With unchanged geometry and
+camera the panel updates the material by reference and skips bounds tests.
+
+The table shows **microseconds per frame** for 100,000 parts with 4,096
+visible. Each cell compares the previous shared implementation with the
+current one. Each frame submits once after all edits.
+
+| Edits per frame | One shared color | Independent roughness | Split and merge | Shuffled edits |
+| ---: | ---: | ---: | ---: | ---: |
+| 128 | 4.21 → 2.42 | 4.70 → 3.67 | 3.99 → 3.16 | 4.88 → 4.22 |
+| 1,024 | 36.19 → 18.31 | 47.88 → 31.17 | 33.45 → 23.01 | 47.16 → 43.63 |
+| 4,096 | 120.39 → 75.58 | 184.42 → 113.24 | 134.59 → 96.12 | 204.78 → 173.81 |
+
+Windows x64, .NET 11 Release, medians of seven runs per version on a CPU
+recording target. Steady edits allocated **0 B** on the calling thread.
+The timings exclude GPU work and presentation. In separate D3D12 and Vulkan
+checks, recoloring 1,024 consecutive instances of one mesh in the same
+batch uploaded a single 128 KiB range per frame. See [measurements and
+reproduction steps](docs/ui/materials.md#update-cost) for `--material-cost`
+and `--material-batch`. CI guards retained storage, traversal, command
+counts and allocations across single edits and batches.
 
 [Materials](docs/ui/viewport.md#materials-and-lighting) take linear factors.
 UVs and texture maps are optional. The procedural studio works with no

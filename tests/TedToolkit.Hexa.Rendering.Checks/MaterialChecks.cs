@@ -14,6 +14,8 @@ internal static class MaterialChecks
         mesh.Index(vertices, indices);
         EditAndReplay(owner, mesh);
         ExclusiveEdits(mesh);
+        PaletteReuse(mesh);
+        JournalWrap(owner, mesh);
         BatchEdits(owner, mesh);
         MixedReplay(owner, mesh, vertices, indices);
         Storage(mesh);
@@ -99,6 +101,75 @@ internal static class MaterialChecks
         for (int i = 0; i < colors; i++) Check(nodes[i].Material == Finish(i));
 
         static Material Finish(int i) => Material.Paint(new Vector3(i / (float)colors));
+    }
+
+    private static void PaletteReuse(Mesh mesh)
+    {
+        var scene = new Scene(128);
+        var zero = scene.Add(mesh).Material(new Material(Vector3.Zero, 0, 0));
+        var tint = scene.Add(mesh).Material(Material.Simple(new Vector4(float.NaN, 0, 0, 1)));
+        // Fill a hashed table. Look up equal encodings after unrelated writes,
+        // so the previous-entry shortcut cannot hide inconsistent bucket indices.
+        for (int i = 0; i < 14; ++i)
+            scene.Add(mesh).Material(Material.Metal(Vector3.One, i / 16f));
+        long storage = scene.StorageBytes;
+        var a = scene.Add(mesh).Material(new Material(new Vector3(-0f), -0f, -0f));
+        var b = scene.Add(mesh).Material(Material.Simple(new Vector4(-float.NaN, -0f, 0, 1)));
+        Check(a.Material == zero.Material && b.Material == tint.Material && scene.StorageBytes == storage);
+
+        // Retiring the most recent entry must invalidate the hint. A free
+        // entry contains default(Material), which is itself a valid surface.
+        a.Material = Red;
+        a.Remove();
+        var c = scene.Add(mesh);
+        c.Material = default;
+        b.Material = Steel;
+        Check(c.Material == default && tint.Material != b.Material);
+        b.Material = White;
+        a = scene.Add(mesh);
+        a.Material = default;
+        b.Material = Red;
+        Check(a.Material == default && c.Material == default && b.Material == Red);
+    }
+
+    private static void JournalWrap(object owner, Mesh mesh)
+    {
+        // The journal is twice the reserved slot count, including the root.
+        const int reserved = 10, capacity = (reserved + 1) * 2;
+        var scene = new Scene(reserved);
+        using var fast = new TestTarget(owner);
+        using var slow = new TestTarget(owner);
+        var first = scene.Add(mesh).Material(Steel);
+        var second = scene.Add(mesh).Material(Red);
+        Draw(fast);
+        Draw(slow);
+        for (int i = 0; i < capacity; ++i)
+        {
+            var part = (i & 1) == 0 ? first : second;
+            part.Material = Material.Metal(Vector3.One, i / (float)capacity);
+            Draw(fast);
+        }
+        Draw(slow);
+        Check(slow.Snapshots == 1 && slow.CommandsVisited == capacity);
+        Check(slow.First.Material == first.Material);
+        for (int i = 0; i <= capacity; ++i)
+        {
+            first.Material = (i & 1) == 0 ? Red : Steel;
+            Draw(fast);
+        }
+        Draw(slow);
+        Check(slow.Snapshots == 2 && slow.First.Material == Red);
+        for (int i = 0; i < reserved; ++i) scene.Add(mesh);
+        Draw(fast);
+        first.Material = White;
+        Draw(fast);
+        Check(fast.CommandsVisited == 1 && fast.First.Material == White && fast.BoundsVisited == 0);
+
+        void Draw(TestTarget panel)
+        {
+            using var view = panel.Begin(64, 64, Matrix4x4.Identity, Vector4.Zero);
+            view.Draw(scene);
+        }
     }
 
     private static void BatchEdits(object owner, Mesh mesh)

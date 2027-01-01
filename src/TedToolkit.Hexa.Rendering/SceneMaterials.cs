@@ -34,6 +34,7 @@ public sealed partial class Scene
         private Entry[] _entries = [];
         private int[] _heads = [];
         private int _end, _free;
+        private int _lastKey, _lastBucket;
         private Material[]? _direct;
 
         internal long Bytes => ((long)_keys.Length + _heads.Length) * sizeof(int)
@@ -77,14 +78,22 @@ public sealed partial class Scene
                 return;
             }
 
-            int bucket = _heads.Length == 0 ? -1 : Bucket(value);
-            int match = Find(value, bucket);
             int old = _keys[index];
+            // Consecutive recolors can reuse the last live entry. The same
+            // node repeatedly animating can also reuse its old bucket.
+            int bucket = _lastBucket;
+            int match = _lastKey;
+            if (match == 0 || match == old || !_entries[match - 1].Value.Same(value))
+            {
+                bucket = _heads.Length == 0 ? -1 : Bucket(value);
+                match = Find(value, bucket);
+            }
             if (match != 0)
             {
                 if (old != 0) Drop(old);
                 _entries[match - 1].Users++;
-                _keys[index] = match;
+                _keys[index] = _lastKey = match;
+                _lastBucket = bucket;
                 return;
             }
 
@@ -96,13 +105,15 @@ public sealed partial class Scene
                 {
                     if (bucket >= 0)
                     {
-                        int previous = Bucket(entry.Value);
+                        int previous = old == _lastKey ? _lastBucket : Bucket(entry.Value);
                         if (previous != bucket)
                         {
                             Unlink(old, previous);
                             Link(old, bucket);
                         }
                     }
+                    _lastKey = old;
+                    _lastBucket = bucket;
                     entry.Value = value;
                     return;
                 }
@@ -134,7 +145,8 @@ public sealed partial class Scene
             }
             _entries[key - 1] = new Entry { Value = value, Users = 1 };
             if (bucket >= 0) Link(key, bucket);
-            _keys[index] = key;
+            _keys[index] = _lastKey = key;
+            _lastBucket = bucket;
         }
 
         internal void Release(int index)
@@ -154,6 +166,7 @@ public sealed partial class Scene
         {
             ref var entry = ref _entries[key - 1];
             if (--entry.Users != 0) return;
+            if (key == _lastKey) _lastKey = 0;
             if (_heads.Length > 0) Unlink(key, Bucket(entry.Value));
             entry.Value = default;
             entry.Next = _free;
@@ -173,26 +186,41 @@ public sealed partial class Scene
             return 0;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private int Bucket(in Material value)
         {
-            // Fold field hashes using the FNV prime. Mix the upper float bits
-            // into the low bits used by the power-of-two bucket mask.
+            // Fibonacci hashing uses the high product bits. Nearby roughness
+            // values often share all the low bits of their floating-point encoding.
+            const uint goldenRatio = 0x9E3779B9;
             const uint prime = 16777619;
             unchecked
             {
                 var color = value.BaseColor;
-                uint hash = (uint)color.X.GetHashCode();
-                hash = hash * prime ^ (uint)color.Y.GetHashCode();
-                hash = hash * prime ^ (uint)color.Z.GetHashCode();
-                hash = hash * prime ^ (uint)value.Metallic.GetHashCode();
-                hash = hash * prime ^ (uint)value.Roughness.GetHashCode();
-                hash = hash * prime ^ (value.IsPhysical ? 1u : 0u);
+                uint hash;
+                if (value.IsPhysical)
+                {
+                    // Validated physical factors are finite and nonnegative.
+                    // Shift away the sign so either encoding of zero is equal.
+                    uint red = BitConverter.SingleToUInt32Bits(color.X);
+                    uint green = BitConverter.SingleToUInt32Bits(color.Y);
+                    uint blue = BitConverter.SingleToUInt32Bits(color.Z);
+                    uint metal = BitConverter.SingleToUInt32Bits(value.Metallic);
+                    uint rough = BitConverter.SingleToUInt32Bits(value.Roughness);
+                    hash = (red * prime + green) * prime + blue;
+                    hash = (hash * prime + metal) * prime + rough;
+                    hash = (hash << 1) | 1;
+                }
+                else
+                {
+                    hash = ((uint)color.X.GetHashCode() * prime + (uint)color.Y.GetHashCode()) * prime +
+                        (uint)color.Z.GetHashCode();
+                }
                 if (value.Maps is { } maps) hash ^= (uint)RuntimeHelpers.GetHashCode(maps);
-                hash = (hash ^ (hash >> 16)) * prime;
-                return (int)(hash ^ (hash >> 16)) & (_heads.Length - 1);
+                return (int)(((ulong)(hash * goldenRatio) * (uint)_heads.Length) >> 32);
             }
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Unlink(int key, int bucket)
         {
             ref int link = ref _heads[bucket];
@@ -200,6 +228,7 @@ public sealed partial class Scene
             link = _entries[key - 1].Next;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private void Link(int key, int bucket)
         {
             _entries[key - 1].Next = _heads[bucket];
@@ -216,6 +245,7 @@ public sealed partial class Scene
             {
                 var values = new Material[_keys.Length];
                 for (int i = 0; i < values.Length; ++i) values[i] = Read(i);
+                _lastKey = 0;
                 _direct = values;
                 _keys = _heads = [];
                 _entries = [];
