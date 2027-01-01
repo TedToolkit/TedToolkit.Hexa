@@ -54,6 +54,7 @@ internal static unsafe class GpuChecks
             VerifyCube(device, mesh);
             VerifyCulling(device);
             VerifyScatter(device);
+            FaceChecks.Gpu(device);
             Console.WriteLine($"{driver} depth, clear, resize, first-frame image, orbit, zoom, AA and 1024 UI frames passed. Instancing, selection, UV, IBL and 1024 changing frames at 0 B/frame.");
         }
         finally { SDL.Quit(); }
