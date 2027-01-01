@@ -303,15 +303,15 @@ batch allocated managed memory on the rendering thread.
 
 | CPU time per frame | 18 parts | 1,024 parts | 10,000 parts |
 | --- | ---: | ---: | ---: |
-| Prebuilt span | 0.097 µs | 4.650 µs | 45.817 µs |
-| Fluent inside timing loop | 0.480 µs | 26.775 µs | 244.356 µs |
-| Fluent in draw function | 0.099 µs | 4.652 µs | 47.198 µs |
-| Draw function with borrowed matrix | 0.120 µs | 5.436 µs | 47.851 µs |
+| Prebuilt span | 0.098 µs | 4.582 µs | 45.791 µs |
+| Fluent inside timing loop | 0.467 µs | 25.424 µs | 249.328 µs |
+| Fluent in draw function | 0.097 µs | 4.773 µs | 46.088 µs |
+| Draw function with borrowed matrix | 0.102 µs | 4.802 µs | 47.601 µs |
 | Tracked scene | 0.031 µs | 0.031 µs | 0.032 µs |
-| Tracked with an outline | 0.064 µs | 0.044 µs | 0.038 µs |
-| Tracked with one ray query | 0.143 µs | 0.168 µs | 0.190 µs |
-| Move a joint | 0.102 µs | 0.097 µs | 0.092 µs |
-| Move a joint and pick | 0.230 µs | 0.298 µs | 0.325 µs |
+| Tracked with an outline | 0.042 µs | 0.042 µs | 0.045 µs |
+| Tracked with one ray query | 0.096 µs | 0.154 µs | 0.165 µs |
+| Move a joint | 0.068 µs | 0.069 µs | 0.073 µs |
+| Move a joint and pick | 0.168 µs | 0.255 µs | 0.308 µs |
 
 On Windows x64 .NET 11 Release the ordinary builder occupies 56 bytes,
 down from 120. A node handle is 16 bytes and a draw 120 bytes. The

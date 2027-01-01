@@ -95,12 +95,12 @@ public abstract partial class RenderTarget
     /// <summary>Shown occurrences rejected by this panel's camera.</summary>
     public int CulledParts { get; private set; }
 
-    private bool InView(in Scene.Slot node, in Frustum frustum)
+    private bool InView(Scene scene, int index, in Scene.Slot node, in Frustum frustum)
     {
         if (!_culling || node.Mesh is not { HasBounds: true } mesh) return true;
         _visits++;
         _leaves++;
-        return frustum.Classify(mesh.Box.World(node.World)) != Frustum.Relation.Outside;
+        return scene.Intersects(index, mesh.Box, frustum);
     }
 
     private void MoveCamera(Scene scene, in Frustum current)

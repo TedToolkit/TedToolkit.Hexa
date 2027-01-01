@@ -9,11 +9,10 @@ public sealed partial class Scene
         public uint Generation;
         public int Parent, First, Last, Previous, Next, Pending;
         public PickMode Picking;
-        public Transform Local;
-        public Matrix4x4 World;
+        public Vector3 Position, WorldPosition;
         public Material Surface;
         public Mesh? Mesh;
-        public bool Visible, Shown, Dirty, Queued, Edited, Counted;
+        public bool Visible, Shown, Dirty, Queued, Edited, Counted, LocalBasis, WorldBasis;
     }
 
     // Index zero is the implicit root. Free slots reuse Next.
@@ -33,13 +32,14 @@ public sealed partial class Scene
     {
         if (capacity < 0) throw new ArgumentOutOfRangeException(nameof(capacity));
         _slots = new Slot[checked(capacity + 1)];
-        _slots[0] = new Slot { World = Matrix4x4.Identity, Shown = true };
+        _pages = new Basis[PageCount(_slots.Length)][];
+        _slots[0].Shown = true;
         _journal = new int[Math.Max(16, checked(_slots.Length * 2))];
         _pending = new List<int>(capacity);
     }
 
-    /// <summary>Array payload for nodes, pending edits and the panel replay journal.</summary>
-    public long StorageBytes => (long)_slots.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Slot>() +
+    /// <summary>Array payload for nodes, pose pages, pending edits and the panel replay journal.</summary>
+    public long StorageBytes => PoseBytes + (long)_slots.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Slot>() +
         ((long)_pending.Capacity + _journal.Length) * sizeof(int);
 
     /// <summary>Shared spatial index array payload, excluding mesh-local triangle data.</summary>
@@ -99,6 +99,7 @@ public sealed partial class Scene
             if (_end == _slots.Length)
             {
                 Array.Resize(ref _slots, checked(_end * 2));
+                Array.Resize(ref _pages, PageCount(_slots.Length));
                 if (_journal.Length < _slots.Length * 2)
                 {
                     _journal = new int[checked(_slots.Length * 2)];
@@ -109,7 +110,7 @@ public sealed partial class Scene
         }
         _slots[index] = new Slot
         {
-            Generation = ++_generation, Mesh = mesh, Visible = true, Local = Transform.Identity,
+            Generation = ++_generation, Mesh = mesh, Visible = true,
             Surface = Material.Simple(Vector4.One),
         };
         Link(parent, index);
@@ -127,6 +128,7 @@ public sealed partial class Scene
         if (p.Last != 0) _slots[p.Last].Next = index;
         else p.First = index;
         p.Last = index;
+        _basisDirty = true;
         Membership++;
         Queue(index, true);
     }
@@ -151,9 +153,9 @@ public sealed partial class Scene
         if (keepWorld)
         {
             Resolve();
-            if (!Matrix4x4.Invert(_slots[to].World, out var inverse))
+            if (!Matrix4x4.Invert(World(to), out var inverse))
                 throw new InvalidOperationException("Parent has a singular world matrix.");
-            _slots[index].Local = Transform.FromMatrix(_slots[index].World * inverse);
+            StoreLocal(index, Transform.FromMatrix(World(index) * inverse));
         }
         Detach(index);
         Link(to, index);
@@ -204,16 +206,6 @@ public sealed partial class Scene
         Queue(index, false);
     }
 
-    internal void SetPose(int index, in Transform value)
-    {
-        ref var node = ref _slots[index];
-        if (node.Local == value) return;
-        var next = value.Validated();
-        if (node.Local == next) return;
-        node.Local = next;
-        Queue(index, true);
-    }
-
     internal void SetVisible(int index, bool visible)
     {
         ref var node = ref _slots[index];
@@ -252,7 +244,7 @@ public sealed partial class Scene
             {
                 ref var node = ref _slots[i];
                 ref readonly var parent = ref _slots[node.Parent];
-                node.World = node.Local.Matrix * parent.World;
+                Compose(i, ref node, parent);
                 node.Shown = node.Visible && parent.Shown;
                 node.Dirty = node.Edited = false;
                 WorldUpdates++;
@@ -260,6 +252,7 @@ public sealed partial class Scene
                 Publish(i);
             }
         }
+        _basisDirty = false;
         _pending.Clear();
     }
 }

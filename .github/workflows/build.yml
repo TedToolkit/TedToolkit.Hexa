@@ -47,6 +47,8 @@ jobs:
         run: dotnet run --project tests/TedToolkit.Hexa.Rendering.Checks -c Release --no-build
       - name: Guard scene scaling, culling and allocation budgets
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --assembly
+      - name: Guard scene density, spatial rebuilds and pose edits
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --density
       - name: Guard command counts and steady-state CPU submission
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --cpu
       - name: Verify UI package contents and dependency direction

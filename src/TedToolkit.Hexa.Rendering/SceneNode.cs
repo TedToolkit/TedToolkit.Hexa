@@ -44,11 +44,19 @@ public readonly struct SceneNode : IEquatable<SceneNode>
     /// <summary>Local pose. Assigning a new value invalidates the subtree.</summary>
     public Transform Transform
     {
-        get => Scene.Data(Index).Local;
-        set => Scene.SetPose(Index, value);
+        get => Scene.Local(Index);
+        set => SetPose(value);
     }
     /// <summary>Current object-to-world matrix.</summary>
-    public Matrix4x4 WorldMatrix => Scene.Resolved(Index).World;
+    public Matrix4x4 WorldMatrix
+    {
+        get
+        {
+            var scene = Scene;
+            scene.Resolve();
+            return scene.World(Index);
+        }
+    }
     /// <summary>Borrowed geometry. Groups have no mesh.</summary>
     public Mesh? Mesh
     {
@@ -65,13 +73,13 @@ public readonly struct SceneNode : IEquatable<SceneNode>
     public Material Material
     {
         get => Scene.Data(Index).Surface;
-        set => Scene.SetMaterial(Index, value);
+        set => SetSurface(value);
     }
     /// <summary>Translation relative to the parent.</summary>
     public Vector3 Position
     {
-        get => Transform.Position;
-        set => Transform = Transform with { Position = value };
+        get => Scene.Data(Index).Position;
+        set => Scene.SetPosition(Index, value);
     }
     /// <summary>Orientation relative to the parent.</summary>
     public Quaternion Rotation
@@ -85,6 +93,9 @@ public readonly struct SceneNode : IEquatable<SceneNode>
         get => Transform.Scale;
         set => Transform = Transform with { Scale = value };
     }
+
+    internal void SetPose(in Transform value) => Scene.SetPose(Index, value);
+    internal void SetSurface(in Material value) => Scene.SetMaterial(Index, value);
 
     /// <summary>Add a mesh below this node.</summary>
     public SceneNode Add(Mesh mesh) => Scene.Create(Index, mesh ?? throw new ArgumentNullException(nameof(mesh)));
@@ -120,7 +131,7 @@ public static class SceneNodeExtensions
     /// <summary>Set local scale.</summary>
     public static SceneNode Scale(this in SceneNode node, Vector3 value) { node.Scale = value; return node; }
     /// <summary>Set a complete local pose.</summary>
-    public static SceneNode Transform(this in SceneNode node, scoped in Transform value) { node.Transform = value; return node; }
+    public static SceneNode Transform(this in SceneNode node, scoped in Transform value) { node.SetPose(value); return node; }
     /// <summary>Set a material.</summary>
-    public static SceneNode Material(this in SceneNode node, scoped in Material value) { node.Material = value; return node; }
+    public static SceneNode Material(this in SceneNode node, scoped in Material value) { node.SetSurface(value); return node; }
 }

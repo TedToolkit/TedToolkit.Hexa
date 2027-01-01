@@ -65,7 +65,7 @@ public abstract partial class RenderTarget
             {
                 int slot = scene.Change(change);
                 ref readonly var node = ref scene.Data(slot);
-                Apply(scene, slot, node.Shown && node.Mesh is not null && InView(node, current));
+                Apply(scene, slot, node.Shown && node.Mesh is not null && InView(scene, slot, node, current));
             }
             if (moving) MoveCamera(scene, current);
         }
@@ -88,14 +88,14 @@ public abstract partial class RenderTarget
             if (!node.Shown || node.Mesh is null) continue;
             var command = Command(scene, i, node, pose);
             Validate(command);
-            if (!InView(node, frustum)) continue;
+            if (!InView(scene, i, node, frustum)) continue;
             Record(_count++, command);
             if (cache) _locations[i] = _count;
         }
     }
 
     private static MeshDraw Command(Scene scene, int index, in Scene.Slot node, in Matrix4x4 pose) =>
-        new(node.Mesh!, pose.IsIdentity ? node.World : node.World * pose, node.Surface)
+        new(node.Mesh!, pose.IsIdentity ? scene.World(index) : scene.World(index) * pose, node.Surface)
         { Node = new SceneNode(scene, index, node.Generation) };
 
     private void Apply(Scene scene, int slot, bool visible)

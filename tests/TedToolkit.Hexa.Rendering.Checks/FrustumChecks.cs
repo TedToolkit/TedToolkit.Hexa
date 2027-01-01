@@ -169,6 +169,17 @@ internal static class FrustumChecks
             vertices[3 * i + 2] = new(new(x, 1, 0), Vector3.UnitZ);
         }
         for (uint i = 0; i < indices.Length; ++i) indices[i] = i;
+        // Check the sort workspace on both sides of a leaf or level boundary.
+        foreach (int length in new[] { 8, 9, 15, 16, 17, 63, 65, 127, 257, 513, 1023 })
+        {
+            using var subset = new TestMesh(owner);
+            subset.Index(vertices, indices[..(3 * length)]);
+            var partialScene = new Scene();
+            partialScene.Add(subset);
+            for (int i = 0; i < length; ++i)
+                Check(partialScene.Pick(new((count - i) * 2 + 0.25f, 0.25f, 1), -Vector3.UnitZ)?.Triangle == i);
+        }
+
         using var mesh = new TestMesh(owner);
         mesh.Index(vertices, indices);
         Check(mesh.PickBytes <= count * 64L);

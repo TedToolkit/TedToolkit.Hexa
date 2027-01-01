@@ -12,6 +12,7 @@ Reject<ArgumentOutOfRangeException>(() => Mesh.Validate(triangle, [0, 1, 3]));
 Reject<ArgumentException>(() => Mesh.Validate([default], [0, 0, 0]));
 
 var device = new object();
+StorageChecks.Run(device, triangle, indices);
 FrustumChecks.Run(device);
 VerifyHierarchy(device, triangle, indices);
 VerifyUpdates(device, triangle, indices);

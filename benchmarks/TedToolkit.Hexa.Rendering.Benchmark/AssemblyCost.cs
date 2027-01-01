@@ -4,7 +4,7 @@ using TedToolkit.Hexa.Rendering;
 using TedToolkit.Hexa.Rendering.SDL3;
 
 // CI budgets cover work and retained payloads. Report wall time without tying CI to a CPU model.
-internal static class AssemblyCost
+internal static partial class AssemblyCost
 {
     private const int Columns = 400, Parts = 100_000, Frames = 1024;
     private const int WindowParts = 16 * 12;
@@ -54,7 +54,7 @@ internal static class AssemblyCost
             var start = Camera(32.5f);
             Draw(panel, scene, start);
             if (panel.VisibleParts != WindowParts || panel.CulledParts != count - WindowParts ||
-                scene.StorageBytes > count * 208L || scene.SpatialIndexBytes > count * 104L ||
+                scene.StorageBytes > count * 117L || scene.SpatialIndexBytes > count * 69L ||
                 panel.CommandStorageBytes > 4L * (count + 1) + 40 * 1024)
                 throw new InvalidOperationException("Visibility or reserved storage budget exceeded.");
             Report(scene, panel, count, "reserved");

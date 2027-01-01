@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 
 namespace TedToolkit.Hexa.Rendering;
 
@@ -9,35 +10,23 @@ internal readonly record struct Bounds(Vector3 Min, Vector3 Max)
 {
     public static Bounds Empty => new(new(float.PositiveInfinity), new(float.NegativeInfinity));
     public Bounds Union(in Bounds b) => new(Vector3.Min(Min, b.Min), Vector3.Max(Max, b.Max));
-    public Bounds World(in Matrix4x4 m)
-    {
-        var center = Vector3.Transform((Max + Min) * 0.5f, m);
-        var e = (Max - Min) * 0.5f;
-        var extent = Vector3.Abs(new Vector3(m.M11, m.M12, m.M13)) * e.X
-            + Vector3.Abs(new Vector3(m.M21, m.M22, m.M23)) * e.Y
-            + Vector3.Abs(new Vector3(m.M31, m.M32, m.M33)) * e.Z;
-        return new(center - extent, center + extent);
-    }
-
     public bool Hits(Vector3 origin, Vector3 direction, float far)
     {
         float near = 0;
-        for (var axis = 0; axis < 3; axis++)
-        {
-            if (Min[axis] > Max[axis]) return false;
-            var d = direction[axis];
-            if (d == 0)
-            {
-                if (origin[axis] < Min[axis] || origin[axis] > Max[axis]) return false;
-                continue;
-            }
-            var a = (Min[axis] - origin[axis]) / d;
-            var b = (Max[axis] - origin[axis]) / d;
-            near = MathF.Max(near, MathF.Min(a, b));
-            far = MathF.Min(far, MathF.Max(a, b));
-            if (near > far) return false;
-        }
-        return true;
+        return Clip(Min.X, Max.X, origin.X, direction.X, ref near, ref far)
+            && Clip(Min.Y, Max.Y, origin.Y, direction.Y, ref near, ref far)
+            && Clip(Min.Z, Max.Z, origin.Z, direction.Z, ref near, ref far);
+    }
+
+    private static bool Clip(float min, float max, float origin, float direction, ref float near, ref float far)
+    {
+        if (min > max) return false;
+        if (direction == 0) return origin >= min && origin <= max;
+        var a = (min - origin) / direction;
+        var b = (max - origin) / direction;
+        near = MathF.Max(near, MathF.Min(a, b));
+        far = MathF.Min(far, MathF.Max(a, b));
+        return near <= far;
     }
 }
 
@@ -52,16 +41,14 @@ internal sealed partial class BoundsTree
 
     private const int TrianglesPerLeaf = 8;
     private readonly bool _triangles;
-    private int _axis, _count;
-    private readonly Comparison<int> _compare;
-    internal int Capacity => _boxes.Length;
+    private int _count;
+    internal int Capacity => _items.Length;
     private readonly Branch[] _branches;
     private Bounds[] _boxes;
     private readonly int[] _items;
-    private int[]? _parents;
     internal long Bytes => (long)_branches.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Branch>()
         + (long)_boxes.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Bounds>() +
-        ((long)_items.Length + (_parents?.Length ?? 0)) * sizeof(int);
+        (long)_items.Length * sizeof(int);
 
     internal void Freeze()
     {
@@ -70,83 +57,122 @@ internal sealed partial class BoundsTree
 
     internal BoundsTree(int size, bool triangles = false)
     {
-        _compare = Compare;
         _triangles = triangles;
         int leaves = triangles ? (int)BitOperations.RoundUpToPowerOf2(
             (uint)((size + TrianglesPerLeaf - 1) / TrianglesPerLeaf)) : size;
         _branches = new Branch[checked(leaves * 2)];
-        _boxes = new Bounds[size];
+        _boxes = triangles ? new Bounds[size] : [];
         _items = new int[size];
     }
 
     internal Bounds Root => _count == 0 ? Bounds.Empty : _branches[0].Box;
-    internal void Set(int item, Bounds box) => _boxes[item] = box;
+    private ref Bounds Input(int item)
+    {
+        if (_triangles) return ref _boxes[item];
+        return ref _branches[item].Box;
+    }
+
+    internal void Set(int item, Bounds box) => Input(item) = box;
+
     internal void Build(int length)
     {
         _count = 0;
-        var size = 0;
-        for (var i = 0; i < length; i++)
-            if (_boxes[i] != Bounds.Empty) _items[size++] = i;
-        if (size > 0) Build(0, size);
-    }
-
-    private int Compare(int x, int y)
-    {
-        ref readonly var a = ref _boxes[x];
-        ref readonly var b = ref _boxes[y];
-        return (a.Min[_axis] + a.Max[_axis]).CompareTo(b.Min[_axis] + b.Max[_axis]);
-    }
-
-    private void Build(int first, int count)
-    {
-        ref var branch = ref _branches[_count++];
-        bool split = count > (_triangles ? TrianglesPerLeaf : 1);
-        branch.Item = split ? -1 : _triangles ? first : _items[first];
-        var box = _boxes[_items[first]];
-        for (int i = 1; i < count; i++) box = box.Union(_boxes[_items[first + i]]);
-        branch.Box = box;
-        if (split)
-        {
-            var span = box.Max - box.Min;
-            _axis = span.X > span.Y ? 0 : 1;
-            if (span.Z > span[_axis]) _axis = 2;
-            _items.AsSpan(first, count).Sort(_compare);
-            var mid = count / 2;
-            Build(first, mid);
-            Build(first + mid, count - mid);
-        }
-        // Only immutable triangle leaves use End as a range length.
-        branch.End = _triangles && !split ? count : _count;
-    }
-
-    // Only the movable scene tree needs back-links. Reuse the sort scratch space
-    // as an item-to-leaf table once construction has finished.
-    internal void Track()
-    {
-        _parents ??= new int[_branches.Length];
+        int size = 0;
+        for (int i = 0; i < length; i++)
+            if (Input(i) != Bounds.Empty) _items[size++] = i;
+        if (size == 0) return;
+        Partition(0, size);
+        if (_triangles) return;
         Array.Fill(_items, -1);
-        for (int i = 0; i < _count; ++i)
+        Emit(0, size, 0);
+    }
+
+    private void Partition(int first, int count)
+    {
+        if (!_triangles && count == 1)
         {
-            ref readonly var b = ref _branches[i];
-            if (b.Item >= 0) _items[b.Item] = i;
-            else
+            int item = _items[first];
+            _branches[Capacity + first] = new Branch { Item = item, Box = Input(item) };
+            return;
+        }
+
+        var box = Input(_items[first]);
+        for (int i = 1; i < count; i++) box = box.Union(Input(_items[first + i]));
+        int index = _count;
+        if (_triangles)
+        {
+            _count++;
+            if (count <= TrianglesPerLeaf)
             {
-                _parents[i + 1] = i;
-                _parents[_branches[i + 1].End] = i;
+                _branches[index] = new Branch { Box = box, Item = first, End = count };
+                return;
             }
         }
+        var span = box.Max - box.Min;
+        int axis = span.X > span.Y ? 0 : 1;
+        if (span.Z > span[axis]) axis = 2;
+        // This subtree's output is still unwritten. Each branch can hold
+        // eight float keys, enough even for a full triangle leaf. Finish
+        // sorting before either child starts writing to that storage.
+        int scratch = _triangles ? index : Capacity + first;
+        var keys = MemoryMarshal.Cast<Branch, float>(_branches.AsSpan(scratch))[..count];
+        var items = _items.AsSpan(first, count);
+        for (int i = 0; i < count; i++)
+        {
+            ref readonly var bounds = ref Input(items[i]);
+            keys[i] = bounds.Min[axis] + bounds.Max[axis];
+        }
+        keys.Sort(items);
+        int mid = count / 2;
+        Partition(first, mid);
+        Partition(first + mid, count - mid);
+        if (_triangles) _branches[index] = new Branch { Box = box, Item = -1, End = _count };
     }
+
+    // At most Capacity - 1 internal branches precede any staged leaf. The
+    // preorder write cursor therefore always stays behind the unread leaves.
+    private void Emit(int first, int count, int parent)
+    {
+        int index = _count++;
+        ref var branch = ref _branches[index];
+        if (count == 1)
+        {
+            branch = _branches[Capacity + first];
+            branch.End = parent;
+            _items[branch.Item] = index;
+            return;
+        }
+        int mid = count / 2;
+        Emit(first, mid, index);
+        int right = _count;
+        Emit(first + mid, count - mid, index);
+        branch.Box = _branches[index + 1].Box.Union(_branches[right].Box);
+        branch.Item = ~parent;
+        branch.End = _count;
+    }
+
+    private Bounds Children(int index)
+    {
+        ref readonly var left = ref _branches[index + 1];
+        int right = left.Item < 0 ? left.End : index + 2;
+        return left.Box.Union(_branches[right].Box);
+    }
+
+    internal ref readonly Bounds Leaf(int item) => ref _branches[_items[item]].Box;
 
     internal void Move(int item, in Bounds box, bool updateParents)
     {
         int index = _items[item];
         if (index < 0) return;
-        _boxes[item] = _branches[index].Box = box;
-        while (updateParents && index > 0)
+        _branches[index].Box = box;
+        if (!updateParents) return;
+        // A scene leaf stores its parent in End. Inner nodes encode it in Item.
+        while (index > 0)
         {
-            index = _parents![index];
+            ref readonly var child = ref _branches[index];
+            index = child.Item < 0 ? ~child.Item : child.End;
             ref var parent = ref _branches[index];
-            var next = _branches[index + 1].Box.Union(_branches[_branches[index + 1].End].Box);
+            var next = Children(index);
             if (parent.Box == next) break;
             parent.Box = next;
         }
@@ -154,12 +180,8 @@ internal sealed partial class BoundsTree
 
     internal void Refit()
     {
-        for (var i = _count - 1; i >= 0; i--)
-        {
-            ref var b = ref _branches[i];
-            b.Box = b.Item >= 0 ? _boxes[b.Item] :
-                _branches[i + 1].Box.Union(_branches[_branches[i + 1].End].Box);
-        }
+        for (int i = _count - 1; i >= 0; --i)
+            if (_branches[i].Item < 0) _branches[i].Box = Children(i);
     }
 
     internal ReadOnlySpan<int> NextTriangles(ref int cursor, Vector3 origin, Vector3 direction, float far)
@@ -181,8 +203,11 @@ internal sealed partial class BoundsTree
         while (cursor < _count)
         {
             ref readonly var b = ref _branches[cursor++];
-            if (!b.Box.Hits(o, d, far)) cursor = b.End;
-            else if (b.Item >= 0) return b.Item;
+            if (b.Box.Hits(o, d, far))
+            {
+                if (b.Item >= 0) return b.Item;
+            }
+            else if (b.Item < 0) cursor = b.End;
         }
         return -1;
     }
@@ -251,6 +276,16 @@ public sealed partial class Scene
     private BoundsTree? _index;
     private int _pendingBounds, _pendingCount;
 
+    // Picking and camera traversal may already have refitted this leaf during
+    // this frame. A panel can also draw before either query runs.
+    internal bool Intersects(int index, in Bounds local, in Frustum frustum)
+    {
+        var relation = !_structureDirty && !_slots[index].Queued && _index is not null
+            ? frustum.Classify(_index.Leaf(index))
+            : frustum.Classify(WorldBounds(index, local));
+        return relation != Frustum.Relation.Outside;
+    }
+
     private void MarkBounds(int index)
     {
         ref var node = ref _slots[index];
@@ -271,10 +306,9 @@ public sealed partial class Scene
             {
                 ref var node = ref _slots[i];
                 node.Queued = false;
-                _index.Set(i, node.Mesh is { HasBounds: true } data ? data.Box.World(node.World) : Bounds.Empty);
+                _index.Set(i, node.Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty);
             }
             _index.Build(_end);
-            _index.Track();
             // Partition hidden leaves by their actual positions, then exclude
             // them from the active bounds even on the first camera move.
             if (ShownCount < _end - 1)
@@ -302,7 +336,7 @@ public sealed partial class Scene
                 ref var node = ref _slots[i];
                 node.Queued = false;
                 _pendingBounds = node.Pending;
-                var box = node.Shown && node.Mesh is { HasBounds: true } data ? data.Box.World(node.World) : Bounds.Empty;
+                var box = node.Shown && node.Mesh is { HasBounds: true } data ? WorldBounds(i, data.Box) : Bounds.Empty;
                 _index.Move(i, box, !bulk);
             }
             if (bulk) _index.Refit();
@@ -328,15 +362,27 @@ public sealed partial class Scene
             var i = index.Next(ref cursor, origin, direction, distance);
             if (i < 0) return best;
             ref readonly var node = ref _slots[i];
-            if (!node.Shown || node.Picking == PickMode.Ignore || node.Mesh?.PickData is not { } mesh ||
-                !Matrix4x4.Invert(node.World, out var inverse)) continue;
-            // Leave the inverse-transformed direction unnormalized to preserve world distance.
-            var triangle = mesh.Hit(Vector3.Transform(origin, inverse),
-                Vector3.TransformNormal(direction, inverse), ref distance, out var normal);
+            if (!node.Shown || node.Picking == PickMode.Ignore || node.Mesh?.PickData is not { } mesh) continue;
+            Vector3 normal;
+            int triangle;
+            if (!node.WorldBasis)
+            {
+                triangle = mesh.Hit(origin - node.WorldPosition, direction, ref distance, out normal);
+            }
+            else
+            {
+                var world = World(i);
+                if (!Matrix4x4.Invert(world, out var inverse)) continue;
+                // Keep the transformed direction unnormalized to preserve world distance.
+                triangle = mesh.Hit(Vector3.Transform(origin, inverse),
+                    Vector3.TransformNormal(direction, inverse), ref distance, out normal);
+                if (triangle < 0) continue;
+                normal = Vector3.TransformNormal(normal, Matrix4x4.Transpose(inverse));
+                if (world.GetDeterminant() < 0) normal = -normal;
+            }
             if (triangle < 0) continue;
             if (node.Picking == PickMode.Occlude) { best = null; continue; }
-            normal = Vector3.Normalize(Vector3.TransformNormal(normal, Matrix4x4.Transpose(inverse)));
-            if (node.World.GetDeterminant() < 0) normal = -normal;
+            normal = Vector3.Normalize(normal);
             best = new PickHit(new SceneNode(this, i, node.Generation), triangle,
                 origin + direction * distance, normal, distance);
         }

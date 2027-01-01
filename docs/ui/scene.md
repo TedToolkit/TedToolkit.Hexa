@@ -1,5 +1,6 @@
 # Scene, resources and GPU submission
 
+See [scene storage](storage.md) for the pose layout and shared index.
 See [frustum culling and large assemblies](culling.md) for camera changes, storage and regression gates.
 
 ## P0 and P1 submission contract
@@ -244,12 +245,14 @@ The CPU pick array payload is reported by `mesh.PickBytes`. The scene index
 builds on the first culled draw or pick and rebuilds after structural edits.
 The next query updates changed leaves and their ancestors. Many moving
 leaves switch to one bottom-up refit.
-Warm up both drawing and picking at the intended maximum size.
+Warm up both drawing and picking at the intended maximum size. Include
+the rotations and scales the scene will use, including those inherited
+from a moving parent. First use of a [pose page](storage.md) can allocate.
 Motion, material changes and visibility transitions can reuse capacity.
 Creating resources, growing arrays, loading images, changing scene
 membership and initial picking are outside the steady-state allocation budget.
 A repeated removal and insertion within reserved capacity can reuse the
-scene BVH arrays and sorting delegate. A scene generation counter retires
+scene BVH arrays and their sorting workspace. A scene generation counter retires
 after 4,294,967,295 creations to prevent a stale handle from reviving.
 
 ## Performance boundaries

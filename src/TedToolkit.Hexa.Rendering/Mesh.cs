@@ -18,8 +18,9 @@ public readonly record struct Vertex(Vector3 Position, Vector3 Normal);
 /// <summary>Immutable geometry on one device. Create it once per revision, outside the draw loop.</summary>
 public abstract class Mesh : IDisposable
 {
-    internal Bounds Box { get; private set; } = Bounds.Empty;
-    internal bool HasBounds => Box != Bounds.Empty;
+    private Bounds _box = Bounds.Empty;
+    internal ref readonly Bounds Box => ref _box;
+    internal bool HasBounds => _box.Min.X <= _box.Max.X;
 
     /// <summary>Supply local bounds for geometry without a CPU triangle index.</summary>
     protected void SetBounds(ReadOnlySpan<Vertex> vertices)
@@ -27,7 +28,7 @@ public abstract class Mesh : IDisposable
         var box = Bounds.Empty;
         foreach (ref readonly var vertex in vertices)
             box = box.Union(new Bounds(vertex.Position, vertex.Position));
-        Box = box;
+        _box = box;
     }
 
     internal TriangleIndex? PickData { get; private set; }
@@ -42,7 +43,7 @@ public abstract class Mesh : IDisposable
     protected void EnablePicking(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
     {
         PickData = new TriangleIndex(vertices, indices);
-        Box = PickData.Box;
+        _box = PickData.Box;
     }
 
     internal object Owner { get; }

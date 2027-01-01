@@ -408,11 +408,14 @@ submission. Try the Gallery with `--viewport --assembly`.
 
 In a 100,000-part grid showing 192 parts, a one-column pan tested **76
 object boxes** and visited at most **24 commands** with **0 B managed
-allocation** after warmup. A smaller pan uploaded no instances. Reserving
-capacity and culling reduced retained managed memory from **53.00 to
-28.64 MiB** for the scene, shared index and one fresh recording panel.
+allocation** after warmup. A smaller pan uploaded no instances. [Compact scene storage](docs/ui/storage.md)
+reduced the reserved scene and shared index from **28.23 to 17.55 MiB**
+for translation-only placements. Fully populated rotation and scale pages
+use **23.66 MiB**. The API is unchanged. Pages grow on first use, including
+rotations inherited from parents. Warm those poses before measuring.
+With a fresh recording panel, the translation-only view used **17.97 MiB**.
 The [assembly benchmark](benchmarks/TedToolkit.Hexa.Rendering.Benchmark/AssemblyCost.cs)
-runs in CI with `--assembly` to guard traversal, command, allocation and
+runs in CI with `--assembly` and `--density` to guard traversal, command, allocation and
 storage budgets.
 
 [Materials](docs/ui/viewport.md#materials-and-lighting) take linear factors.
@@ -433,7 +436,7 @@ after warmup. The [CPU submission benchmark](docs/ui/viewport.md#cpu-submission)
 recorded **0 commands revisited** for a static tracked scene at 18, 1,024
 and 10,000 objects. Moving a joint with one part revisited **one command**.
 On this Windows x64 Release run 1,024 tracked objects took 0.031 µs static
-and 0.097 µs with a moving joint. These CPU figures exclude GPU encoding,
+and 0.069 µs with a moving joint. These CPU figures exclude GPU encoding,
 rendering and presentation.
 
 ## Packages
