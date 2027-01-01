@@ -50,7 +50,23 @@ public struct OrbitCamera
         ArgumentNullException.ThrowIfNull(scene);
         if (!float.IsFinite(aspect) || aspect <= 0) throw new ArgumentOutOfRangeException(nameof(aspect));
         if (selected is { } node && (!node.IsAlive || node.Owner != scene)) return false;
-        var box = scene.FramingBounds(selected?.Index ?? 0);
+        return FitBounds(scene.FramingBounds(selected?.Index ?? 0), aspect);
+    }
+
+    /// <summary>Frame the union of selected occurrences and their shown descendants.</summary>
+    public bool FitSelection(SceneSelection selection, float aspect)
+    {
+        ArgumentNullException.ThrowIfNull(selection);
+        if (!float.IsFinite(aspect) || aspect <= 0) throw new ArgumentOutOfRangeException(nameof(aspect));
+        selection.Prune();
+        var box = Bounds.Empty;
+        for (int i = 0; i < selection.Count; i++)
+            box = box.Union(selection.Scene.FramingBounds(selection[i].Index));
+        return FitBounds(box, aspect);
+    }
+
+    private bool FitBounds(Bounds box, float aspect)
+    {
         if (box.Min.X > box.Max.X) return false;
         var center = (box.Min + box.Max) * 0.5f;
         var half = (box.Max - box.Min) * 0.5f;

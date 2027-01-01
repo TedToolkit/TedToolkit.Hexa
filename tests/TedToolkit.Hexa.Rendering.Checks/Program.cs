@@ -16,6 +16,7 @@ StorageChecks.Run(device, triangle, indices);
 MaterialChecks.Run(device, triangle, indices);
 FrustumChecks.Run(device);
 CameraChecks.Run(device, triangle, indices);
+SelectionChecks.Run(device, triangle, indices);
 FaceChecks.Run(device);
 VerifyHierarchy(device, triangle, indices);
 VerifyUpdates(device, triangle, indices);

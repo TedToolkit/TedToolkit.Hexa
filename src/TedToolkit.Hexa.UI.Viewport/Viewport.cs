@@ -26,6 +26,10 @@ public sealed class Viewport : IDisposable
     private readonly GpuTarget _target;
     private ViewportGesture _gesture;
     private ViewportGizmo _gizmo;
+    private ViewportMarquee _marquee;
+
+    /// <summary>Triangle hit of the most recent selection click in this frame, if any.</summary>
+    public PickHit? ClickHit { get; private set; }
     private int _lastFrame = -1;
 
     /// <summary>Create a panel for the current GPU window.</summary>
@@ -63,17 +67,18 @@ public sealed class Viewport : IDisposable
     public int BoundsVisited => _target.BoundsVisited;
 
     internal unsafe RenderFrame Begin(Vector2 extent, Vector4 background, int samples, Lighting? lights, bool culling,
-        SceneNode node, GizmoMode mode)
+        SceneNode node, GizmoMode mode, SceneSelection? selection)
     {
-        if (extent.X <= 0 || extent.Y <= 0) { _gizmo.Cancel(); return default; }
+        ClickHit = null;
+        if (extent.X <= 0 || extent.Y <= 0) { _marquee = default; _gizmo.Cancel(); return default; }
         var frame = ImGui.GetFrameCount();
         if (_lastFrame == frame) throw new InvalidOperationException("Use one viewport per visible panel.");
-        if (frame != _lastFrame + 1) { _gesture = default; _gizmo.Cancel(); }
+        if (frame != _lastFrame + 1) { _gesture = default; _marquee = default; _gizmo.Cancel(); }
         _lastFrame = frame;
         ImGui.PushID(_identity);
         try { ImGui.InvisibleButton("##mesh", extent); }
         finally { ImGui.PopID(); }
-        if (!ImGui.IsItemVisible()) { _gesture = default; _gizmo.Cancel(); return default; }
+        if (!ImGui.IsItemVisible()) { _gesture = default; _marquee = default; _gizmo.Cancel(); return default; }
 
         var io = ImGui.GetIO();
         var origin = ImGui.GetItemRectMin();
@@ -81,16 +86,31 @@ public sealed class Viewport : IDisposable
         var width = Math.Max(1, (int)MathF.Round(pixels.X));
         var height = Math.Max(1, (int)MathF.Round(pixels.Y));
         float aspect = (float)width / height;
-        bool captured = _gizmo.Update(node, mode, Camera.Project(aspect), origin, extent);
+        bool followPrimary = selection != null && selection.Primary == node;
+        selection?.Prune();
+        var projection = Camera.Project(aspect);
+        bool captured = _marquee.Update(selection, projection, origin, extent) ||
+            _gizmo.Update(node, mode, projection, origin, extent);
         if (captured) _gesture = default;
-        bool click = !captured && _gesture.Update(ref Camera, extent);
+        bool click = !captured && _gesture.Update(ref Camera, extent, selection != null);
         var pointer = ImGui.IsItemHovered()
             ? new PanelPointer((io.MousePos - ImGui.GetItemRectMin()) / extent, click, pixels.Y / extent.Y)
             : new PanelPointer(new Vector2(-1), false, pixels.Y / extent.Y);
-        var projection = Camera.Project(aspect);
+        projection = Camera.Project(aspect);
         var view = _target.Begin(width, height, projection, background, lights, pointer, culling);
         var image = new ImTextureRef(null, new ImTextureID(_target.Texture.Handle));
         ImGui.GetWindowDrawList().AddImage(image, ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+        if (selection != null)
+        {
+            if (view.Clicked())
+            {
+                ClickHit = view.Pick(selection.Scene);
+                selection.Select(ClickHit?.Node, _marquee.Mode);
+            }
+            if (selection.Primary is { } primary) view.Outline(primary).Draw();
+            _marquee.Draw(selection, projection, origin, extent);
+            if (followPrimary) node = selection.Primary ?? default;
+        }
         _gizmo.Draw(node, mode, projection, origin, extent);
         return view;
     }
@@ -124,6 +144,11 @@ public readonly ref struct ViewportBuilder
     private Vector4 Clear { get; init; }
     private SceneNode Target { get; init; }
     private GizmoMode Mode { get; init; }
+    private SceneSelection? Selected { get; init; }
+
+    /// <summary>Enable click and Alt+drag selection on one scene. Shift adds and Ctrl toggles.</summary>
+    public ViewportBuilder Selection(SceneSelection selection) =>
+        this with { Selected = selection ?? throw new ArgumentNullException(nameof(selection)) };
 
     internal ViewportBuilder(Viewport panel, Vector2 extent)
     {
@@ -160,5 +185,5 @@ public readonly ref struct ViewportBuilder
     /// <summary>Reserve an image and submit any changed geometry at the end of the scope.</summary>
     public RenderFrame Draw() => _panel is null ? default : _panel.Begin(Extent, Clear, Samples,
         OverrideMap ? (Lights ?? global::TedToolkit.Hexa.Rendering.Lighting.Studio) with { EnvironmentMap = Map } : Lights,
-        Cull, Target, Mode);
+        Cull, Target, Mode, Selected);
 }
