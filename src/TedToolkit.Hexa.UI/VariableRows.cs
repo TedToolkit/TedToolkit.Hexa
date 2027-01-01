@@ -10,8 +10,15 @@ public sealed class VariableRowIndex
 {
     private readonly float _estimate;
     private int[] _keys = [];
-    private float[] _heights = [];
-    private double[] _sums = [];
+    private struct Entry
+    {
+        internal double Sum;
+        internal float Height;
+        internal uint Layout;
+    }
+
+    private Entry[] _entries = [];
+    private uint _layout = 1;
     private Dictionary<int, int> _indices = new();
     private float _width, _font, _spacing, _offset;
     private bool _restore, _end, _active;
@@ -35,11 +42,11 @@ public sealed class VariableRowIndex
     {
         EnsureIdle();
         var indices = new Dictionary<int, int>(keys.Length);
-        var heights = new float[keys.Length];
+        var entries = new Entry[keys.Length + 1];
         for (int i = 0; i < keys.Length; i++)
         {
             if (!indices.TryAdd(keys[i], i)) throw new ArgumentException("Row keys must be unique.", nameof(keys));
-            heights[i] = _indices.TryGetValue(keys[i], out int old) ? _heights[old] : _estimate;
+            entries[i + 1].Height = _indices.TryGetValue(keys[i], out int old) ? At(old + 1).Height : _estimate;
         }
         if (AnchorKey is int anchor && !indices.ContainsKey(anchor))
         {
@@ -53,9 +60,15 @@ public sealed class VariableRowIndex
         }
         _keys = keys.ToArray();
         _indices = indices;
-        _heights = heights;
-        _sums = new double[keys.Length + 1];
-        Rebuild();
+        _entries = entries;
+        for (int i = 1; i <= Count; i++)
+        {
+            entries[i].Layout = _layout;
+            entries[i].Sum += entries[i].Height;
+            int parent = i + (i & -i);
+            if (parent <= Count) entries[parent].Sum += entries[i].Sum;
+        }
+        _restore = true;
     }
 
     /// <summary>Invalidate a changed row. Optionally provide a known replacement height including spacing.</summary>
@@ -65,8 +78,7 @@ public sealed class VariableRowIndex
         float next = height ?? _estimate;
         if (!float.IsFinite(next) || next < 1) throw new ArgumentOutOfRangeException(nameof(height));
         int index = _indices[key];
-        if (_heights[index] == next) return;
-        Measure(index, next);
+        if (Measure(index, next) == 0) return;
         if (AnchorKey is int anchor && index < _indices[anchor]) _restore = true;
     }
 
@@ -78,32 +90,35 @@ public sealed class VariableRowIndex
         if (_active) throw new InvalidOperationException("Finish the current row enumeration first.");
     }
 
-    // Fenwick tree. A changed height only updates its logarithmic chain of enclosing sums.
-    private void Rebuild()
+    // A one-based Fenwick entry spans lowbit(i) rows. After a resize, initialize
+    // only the entries touched by lookup and measurement in the new layout.
+    private ref Entry At(int i)
     {
-        for (int i = 1; i <= Count; i++)
+        ref var entry = ref _entries[i];
+        if (entry.Layout != _layout)
         {
-            _sums[i] += _heights[i - 1];
-            int parent = i + (i & -i);
-            if (parent <= Count) _sums[parent] += _sums[i];
+            entry.Layout = _layout;
+            entry.Height = _estimate;
+            entry.Sum = (double)_estimate * (i & -i);
         }
-        _restore = true;
+        return ref entry;
     }
 
     internal int Key(int row) => _keys[row];
     internal float Measure(int row, float height)
     {
-        double delta = (double)height - _heights[row];
+        ref var entry = ref At(row + 1);
+        double delta = (double)height - entry.Height;
         if (delta == 0) return 0;
-        _heights[row] = height;
-        for (int i = row + 1; i <= Count; i += i & -i) _sums[i] += delta;
+        entry.Height = height;
+        for (int i = row + 1; i <= Count; i += i & -i) At(i).Sum += delta;
         return (float)delta;
     }
 
     internal float Top(int row)
     {
         double sum = 0;
-        for (int i = row; i > 0; i -= i & -i) sum += _sums[i];
+        for (int i = row; i > 0; i -= i & -i) sum += At(i).Sum;
         return (float)sum;
     }
 
@@ -114,9 +129,11 @@ public sealed class VariableRowIndex
         for (int bit = 1 << BitOperations.Log2((uint)Count); bit != 0; bit >>= 1)
         {
             int next = row + bit;
-            if (next <= Count && _sums[next] <= remaining)
+            if (next > Count) continue;
+            double sum = At(next).Sum;
+            if (sum <= remaining)
             {
-                remaining -= _sums[next];
+                remaining -= sum;
                 row = next;
             }
         }
@@ -133,9 +150,12 @@ public sealed class VariableRowIndex
         if (width != _width || font != _font || spacing != _spacing)
         {
             (_width, _font, _spacing) = (width, font, spacing);
-            Array.Fill(_heights, _estimate);
-            Array.Clear(_sums);
-            Rebuild();
+            if (unchecked(++_layout) == 0)
+            {
+                Array.Clear(_entries);
+                _layout = 1;
+            }
+            _restore = true;
         }
         bool tail = _end || (follow && scroll >= ImGui.GetScrollMaxY() - 1);
         _end = false;
@@ -153,7 +173,7 @@ public sealed class VariableRowIndex
         return (anchor, tail);
     }
 
-    internal float AnchorPosition(int row) => Top(row) + Math.Clamp(_offset, 0, _heights[row] - 1);
+    internal float AnchorPosition(int row) => Top(row) + Math.Clamp(_offset, 0, At(row + 1).Height - 1);
     internal void End() => _active = false;
 }
 

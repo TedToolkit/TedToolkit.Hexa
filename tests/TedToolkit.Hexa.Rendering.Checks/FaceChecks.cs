@@ -64,7 +64,15 @@ internal static class FaceChecks
         Draw(null, false);
         Require(device.UploadCount == uploads, "no geometry upload");
         var range = faces[mesh].Highlight(device, 1);
+        var borrowed = new Mesh[4096];
+        for (int i = 0; i < borrowed.Length; i++) borrowed[i] = device.CreateHighlight(mesh, 0, 1);
+        borrowed[17].Dispose();
+        Require(!mesh.IsDisposed && !range.IsDisposed && !borrowed[18].IsDisposed, "independent disposal");
+        long start = System.Diagnostics.Stopwatch.GetTimestamp();
         mesh.Dispose();
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(start);
+        Console.WriteLine($"Retire mesh with 4096 extra ranges: {elapsed.TotalMicroseconds:F1} us");
+        Require(borrowed.All(item => item.IsDisposed), "all borrowed ranges retired");
         Require(range.IsDisposed && !selected.Current, "derived range retired");
         Console.WriteLine("GPU face range, sibling isolation, occlusion and mesh retirement passed.");
 

@@ -40,10 +40,15 @@ internal sealed class GpuMesh : Mesh
     {
         if (Source is not null)
         {
-            Source._highlights!.Remove(this);
+            Source._highlights?.Remove(this);
             return;
         }
-        while (_highlights is { Count: > 0 }) _highlights[^1].Dispose();
+        if (_highlights is { } ranges)
+        {
+            // Detach before disposal so each child skips the search for itself.
+            _highlights = null;
+            foreach (var range in ranges) range.Dispose();
+        }
         if (!Vertices.IsNull) SDL.ReleaseGPUBuffer(device.Handle, Vertices);
         if (!Indices.IsNull) SDL.ReleaseGPUBuffer(device.Handle, Indices);
         device.Untrack(this);

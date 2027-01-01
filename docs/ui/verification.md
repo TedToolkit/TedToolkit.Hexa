@@ -43,6 +43,19 @@ timings. The zero-byte managed budget applies to each case. Timings exclude
 snapshot creation, editing, explicit invalidation, Markdown parsing, native
 frame setup and GPU work. CI imposes no timing threshold.
 
+The height index keeps a layout generation per entry (four extra bytes
+per row). A width or scale change advances the generation. Lookups and
+measurements initialize touched blocks from the estimated pitch. Changing
+the key snapshot still takes linear time.
+
+For the viewport, run `dotnet run -c Release --project tests/TedToolkit.Hexa.Rendering.Checks`.
+The camera check warms a 10,000-part assembly for 128 fits, then times
+1,024 fits of the same root alternating aspect ratios. This excludes
+scene creation and the first bounds traversal. Add `-- --gpu direct3d12`
+on a supported host to check pixel output and time retirement of a source
+mesh with 4,096 additional borrowed ranges. This measures CPU disposal,
+including the release calls to SDL, without a GPU completion fence.
+
 [Property grid checks](../../tests/TedToolkit.Hexa.UI.Checks/PropertyGridChecks.cs)
 exercise object switches during a press, Tab navigation, enum selection,
 numeric bounds, a Z-axis drag, read-only rows, invalid input, cancellation

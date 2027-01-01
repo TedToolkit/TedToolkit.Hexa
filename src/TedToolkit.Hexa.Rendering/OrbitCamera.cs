@@ -95,13 +95,23 @@ public struct OrbitCamera
 
 public sealed partial class Scene
 {
+    // Cache only the last requested root. Aspect, projection and camera angles
+    // change the fit calculation, but leave this world-space box intact.
+    private int _framedRoot;
+    private long _framedVersion = -1, _framedEpoch;
+    private Bounds _framedBox;
+
     internal Bounds FramingBounds(int root)
     {
         Resolve();
+        long epoch = ResourceEpoch.Current;
+        if (_framedVersion == GeometryVersion && _framedRoot == root && _framedEpoch == epoch)
+            return _framedBox;
         var box = Bounds.Empty;
         for (int i = root == 0 ? First : root; i != 0; i = Next(i, _parts[i].Shown, root))
             if (_parts[i].Shown && _parts[i].Mesh is { HasBounds: true, IsDisposed: false } mesh)
                 box = box.Union(WorldBounds(i, mesh.Box));
+        (_framedRoot, _framedVersion, _framedEpoch, _framedBox) = (root, GeometryVersion, epoch, box);
         return box;
     }
 }

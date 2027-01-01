@@ -113,6 +113,23 @@ internal static class VariableRowChecks
         Measure("warm");
         Measure("changing tail", update: true);
         Measure("resizing", resize: true);
+        // After repeated resets only the tail has been visited. A distant jump
+        // must see the new layout's estimates, even in untouched tree entries.
+        io.DisplaySize = new(480, 320);
+        Settle();
+        Frame(request: 36 * 2048);
+        Settle();
+        Require(rows.AnchorKey == 2049, "fresh estimates outside the resized tail");
+        rows.Invalidate(2, 136);
+        Settle();
+        Require(rows.AnchorKey == 2049, "offscreen update after resize");
+        rows.ScrollToEnd();
+        Settle();
+        io.AddMousePosEvent(100, 100);
+        Frame();
+        io.AddMouseWheelEvent(0, 1);
+        Settle();
+        Require(scroll < max, "wheel pauses following");
         rows.SetItems([]);
         Frame();
         Require(rows.SubmittedCount == 0 && rows.AnchorKey is null, "empty history");
