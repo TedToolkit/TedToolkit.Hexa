@@ -52,8 +52,8 @@ internal static partial class AssemblyCost
             long maxBytes = colors switch
             {
                 0 => 0,
-                1 or 2 => (Parts + 1L) * sizeof(int) + 2 * EntryBudget,
-                256 => (Parts + 1L) * sizeof(int) + 256 * IndexedBudget,
+                1 or 2 => 2 * EntryBudget,
+                256 => 256 * IndexedBudget,
                 _ => (Parts + 1L) * System.Runtime.CompilerServices.Unsafe.SizeOf<Material>(),
             };
             if (materialBytes > maxBytes || panel.VisibleParts != WindowParts)

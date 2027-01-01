@@ -63,16 +63,21 @@ removing or replacing a home entry, including after temporary sharing.
 A spilled entry revisits preceding groups to decrement their counters.
 Free entries reuse the count for the free list.
 
+When an exclusive value changes, one vector load can prove the new
+finish is absent and locate a vacant cell. This requires a free lane,
+zero overflow and no matching tag in the home group. Only then can the
+writer relocate the entry immediately. Otherwise it probes normally,
+including equality checks before a possible merge.
+
 ### Node state and replay
 
-Each node uses a 64-byte hierarchy slot and an 8-byte entry in a separate
-array for generation, pending edit and traversal flags on x64. Validating
-a handle and coalescing a material write can now access the dense state
-array without loading transforms and hierarchy links. The 4,096 visible
-nodes in the locality benchmark span 32 KiB of state, down from 288 KiB
-of interleaved records. These are array footprints. The benchmark does
-not measure hardware cache misses. The application can keep writing
-materials immediately, in its own order, without explicit keys.
+Each node uses a 64-byte hierarchy slot and an 8-byte state on x64.
+The state retains a 32-bit generation. Its second word holds the internal
+28-bit palette key, two traversal flags and the two-bit edit priority.
+Handle validation, material lookup and coalescing now touch the same
+state entry. Scattered writes avoid a second random lookup in a parallel
+key array. The application can keep writing in its own order. The next
+capacity must fit both the key field and the direct-storage byte budget.
 
 Removing a subtree releases each occurrence. Clear the map reference when
 the last owner leaves. Never mutate a value still used by another node.
@@ -81,12 +86,12 @@ Rendering borrows the current value by readonly reference and snapshots
 it into the existing command. Independent panel cursors and culled nodes
 therefore do not extend the lifetime of an internal lookup key.
 
-For a material-only queue with at least eight vectors of slot numbers,
-the resolver checks its minimum and maximum. Coalescing guarantees one
-entry per slot. If the range length equals the count, the batch covers
-every slot in that range. It can then clear state and write the journal
-sequentially. A hole, a removal, a mesh edit or a pose edit takes the
-ordinary path. The material setter still takes effect immediately.
+A pure material queue has one entry per changed slot. At 64 or more
+entries the resolver clears the pending flags and copies the indices
+directly to the journal in one or two spans, including across wraparound.
+There is no sorting, range detection or per-frame scratch buffer.
+Mixed geometry edits and removals follow the ordinary resolver. The
+material setter still takes effect immediately.
 
 The bounded journal advances a wrapping write position. Each panel reads
 relative to it, avoiding two integer divisions per changed occurrence.
@@ -97,8 +102,12 @@ and invalidates earlier history.
 The scene tracks the last geometry change as a single sequence number.
 If a panel has already seen that change, its culling view is unchanged
 and its journal cursor is valid, it can replay surface edits directly.
-It skips culled slots and validates new maps before updating visible
-commands. A later visibility change reads the current material. Mesh,
+For one bulk batch with at least as many changes as visible commands,
+it walks those commands in draw order. It compares the actual value
+before marking a transfer, since some edits can be outside the view.
+For smaller batches or a panel behind by several batches it follows the
+journal and skips culled slots. Both paths validate new maps before
+updating commands. A later visibility change reads the current material. Mesh,
 pose and visibility edits take precedence over a pending surface edit.
 A panel that missed any of those changes uses normal scene replay.
 
@@ -133,6 +142,9 @@ dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -
 dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --material-cost
 dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --material-batch
 dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --material-locality
+dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --material-spread
+dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --material-spread-all
+dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release -- --material-spread-profile
 dotnet run --project tests/TedToolkit.Hexa.Rendering.Checks -c Release
 ```
 
@@ -142,38 +154,93 @@ is reserved. The scene and shared BVH used 17.554 MiB with inline materials
 at `e5a7db5`. Of that, 3,200,032 bytes belonged to material values,
 including the implicit root. The two node arrays together still use 72 bytes per slot on x64.
 
-| Custom materials | Material array payload | Scene + BVH payload | Managed heap with one panel |
+| Custom materials | Extra material arrays at `bc09119` | Now | Current scene + BVH |
 | ---: | ---: | ---: | ---: |
-| 0 (white) | 0 B | 14.502 MiB | 14.92 MiB |
-| 1 | 400,044 B | 14.883 MiB | 15.30 MiB |
-| 2 | 400,084 B | 14.884 MiB | 15.30 MiB |
-| 256 | 412,292 B | 14.895 MiB | 15.31 MiB |
-| 100,000 | 3,200,032 B | 17.554 MiB | 17.97 MiB |
+| 0 (white) | 0 B | 0 B | 14.502 MiB |
+| 1 | 400,044 B | 40 B | 14.502 MiB |
+| 2 | 400,084 B | 80 B | 14.502 MiB |
+| 256 | 412,292 B | 12,288 B | 14.514 MiB |
+| 100,000 | 3,200,032 B | 3,200,032 B | 17.554 MiB |
 
-One shared finish saves **87.5% of the material payload** and **15.2%
-of the combined scene and index**. The last column gives the earlier
-[managed heap probe](culling.md#where-the-memory-goes) with 192 visible
-parts. The payload columns exclude object headers, mesh data, textures,
-panel snapshots and GPU resources. Each GPU instance still carries its
-own factors. A change within the same mesh and map batch updates one
-128-byte record. Changing maps can also move an instance between batches.
+Packing the key into existing node state saves **400,004 bytes** in
+each indexed scene at this capacity. These figures measure array payloads. They
+exclude object headers, mesh data, textures, panel snapshots and GPU
+resources. Each GPU instance still carries its own factors. A change
+within the same mesh and map batch updates one 128-byte record.
+Changing maps can also move an instance between batches.
 
-Each nonempty palette uses a four-byte lookup per reserved position.
 Each reserved finish has a 32-byte value and eight bytes of metadata.
 Up to eight entries use linear search. Larger palettes use two additional
-four-byte index words per reserved finish. With 256 entries the new
-index adds 1 KiB compared with the previous implementation. Separate
-arrays add a fixed header cost. Free entries are reused before growing.
+four-byte index words per reserved finish. Separate arrays add a fixed header cost. Free entries are reused before growing.
 An exclusive finish can animate without reserving another entry.
 Batch edits can temporarily need both old and new finishes. For example,
 replacing one shared finish with 256 new ones can peak at 257 live values.
 The capacity doubles at that boundary. At 100,000 reserved slots, a
-32,769th simultaneous custom value would push the next table above the
+65,537th simultaneous custom value would push the next table above the
 direct-array budget, so the scene converts once. The conversion can hold
 both arrays temporarily. Returning to fewer finishes keeps the current
 storage until capacity grows or the scene is released.
 
 ## Update cost
+
+### Dispersed edits across 100,000 slots
+
+For each case, sample 4,096 unique positions without replacement
+(seed 1234). The ascending control visits those same positions in slot
+order. The selected set is fixed during timing. The local view places
+them on a 64 × 64 grid in the frustum. The full view disables culling
+so all 100,000 commands remain in the panel. Both update 4,096 commands.
+
+OrderOnly shuffles handles once and keeps the ordered stream of values.
+ValuesOnly changes the starting phases in ascending slot order. Scattered
+does both. Reshuffled uses 16 precomputed permutations of handle and
+phase pairs, one per frame in a sample. It preserves the exact roughness
+of each part in Animate. Pair traversal has a different input layout.
+Random generation and scene setup are outside the timer.
+
+Windows x64, Intel Core i7-14700HX, .NET 11 Release, affinity `0xFFFC`.
+The same benchmark DLL ran with each renderer in alternating order,
+seven processes per version and view. Each process alternated case order
+for 31 samples of 16 frames after warmup. Results are medians of process
+medians, in microseconds per frame for writes, CPU submission and a
+readback check. Each gap uses its own renderer's Animate median.
+`--material-spread-profile` adds write-loop timestamps and is excluded
+from these results. All measured frames allocated **0 B** on the calling
+thread, with one initial snapshot and no further world or bounds work.
+
+| Retained | Pattern | `bc09119` | Now | Old gap | New gap |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 4,096 | Animate | 76.81 | 73.18 | — | — |
+| 4,096 | OrderOnly | 88.74 | 75.88 | +15.5% | +3.7% |
+| 4,096 | ValuesOnly | 80.21 | 69.34 | +4.4% | −5.3% |
+| 4,096 | Scattered | 91.59 | 72.83 | +19.3% | −0.5% |
+| 4,096 | Reshuffled | 89.99 | 69.71 | +17.2% | −4.7% |
+| 100,000 | Animate | 83.39 | 78.39 | — | — |
+| 100,000 | OrderOnly | 94.45 | 83.48 | +13.3% | +6.5% |
+| 100,000 | ValuesOnly | 86.88 | 77.13 | +4.2% | −1.6% |
+| 100,000 | Scattered | 94.77 | 82.44 | +13.6% | +5.2% |
+| 100,000 | Reshuffled | 92.49 | 78.62 | +10.9% | +0.3% |
+
+The full-view OrderOnly penalty ranged from **3.2% to 13.0%** within
+individual processes. Its median paired penalty was 7.4%. Scattered
+ranged from 0.6% to 9.3%. The 10% target applies to typical performance.
+Small negative gaps depend on inputs, code generation and host noise.
+GPU transfers for scattered instances and presentation are outside this
+CPU test. Tests separately change the selected subset every frame
+and verify all 100,000 retained values across journal wraparound.
+
+### Contiguous controls
+
+Three additional alternating runs of `--material-batch` and
+`--material-cost` compared the same two assemblies. With 4,096 contiguous
+parts the mixed frame improved from 71.87 to 70.04 µs. Shared recoloring
+fell from 62.54 to 59.88 µs. Ordered animation rose from 68.11 to 70.64 µs
+(+3.7%) and split/merge from 71.72 to 75.65 µs (+5.5%). The 1,024-part
+mixed frame fell from 17.58 to 15.49 µs. Single-part write and readback
+held at 12 ns, animation plus submission fell from 46 to 44 ns and
+repeating an unchanged finish plus submission rose from 30 to 31 ns.
+
+### Contiguous baseline at `bc09119`
 
 At `b20b5eb`, updating 4,096 roughness values in shuffled order took
 173.81 µs versus 113.24 µs in order. The **53.5%** difference combined two
@@ -183,13 +250,11 @@ temporary sharing. Some new finishes are still in use by parts awaiting
 their turn. A first write can join an existing entry and a later one can
 split from it. The timings below separate those input changes.
 
-### Method
-
 The comparison uses the same benchmark executable with `b20b5eb` and the
-current rendering assembly. Each test uses 100,000 placements on Windows
+`bc09119` rendering assembly. Each test uses 100,000 placements on Windows
 x64, .NET 11 Release, Intel Core i7-14700HX. Seven processes per version
 alternate launch order. Both use processor affinity mask `0xFFFC` to
-reduce variation across cores. Each cell reports the median of the seven
+reduce variation across cores. Each historical cell reports the median of the seven
 process medians. All timed loops allocated **0 B on the calling thread**
 after warmup. Frame times include writes, a CPU recording target and
 readback checks. They exclude startup, GPU execution and presentation.
@@ -203,7 +268,7 @@ keeps the workloads close in time and avoids inheriting another case's
 free list or tables. The setup memory of these separate scenes is outside
 the timed region.
 
-### Isolating write order and values
+#### Isolating write order and values
 
 Use `--material-batch` for the comparison. The two controls each keep one
 variable fixed. OrderOnly shuffles handles while assigning the same stream
@@ -213,7 +278,7 @@ seed (42). The 4,096 slots form one contiguous block. Timing excludes setup.
 For a separate breakdown, `--material-locality` adds timestamps around
 the assignment loop. Its timings include this instrumentation.
 
-| Pattern | Previous frame | Current frame | Previous gap | Current gap |
+| Pattern | Previous frame | `bc09119` frame | Previous gap | `bc09119` gap |
 | --- | ---: | ---: | ---: | ---: |
 | Animate | 107.76 µs | 83.76 µs | 0.0% | 0.0% |
 | OrderOnly | 120.41 µs | 88.34 µs | 11.7% | 5.5% |
@@ -224,17 +289,16 @@ The original value distribution had more impact than handle order.
 For the mixed case the new path saves **48.7%** against the old one.
 The gap is **2.5%** using the ratio of frame medians. Taking each
 process's mixed penalty first gives a median of 2.6% and a
-range of -1.1% to 8.2%. The 10% goal is a comparison
-of typical timings, with no per-run guarantee. Absolute times vary with
-processor placement, runtime optimization and host load.
+range of -1.1% to 8.2%. The 10% goal applies to typical timings.
+Absolute times vary with processor placement, runtime optimization and host load.
 
-### Many parts
+#### Many parts
 
 Recolor switches between two shared finishes. Animate gives each edited
 node a distinct roughness. Split/merge alternates those finishes with a
 shared one. For smaller batches Scattered edits a shuffled subset of the
-visible slots. Each cell compares the previous and current **microseconds
-per frame**. One frame submits once after all edits.
+visible slots. Each cell shows **microseconds per frame** from
+`b20b5eb` to `bc09119`. One frame submits once after all edits.
 
 | Edits per frame | Recolor | Animate | Split/merge | Scattered |
 | ---: | ---: | ---: | ---: | ---: |
@@ -243,21 +307,18 @@ per frame**. One frame submits once after all edits.
 | 4,096 | 72.64 → 66.44 | 107.76 → 83.76 | 90.91 → 78.68 | 167.16 → 85.83 |
 
 A palette with 256 background finishes and 4,096 distinct animations
-reserves 8,192 entries. It occupies **793,220 bytes** including all
-100,001 keys, up 32 KiB from 760,452 bytes. A direct array would take
-3,200,032 bytes. A separate three-run engineering comparison tested
-doubling the number of index cells. The mixed median was 112.71 µs
-versus 105.59 µs with the cell location stored per entry. The latter was
-selected for speed. The table capacity can still grow on a new peak.
+reserves 8,192 entries. The array payload fell from 793,220 bytes at
+`bc09119` to **393,216 bytes** with the packed key. A direct array would
+take 3,200,032 bytes. The table can still grow on a new peak.
 
-### One part
+#### One part at `bc09119`
 
 For `--material-cost`, the 100,000-part scene has 192 visible parts and
 256 starting finishes. The probe uses nine samples of 1,024 iterations
 per case after warmup. Write and readback include material construction.
 These rows measure independent workloads.
 
-| Work per iteration | Previous | Current |
+| Work per iteration | Previous | `bc09119` |
 | --- | ---: | ---: |
 | Write and read back | 20 ns | 15 ns |
 | Write, resolve and read back | 26 ns | 21 ns |
@@ -266,13 +327,17 @@ These rows measure independent workloads.
 | Animate roughness and submit | 60 ns | 51 ns |
 
 A single switch and a no-op cost 4 ns and 1 ns more respectively in this
-comparison. The bulk design favors total time across many edits.
+historical comparison.
 
-CI runs both `--materials` and `--material-batch` with deterministic work,
+### Regression checks
+
+CI runs `--materials`, `--material-batch` and both spread views with work,
 storage and allocation checks. The [material tests](../../tests/TedToolkit.Hexa.Rendering.Checks/MaterialChecks.cs)
 also cover signed zero, hint invalidation, free-slot reuse, mixed edits,
 map retirement, journal wrap, delayed panels, 32 colliding tints and
-4,096 handles reshuffled every frame. CI repeats the checks with hardware
+4,096 handles reshuffled every frame in both contiguous and dispersed
+placements. They check every retained draw against independent expected
+values and exercise equal-sized batches containing offscreen edits. CI repeats the checks with hardware
 intrinsics disabled. In a separate
 [GPU check](../../tests/TedToolkit.Hexa.Rendering.Checks/GpuChecks.cs)
 on Windows D3D12 and Vulkan, 1,024 consecutive instances shared 128

@@ -16,7 +16,9 @@ internal static class MaterialChecks
         ExclusiveEdits(mesh);
         PaletteReuse(mesh);
         CollidingFinishes(mesh);
-        ShuffledReplay(owner, mesh);
+        ShuffledReplay(owner, mesh, spread: false);
+        ShuffledReplay(owner, mesh, spread: true);
+        ChangingSelection(owner, mesh);
         DenseAndSparseReplay(owner, mesh);
         JournalWrap(owner, mesh);
         BatchEdits(owner, mesh);
@@ -174,19 +176,26 @@ internal static class MaterialChecks
         }
     }
 
-    private static void ShuffledReplay(object owner, Mesh mesh)
+    private static void ShuffledReplay(object owner, Mesh mesh, bool spread)
     {
         const int count = 4096;
-        var scene = new Scene(count * 4);
+        int total = spread ? 100_000 : count;
+        var scene = new Scene(Math.Max(total, count * 4));
         var parts = new SceneNode[count];
         var expected = new Material[count];
-        var order = new int[count];
-        for (int i = 0; i < count; ++i)
-        {
-            order[i] = i;
-            parts[i] = scene.Add(mesh).Material(Steel);
-        }
+        var order = Enumerable.Range(0, count).ToArray();
         var random = new Random(42);
+        var selected = new bool[total];
+        selected.AsSpan(0, count).Fill(true);
+        if (spread) random.Shuffle(selected);
+        int next = 0;
+        SceneNode outside = default;
+        foreach (bool visible in selected)
+        {
+            var part = scene.Add(mesh).Material(Steel);
+            if (visible) parts[next++] = part;
+            else outside = part.Position(4, 0, 0);
+        }
         using var panel = new BatchTarget(owner, expected);
         for (int frame = -8; frame < 128; ++frame)
         {
@@ -208,6 +217,60 @@ internal static class MaterialChecks
             Check(before == GC.GetAllocatedBytesForCurrentThread() && storage == scene.StorageBytes);
             Check(panel.CommandsVisited == count && panel.BoundsVisited == 0 && panel.Snapshots == 1);
         }
+
+        if (!spread) return;
+        // The batch size equals the visible count, but one edit is culled
+        // and one visible node is untouched. A delayed panel spans two batches.
+        using var slow = new BatchTarget(owner, expected);
+        Draw(slow);
+        for (int i = 1; i < count; ++i) parts[i].Material = expected[i] = Red;
+        outside.Material = Red;
+        Draw(panel);
+        Check(panel.LastChanges == count - 1 && parts[0].Material == Steel);
+        for (int i = 0; i < count; ++i) parts[i].Material = expected[i] = White;
+        Draw(panel);
+        Draw(slow);
+        Check(slow.Snapshots == 1 && slow.CommandsVisited == 2 * count - 1);
+        Check(outside.Material == Red && panel.LastChanges == count);
+
+        void Draw(BatchTarget target)
+        {
+            using var view = target.Begin(64, 64, Matrix4x4.Identity, Vector4.Zero);
+            view.Draw(scene);
+        }
+    }
+
+    private static void ChangingSelection(object owner, Mesh mesh)
+    {
+        const int total = 100_000, count = 4096;
+        var scene = new Scene(total);
+        var parts = new SceneNode[total];
+        var expected = new Material[total];
+        for (int i = 0; i < total; ++i)
+        {
+            parts[i] = scene.Add(mesh).Material(Steel);
+            expected[i] = Steel;
+        }
+        using var panel = new BatchTarget(owner, expected);
+        var random = new Random(1234);
+        var order = Enumerable.Range(0, total).ToArray();
+        // Change the subset as well as its order. Cross a journal wrap
+        // with every command retained, checking unedited slots as well.
+        for (int frame = -2; frame < 52; ++frame)
+        {
+            random.Shuffle(order);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            foreach (int index in order.AsSpan(0, count))
+            {
+                var next = expected[index] == Steel ? Red : Steel;
+                parts[index].Material = expected[index] = next;
+            }
+            using (var view = panel.Begin(64, 64, Matrix4x4.Identity, Vector4.Zero, culling: false))
+                view.Draw(scene);
+            if (frame < 0) continue;
+            Check(before == GC.GetAllocatedBytesForCurrentThread());
+            Check(panel.LastChanges == count && panel.CommandsVisited == count && panel.Snapshots == 1);
+        }
     }
 
     private static void DenseAndSparseReplay(object owner, Mesh mesh)
@@ -225,7 +288,7 @@ internal static class MaterialChecks
         using var slow = new BatchTarget(owner, expected);
         Draw(fast);
         Draw(slow);
-        // A nonzero origin, a partial final vector and a panel one batch behind.
+        // A nonzero origin, a hole and a panel one batch behind.
         for (int i = count - 3; i >= 2; --i) parts[i].Material = expected[i] = Red;
         Draw(fast);
         Check(fast.CommandsVisited == count - 4);
@@ -256,10 +319,12 @@ internal static class MaterialChecks
 
     private sealed class BatchTarget(object owner, Material[] expected) : RenderTarget(owner)
     {
+        internal int LastChanges { get; private set; }
         protected override void Resize(int width, int height) { }
         protected override void Release() { }
         protected override void Render(in Matrix4x4 camera, Vector4 background, ReadOnlySpan<MeshDraw> draws)
         {
+            LastChanges = ChangedCommands.Length;
             Check(draws.Length == expected.Length);
             for (int i = 0; i < draws.Length; i++)
                 Check(draws[i].Material == expected[i] && draws[i].Node.Material == expected[i]);
@@ -406,9 +471,10 @@ internal static class MaterialChecks
         nodes[0].Material = Steel;
         long shared = scene.StorageBytes;
         for (int i = 1; i < count; i++) nodes[i].Material = Material.Metal(Steel.BaseColor);
-        Check(shared == scene.StorageBytes && shared - empty <= (count + 1) * sizeof(int) + 64);
+        int entryBytes = Unsafe.SizeOf<Material>() + 2 * sizeof(int); // Count and cell.
+        Check(shared == scene.StorageBytes && shared - empty <= entryBytes);
         for (int i = 0; i < count; ++i) nodes[i].Material = Color(i % 256);
-        Check(scene.StorageBytes - empty < count * 8L);
+        Check(scene.StorageBytes - empty <= 256L * (entryBytes + 2 * sizeof(int)));
         for (int i = 0; i < count; ++i) Check(nodes[i].Material == Color(i % 256));
 
         // Exhaust the palette, including the transition to direct values.

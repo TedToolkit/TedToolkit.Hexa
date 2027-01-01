@@ -421,45 +421,37 @@ var right = scene.Add(bolt).Position(2, 0, 0).Material(steel);
 left.Material = paint;
 ```
 
-For 100,000 reserved, translation-only placements, the scene and shared
-index used **14.50 MiB** with the implicit white surface, **14.88 MiB**
-with one custom finish, and **17.55 MiB** with all unique materials.
-The last case switches to direct storage.
+For 100,000 translation-only placements the scene and shared index use
+**14.50 MiB** with white or one shared finish, **14.51 MiB** with 256
+finishes and **17.55 MiB** with unique materials in direct storage.
+The internal material key fits in the existing 8-byte node state beside
+handle validation and edit flags. This saves a separate 400,004-byte
+lookup array and one scattered access per write. Nodes still use 72
+bytes on x64. The public API is unchanged.
 
-Speed takes priority over minimum storage for bulk edits. The palette
-records each finish's index cell, adding four bytes per reserved indexed
-finish. This costs 1 KiB at 256 entries or 32 KiB at 8,192. A node still
-uses 72 bytes on x64, with handle validation and edit flags in an 8-byte
-state array. The public material API is unchanged.
+**4,096 edits dispersed across 100,000 slots.** Each row uses the same
+random subset. Ordered visits it in ascending slot order. Shuffled
+changes only the handle order. Mixed also shuffles the roughness phases.
+Reshuffled changes the order each frame while preserving each part's
+exact value. Times include writes and one CPU submission per frame.
 
-For 100,000 parts with **4,096 visible**, the following times include
-writing all visible materials and submitting once to a CPU recording
-target. OrderOnly shuffles the handles. ValuesOnly varies roughness phases
-in the original handle order. Scattered combines both. Each gap is
-relative to ordered animation in the same version.
+| Retained commands | Ordered | Shuffled | Mixed | Reshuffled |
+| ---: | ---: | ---: | ---: | ---: |
+| 4,096 | 73.18 µs | 75.88 µs (+3.7%) | 72.83 µs (−0.5%) | 69.71 µs (−4.7%) |
+| 100,000 | 78.39 µs | 83.48 µs (+6.5%) | 82.44 µs (+5.2%) | 78.62 µs (+0.3%) |
 
-| Pattern | Previous frame | Current frame | Previous gap | Current gap |
-| --- | ---: | ---: | ---: | ---: |
-| Animate | 107.76 µs | 83.76 µs | 0.0% | 0.0% |
-| OrderOnly | 120.41 µs | 88.34 µs | 11.7% | 5.5% |
-| ValuesOnly | 164.64 µs | 85.36 µs | 52.8% | 1.9% |
-| Scattered | 167.16 µs | 85.83 µs | 55.1% | 2.5% |
+Against `bc09119`, the shuffled penalty fell from **15.5% to 3.7%**
+in the local view and **13.3% to 6.5%** with all commands retained.
+Mixed edits took 20.5% and 13.0% less time respectively. Every case
+examined 4,096 commands and allocated **0 B** on the calling thread
+after warmup. The full-view shuffled penalty reached 13.0% in one run.
 
-The mixed case took **48.7% less time**. Across seven runs the largest
-mixed penalty was 8.2%.
-A write and readback on one part took 15 ns versus 20 ns previously.
-Changing one part's roughness and submitting with 192 visible parts
-took 51 ns versus 60 ns previously. Switching between existing finishes
-on one part rose from 54 to 58 ns.
-
-Windows x64, .NET 11 Release, seven runs per version against `b20b5eb`.
-Steady edits allocated **0 B** on the calling thread. The timings exclude
-GPU execution and presentation. D3D12 and Vulkan checks also verify one
-128 KiB transfer range for 1,024 consecutive instances in one batch.
-See [the 128, 1,024 and 4,096 part results](docs/ui/materials.md#update-cost)
-and the `--material-batch`, `--material-locality` and `--material-cost`
-commands. CI guards storage, work counts and allocations, including
-rendering checks with hardware intrinsics disabled.
+Windows x64, .NET 11 Release, seven process medians per version and view.
+These measurements exclude GPU execution and presentation. Separate
+D3D12 and Vulkan checks verify one 128 KiB transfer for 1,024 consecutive
+instances. CI guards work, storage and allocations. See the
+[spread benchmarks and trade-offs](docs/ui/materials.md#dispersed-edits-across-100000-slots)
+for `--material-spread`, `--material-spread-all` and contiguous controls.
 
 [Materials](docs/ui/viewport.md#materials-and-lighting) take linear factors.
 UVs and texture maps are optional. The procedural studio works with no

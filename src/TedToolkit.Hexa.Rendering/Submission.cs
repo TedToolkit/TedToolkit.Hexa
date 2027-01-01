@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace TedToolkit.Hexa.Rendering;
@@ -89,19 +90,36 @@ public abstract partial class RenderTarget
     private void ReplayMaterials(Scene scene, long previous)
     {
         var draws = CollectionsMarshal.AsSpan(_draws);
+        // For one large batch the visible span can be cheaper than chasing
+        // scattered locations. Some edits may be culled, so compare each value.
+        // Lagging panels replay the journal, including repeated slot edits.
+        if (scene.MaterialBatchSize >= _count && scene.Version - previous == scene.MaterialBatchSize)
+        {
+            CommandsVisited += _count;
+            for (int position = 0; position < _count; ++position)
+            {
+                ref var draw = ref draws[position];
+                ApplyMaterial(position, ref draw, scene.Surface(draw.Node.Index));
+            }
+            return;
+        }
         for (long change = previous; change < scene.Version; ++change)
         {
             int slot = scene.Change(change);
             int position = _locations[slot] - 1;
             if (position < 0) continue;
             CommandsVisited++;
-            ref var draw = ref draws[position];
-            ref readonly var value = ref scene.Surface(slot);
-            if (draw.HasMaterial(value)) continue;
-            if (value.Maps is { } maps) ValidateMaps(draw.Mesh, maps);
-            draw.SetMaterial(value);
-            Changed(position);
+            ApplyMaterial(position, ref draws[position], scene.Surface(slot));
         }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void ApplyMaterial(int position, ref MeshDraw draw, in Material value)
+    {
+        if (draw.HasMaterial(value)) return;
+        if (value.Maps is { } maps) ValidateMaps(draw.Mesh, maps);
+        draw.SetMaterial(value);
+        Changed(position);
     }
 
     private void Snapshot(Scene scene, in Matrix4x4 pose, in Frustum frustum, bool cache)

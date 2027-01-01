@@ -21,13 +21,13 @@ public sealed partial class Scene
         if (_materials is null)
         {
             if (value.Same(White)) return;
-            _materials = new MaterialStore(Capacity);
+            _materials = new MaterialStore(_states);
         }
         if (_materials.Write(index, value)) Queue(index, Edit.Material);
     }
 
     // All keys are internal to one scene. Zero is the implicit white surface.
-    private sealed class MaterialStore(int capacity)
+    private sealed class MaterialStore(NodeState[] states)
     {
         // One vector holds seven tagged keys and a nonnegative overflow count.
         // Empty lanes are zero. A negative tag cannot match the counter.
@@ -47,36 +47,32 @@ public sealed partial class Scene
 
         private Material[] _values = [];
         private Owner[] _owners = [];
-        private int[] _keys = new int[capacity];
+        private NodeState[] _nodes = states;
         private int[] _cells = [];
         private int _end, _free;
         private int _lastKey, _keyBits, _keyMask;
         private Material[]? _direct;
 
-        internal long Bytes => ((long)_keys.Length + _cells.Length) * sizeof(int)
+        internal long Bytes => (long)_cells.Length * sizeof(int)
             + (long)_values.Length * (Unsafe.SizeOf<Material>() + Unsafe.SizeOf<Owner>())
             + (long)(_direct?.Length ?? 0) * Unsafe.SizeOf<Material>();
 
         internal ref readonly Material Read(int index)
         {
             if (_direct is not null) return ref _direct[index];
-            int key = _keys[index];
+            int key = _nodes[index].Key;
             if (key == 0) return ref White;
             return ref _values[key - 1];
         }
 
-        internal void Resize(int size)
+        internal void Resize(NodeState[] nodes)
         {
-            if (_direct is null)
-            {
-                Array.Resize(ref _keys, size);
-                return;
-            }
+            _nodes = nodes;
+            if (_direct is null) return;
 
-            // A small, initially diverse scene can grow into a repetitive assembly.
             var old = _direct;
             _direct = null;
-            _keys = new int[size];
+            // Switching to direct storage cleared every inline key.
             for (int i = 1; i < old.Length; ++i)
                 if (old[i] != White) Write(i, old[i]);
         }
@@ -93,7 +89,7 @@ public sealed partial class Scene
 
             // Compare a repeated finish once. Canonical keys let a hit tell
             // us whether this node changed without reading its old material.
-            int old = _keys[index];
+            int old = _nodes[index].Key;
             int match = _lastKey;
             int bucket = -1;
             if (match == 0 || !_values[match - 1].Same(value))
@@ -102,11 +98,32 @@ public sealed partial class Scene
                 if (value.Same(White))
                 {
                     if (old == 0) return false;
-                    _keys[index] = 0;
+                    _nodes[index].Key = 0;
                     Drop(old);
                     return true;
                 }
                 bucket = _cells.Length == 0 ? -1 : Bucket(value);
+                // A vacant home lane, no spill and no matching tag prove absence.
+                // Reuse that load to relocate an exclusive entry. Tag collisions
+                // and spilled groups still take the full equality probe.
+                if (bucket >= 0 && old != 0 && _owners[old - 1].Count == 1)
+                {
+                    int offset = bucket & _keyMask;
+                    var cells = Cells(offset);
+                    int tag = (bucket & ~_keyMask) | Occupied;
+                    uint free = Vector256.Equals(cells, Vector256<int>.Zero).ExtractMostSignificantBits();
+                    if ((free & Lanes) != 0 && (free & (1u << Overflow)) != 0 &&
+                        !Vector256.EqualsAny(cells & Vector256.Create(~_keyMask), Vector256.Create(tag)))
+                    {
+                        Unlink(old);
+                        int cell = offset + BitOperations.TrailingZeroCount(free);
+                        _cells[cell] = tag | old;
+                        _owners[old - 1].Cell = cell;
+                        _lastKey = old;
+                        _values[old - 1] = value;
+                        return true;
+                    }
+                }
                 match = Find(value, bucket);
             }
             if (match != 0)
@@ -114,7 +131,7 @@ public sealed partial class Scene
                 if (match == old) return false;
                 if (old != 0) Drop(old);
                 _owners[match - 1].Count++;
-                _keys[index] = _lastKey = match;
+                _nodes[index].Key = _lastKey = match;
                 return true;
             }
 
@@ -164,7 +181,7 @@ public sealed partial class Scene
             _values[key - 1] = value;
             _owners[key - 1].Count = 1;
             if (bucket >= 0) Link(key, bucket);
-            _keys[index] = _lastKey = key;
+            _nodes[index].Key = _lastKey = key;
         }
 
         internal void Release(int index)
@@ -174,9 +191,9 @@ public sealed partial class Scene
                 _direct[index] = White;
                 return;
             }
-            int key = _keys[index];
+            int key = _nodes[index].Key;
             if (key == 0) return;
-            _keys[index] = 0;
+            _nodes[index].Key = 0;
             Drop(key);
         }
 
@@ -308,14 +325,18 @@ public sealed partial class Scene
             int count = Math.Max(1, checked(_end * 2));
             // At most one live key per two index words, including overflow counters.
             int buckets = count > LinearLimit ? checked(count * 2) : 0;
-            long bytes = ((long)_keys.Length + buckets) * sizeof(int) + (long)count * (Unsafe.SizeOf<Material>() + Unsafe.SizeOf<Owner>());
-            if (bytes > (long)_keys.Length * Unsafe.SizeOf<Material>())
+            long bytes = (long)buckets * sizeof(int) + (long)count * (Unsafe.SizeOf<Material>() + Unsafe.SizeOf<Owner>());
+            if (count > NodeState.MaxKey || bytes > (long)_nodes.Length * Unsafe.SizeOf<Material>())
             {
-                var values = new Material[_keys.Length];
-                for (int i = 0; i < values.Length; ++i) values[i] = Read(i);
+                var values = new Material[_nodes.Length];
+                for (int i = 0; i < values.Length; ++i)
+                {
+                    values[i] = Read(i);
+                    _nodes[i].Key = 0;
+                }
                 _lastKey = 0;
                 _direct = values;
-                _keys = _cells = [];
+                _cells = [];
                 _values = [];
                 _owners = [];
                 _end = 0;

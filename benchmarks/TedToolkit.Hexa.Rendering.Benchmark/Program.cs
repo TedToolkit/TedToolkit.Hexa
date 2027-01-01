@@ -12,9 +12,14 @@ const int Columns = 6, Rows = 3;
 const int Sides = 128;
 const int ProfileSegments = 4;
 
-if (args is ["--material-batch" or "--material-locality"] or ["--material-batch" or "--material-locality", "--compare"])
+if ((args is [_] or [_, "--compare"]) &&
+    args[0] is "--material-batch" or "--material-locality" or "--material-spread" or
+        "--material-spread-profile" or "--material-spread-all")
 {
-    AssemblyCost.MaterialBatches(compare: args.Length == 2, profile: args[0] == "--material-locality");
+    AssemblyCost.MaterialBatches(compare: args.Length == 2,
+        profile: args[0] is "--material-locality" or "--material-spread-profile",
+        spread: args[0].StartsWith("--material-spread", StringComparison.Ordinal),
+        allVisible: args[0] == "--material-spread-all");
     return;
 }
 

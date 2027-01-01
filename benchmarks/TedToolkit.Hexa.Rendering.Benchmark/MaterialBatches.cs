@@ -4,25 +4,26 @@ using TedToolkit.Hexa.Rendering;
 
 internal static partial class AssemblyCost
 {
-    private enum BatchEdit { Recolor, Animate, SplitMerge, OrderOnly, ValuesOnly, Scattered }
+    private enum BatchEdit { Recolor, Animate, SplitMerge, OrderOnly, ValuesOnly, Scattered, Reshuffled }
     private const int GridSide = 64, Visible = GridSide * GridSide, Finishes = 256;
     private const int BatchSamples = 31;
 
-    internal static void MaterialBatches(bool compare, bool profile)
+    internal static void MaterialBatches(bool compare, bool profile, bool spread, bool allVisible)
     {
         object owner = new();
         using var mesh = new Triangle(owner);
         foreach (int count in new[] { 128, 1024, Visible })
         {
-            if (profile && count != Visible) continue;
+            if ((profile || spread) && count != Visible) continue;
             var cases = new List<MaterialBatch>();
             try
             {
                 foreach (var edit in Enum.GetValues<BatchEdit>())
                 {
-                    if (profile && edit is BatchEdit.Recolor or BatchEdit.SplitMerge) continue;
+                    if (!spread && edit == BatchEdit.Reshuffled) continue;
+                    if ((profile || spread) && edit is BatchEdit.Recolor or BatchEdit.SplitMerge) continue;
                     if (count != Visible && edit is BatchEdit.OrderOnly or BatchEdit.ValuesOnly) continue;
-                    cases.Add(new MaterialBatch(owner, mesh, edit));
+                    cases.Add(new MaterialBatch(owner, mesh, edit, spread, allVisible));
                 }
                 // Independent scenes keep the same starting palette and avoid
                 // measuring a transition from one workload to the next.
@@ -53,30 +54,44 @@ internal static partial class AssemblyCost
     private sealed class MaterialBatch : IDisposable
     {
         private readonly BatchEdit _edit;
+        private readonly bool _allVisible;
         private readonly Scene _scene = new(Parts);
         private readonly Recorder _panel;
         private readonly Matrix4x4 _camera;
         private readonly SceneNode[] _targets = new SceneNode[Visible];
+        private readonly (SceneNode Node, int Phase)[][]? _orders;
         private readonly int[] _phases = Enumerable.Range(0, AnimationSteps).ToArray();
         private readonly Material _left = Paint(0, Finishes), _right = Paint(1, Finishes);
         private readonly double[] _times = new double[BatchSamples], _writes = new double[BatchSamples];
         private readonly long _initial, _world;
 
-        internal MaterialBatch(object owner, Mesh mesh, BatchEdit edit)
+        internal MaterialBatch(object owner, Mesh mesh, BatchEdit edit, bool spread, bool allVisible)
         {
             _edit = edit;
+            _allVisible = allVisible;
             _initial = _scene.StorageBytes;
+            var slots = Enumerable.Range(0, spread ? Parts : Visible).ToArray();
+            if (spread)
+            {
+                new Random(1234).Shuffle(slots);
+                Array.Sort(slots, 0, Visible);
+            }
+            int rank = 0;
             for (int i = 0; i < Parts; ++i)
             {
                 var node = _scene.Add(mesh).Material(Paint(i % Finishes, Finishes));
-                if (i < Visible) _targets[i] = node.Position(i % GridSide, i / GridSide, 0);
+                if (rank < Visible && i == slots[rank])
+                {
+                    _targets[rank] = node.Position(rank % GridSide, rank / GridSide, 0);
+                    ++rank;
+                }
                 else node.Position(GridSide + i % Columns, i / Columns, 0);
             }
             const float center = (GridSide - 1) / 2f;
             _camera = Matrix4x4.CreateTranslation(-center, -center, 0.5f) *
                 Matrix4x4.CreateScale(2f / GridSide, 2f / GridSide, 1);
             _panel = new Recorder(owner);
-            Draw(_panel, _scene, _camera);
+            Draw(_panel, _scene, _camera, culling: !_allVisible);
             _world = _scene.WorldUpdates;
             // Draw both permutations even when using only one of them.
             var random = new Random(42);
@@ -84,6 +99,17 @@ internal static partial class AssemblyCost
             random.Shuffle(shuffled);
             if (edit is BatchEdit.OrderOnly or BatchEdit.Scattered) _targets = shuffled;
             random.Shuffle(_phases);
+            if (edit == BatchEdit.Reshuffled)
+            {
+                // Same finish per part as Animate. Only the traversal order changes.
+                _orders = new (SceneNode, int)[AnimationSteps / Visible][];
+                for (int frame = 0; frame < _orders.Length; ++frame)
+                {
+                    var order = _orders[frame] = new (SceneNode, int)[Visible];
+                    for (int i = 0; i < Visible; ++i) order[i] = (_targets[i], i);
+                    random.Shuffle(_orders[frame]);
+                }
+            }
         }
 
         internal void Measure(int count, int sample, bool compare, bool profile)
@@ -100,7 +126,12 @@ internal static partial class AssemblyCost
                 var common = (frame & 1) == 0 ? _left : _right;
                 bool split = _edit is BatchEdit.Animate or BatchEdit.OrderOnly ||
                     (_edit == BatchEdit.SplitMerge && (frame & 1) != 0);
-                if (randomPhase)
+                if (_orders is not null)
+                {
+                    foreach (ref var item in _orders[frame].AsSpan())
+                        item.Node.Material = Animated(frame, item.Phase);
+                }
+                else if (randomPhase)
                 {
                     for (int i = 0; i < count; ++i) _targets[i].Material = Animated(frame, _phases[i]);
                 }
@@ -113,11 +144,11 @@ internal static partial class AssemblyCost
                     for (int i = 0; i < count; ++i) _targets[i].Material = common;
                 }
                 if (profile) writeTicks += Stopwatch.GetTimestamp() - writeStart;
-                Draw(_panel, _scene, _camera);
+                Draw(_panel, _scene, _camera, culling: !_allVisible);
                 var expected = randomPhase ? Animated(frame, _phases[count - 1]) :
-                    split ? Animated(frame, count - 1) : common;
+                    split || _orders is not null ? Animated(frame, count - 1) : common;
                 if (sample >= 0 && (_panel.CommandsVisited != count || (!compare && _panel.BoundsVisited != 0) ||
-                    _panel.VisibleParts != Visible || _targets[count - 1].Material != expected))
+                    _panel.VisibleParts != (_allVisible ? Parts : Visible) || _targets[count - 1].Material != expected))
                     throw new InvalidOperationException($"Incorrect {_edit} replay.");
             }
             long ticks = Stopwatch.GetTimestamp() - start;
@@ -126,7 +157,7 @@ internal static partial class AssemblyCost
                 _scene.WorldUpdates != _world || _panel.Snapshots != 1)
                 throw new InvalidOperationException($"{_edit} allocated, grew storage or invalidated the scene.");
             // 256 background finishes + 4,096 animations fit the next power of two.
-            long maxStorage = (Parts + 1L) * sizeof(int) + 2 * Visible * IndexedBudget;
+            long maxStorage = 2 * Visible * IndexedBudget;
             if (!compare && storage - _initial > maxStorage)
                 throw new InvalidOperationException("Batch exceeded the shared palette budget.");
             _times[sample] = ticks * 1e6 / Stopwatch.Frequency / frames;
@@ -144,7 +175,7 @@ internal static partial class AssemblyCost
             double median = _times[BatchSamples / 2];
             Console.WriteLine($"{_edit} {count}, {median:F3} us, {_panel.CommandsVisited} commands, 0 B GC");
             if (_edit == BatchEdit.Animate) ordered = median;
-            if (_edit is BatchEdit.OrderOnly or BatchEdit.ValuesOnly or BatchEdit.Scattered)
+            if (_edit is BatchEdit.OrderOnly or BatchEdit.ValuesOnly or BatchEdit.Scattered or BatchEdit.Reshuffled)
                 Console.WriteLine($"  Delta from ordered animation: {(median / ordered - 1) * 100:+0.0;-0.0;0.0}%");
         }
 

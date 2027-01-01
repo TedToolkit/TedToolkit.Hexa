@@ -11,9 +11,37 @@ public sealed partial class Scene
     // Validate handles and coalesce material edits without touching the hierarchy.
     private struct NodeState
     {
+        // Low 28 bits hold the palette key, then two traversal flags
+        // and the two-bit edit priority. Generation keeps all 32 bits.
+        private const int KeyBits = 28, EditShift = KeyBits + 2;
+        private const int CountedFlag = 1 << KeyBits, QueuedFlag = CountedFlag << 1;
         internal uint Generation;
-        internal Edit PendingEdit;
-        internal bool Counted, Queued;
+        internal const int MaxKey = CountedFlag - 1;
+        private int _flags;
+
+        internal int Key
+        {
+            readonly get => _flags & MaxKey;
+            set => _flags = (_flags & ~MaxKey) | value;
+        }
+
+        internal Edit PendingEdit
+        {
+            readonly get => (Edit)((uint)_flags >> EditShift);
+            set => _flags = (_flags & ~(3 << EditShift)) | ((int)value << EditShift);
+        }
+
+        internal bool Counted
+        {
+            readonly get => (_flags & CountedFlag) != 0;
+            set => _flags = value ? _flags | CountedFlag : _flags & ~CountedFlag;
+        }
+
+        internal bool Queued
+        {
+            readonly get => (_flags & QueuedFlag) != 0;
+            set => _flags = value ? _flags | QueuedFlag : _flags & ~QueuedFlag;
+        }
     }
 
     internal struct Slot
@@ -81,10 +109,10 @@ public sealed partial class Scene
     {
         ref var slot = ref _slots[index];
         bool counted = slot.Shown && slot.Mesh is not null;
-        ref bool wasCounted = ref _states[index].Counted;
+        bool wasCounted = _states[index].Counted;
         if (counted != wasCounted)
         {
-            wasCounted = counted;
+            _states[index].Counted = counted;
             ShownCount += counted ? 1 : -1;
         }
         Log(index);
@@ -93,6 +121,7 @@ public sealed partial class Scene
 
     private void Log(int index)
     {
+        MaterialBatchSize = 0;
         _journal[_journalWrite] = index;
         if (++_journalWrite == _journal.Length) _journalWrite = 0;
         _earliest = Math.Max(_earliest, ++Version - _journal.Length);
@@ -100,10 +129,10 @@ public sealed partial class Scene
 
     private void Queue(int index, Edit edit)
     {
-        ref var pending = ref _states[index].PendingEdit;
-        if (pending >= edit) return;
-        if (pending == Edit.None) _pending.Add(index);
-        pending = edit;
+        ref var state = ref _states[index];
+        if (state.PendingEdit >= edit) return;
+        if (state.PendingEdit == Edit.None) _pending.Add(index);
+        state.PendingEdit = edit;
         if (edit != Edit.Material) _pendingGeometry = true;
     }
 
@@ -131,7 +160,7 @@ public sealed partial class Scene
                 Array.Resize(ref _slots, checked(_end * 2));
                 Array.Resize(ref _states, _slots.Length);
                 Array.Resize(ref _pages, PageCount(_slots.Length));
-                _materials?.Resize(_slots.Length);
+                _materials?.Resize(_states);
                 if (_journal.Length < _slots.Length * 2)
                 {
                     _journal = new int[checked(_slots.Length * 2)];
@@ -248,59 +277,42 @@ public sealed partial class Scene
         return i == root ? 0 : _slots[i].Next;
     }
 
-    // Material-only queues contain unique slots. With no removals or other
-    // edits, a matching min/max span proves the range has no holes.
-    private static bool DenseRange(ReadOnlySpan<int> slots, out int first)
+    internal int MaterialBatchSize { get; private set; }
+
+    // Only pure material queues have exactly one entry per slot.
+    private void PublishMaterials(ReadOnlySpan<int> slots)
     {
-        var blocks = MemoryMarshal.Cast<int, Vector<int>>(slots);
-        var low = blocks[0];
-        var high = low;
-        foreach (ref readonly var block in blocks[1..])
-        {
-            low = Vector.Min(low, block);
-            high = Vector.Max(high, block);
-        }
-        first = low[0];
-        int last = high[0];
-        for (int i = 1; i < Vector<int>.Count; ++i)
-        {
-            first = Math.Min(first, low[i]);
-            last = Math.Max(last, high[i]);
-        }
-        foreach (int slot in slots[(blocks.Length * Vector<int>.Count)..])
-        {
-            first = Math.Min(first, slot);
-            last = Math.Max(last, slot);
-        }
-        return last - first + 1 == slots.Length;
+        foreach (int index in slots) _states[index].PendingEdit = Edit.None;
+        int tail = Math.Min(slots.Length, _journal.Length - _journalWrite);
+        slots[..tail].CopyTo(_journal.AsSpan(_journalWrite));
+        slots[tail..].CopyTo(_journal);
+        _journalWrite += slots.Length;
+        if (_journalWrite >= _journal.Length) _journalWrite -= _journal.Length;
+        MaterialBatchSize = slots.Length;
+        Version += slots.Length;
+        _earliest = Math.Max(_earliest, Version - _journal.Length);
     }
 
     internal void Resolve()
     {
         if (_pending.Count == 0) return;
-        // Amortize the range test over at least eight vector loads.
-        const int MinimumBlocks = 8;
-        if (!_pendingGeometry && _pending.Count >= Vector<int>.Count * MinimumBlocks &&
-            DenseRange(CollectionsMarshal.AsSpan(_pending), out int first))
+        // Amortize the span copies over at least four cache lines of indices.
+        const int BulkThreshold = 4 * 64 / sizeof(int);
+        if (!_pendingGeometry && _pending.Count >= BulkThreshold)
         {
-            int end = first + _pending.Count;
-            for (int index = first; index < end; index++)
-            {
-                _states[index].PendingEdit = Edit.None;
-                Log(index);
-            }
+            PublishMaterials(CollectionsMarshal.AsSpan(_pending));
             _pending.Clear();
             return;
         }
         _pendingGeometry = false;
         foreach (int index in _pending)
         {
-            ref var pending = ref _states[index].PendingEdit;
-            var edit = pending;
+            ref var state = ref _states[index];
+            var edit = state.PendingEdit;
             if (edit == Edit.None) continue;
             if (edit != Edit.Pose)
             {
-                pending = Edit.None;
+                state.PendingEdit = Edit.None;
                 if (edit == Edit.Material) Log(index);
                 else Publish(index);
                 continue;
