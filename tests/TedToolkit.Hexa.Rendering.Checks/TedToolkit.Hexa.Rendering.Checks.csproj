@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/TedToolkit.Hexa.UI.Viewport/ViewportGesture.cs" Link="ViewportGesture.cs" />
+    <Compile Include="../../src/TedToolkit.Hexa.UI.Viewport/ViewportGizmo.cs" Link="ViewportGizmo.cs" />
     <Compile Include="../../samples/TedToolkit.Hexa.UI.Gallery/FaceMap.cs" Link="FaceMap.cs" />
     <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Viewport/TedToolkit.Hexa.UI.Viewport.csproj" />
   </ItemGroup>

@@ -143,6 +143,7 @@ internal static class CameraChecks
             io.AddMouseButtonEvent(0, true); Frame();
             io.AddMouseButtonEvent(0, false);
             Require(Frame() && !Frame(), "click once");
+            GizmoChecks.Run(io);
         }
         finally { ImGui.DestroyContext(context); }
     }
