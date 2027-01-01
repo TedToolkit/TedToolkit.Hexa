@@ -130,6 +130,26 @@ An empty or unavailable selection returns false and leaves the camera alone.
 For custom hosts, `camera.Pan(delta, extent)` uses screen coordinates with
 positive Y down. Supply the delta and extent in the same pixel units.
 
+### Transform handles
+
+Pass the active occurrence to the viewport builder before submitting the scene.
+
+```csharp
+using var view = ui.Viewport(panel).Gizmo(active, GizmoMode.Move).Draw();
+view.Draw(scene);
+```
+
+Drag the colored X, Y or Z shaft along its screen direction. Move follows
+the projected local axis through the parent transform. Rotate turns around
+that axis by a quarter turn per handle length. Scale doubles the component
+per handle length and preserves its sign. The pivot is the node origin.
+An axis pointing straight into the camera has no usable screen direction.
+Orbit to expose it. The overlay uses logical pixels and reuses the mesh.
+
+The drag edits only the active node. Release commits, Escape restores
+the starting pose, and Shift+drag remains available for panning. Choose
+Off in the Gallery, pass a null node or omit the builder call to hide it.
+
 The right-handed camera has Y up and
 looks at its target from positive Z at zero rotation. A shorter-axis field
 of view preserves framing as a window becomes narrow. Set

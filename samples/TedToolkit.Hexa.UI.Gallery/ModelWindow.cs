@@ -1,5 +1,6 @@
 using System.Numerics;
 using TedToolkit.Hexa.Rendering;
+using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
 
@@ -24,6 +25,7 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
     private readonly SceneNode[] _bolts = new SceneNode[Fasteners], _washers = new SceneNode[Fasteners];
     private SceneNode? Selected => _face?.Node;
     private FaceSelection? _face;
+    private GizmoMode _tool = GizmoMode.Move;
     private readonly Dictionary<Mesh, FaceMap> _faces = new();
     private EnvironmentMap _studio = null!;
     private MaterialMaps _paint = null!;
@@ -141,6 +143,11 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
             fitAll = row.Button("Fit all").Clicked();
             fitSelected = row.Button("Fit selected").Disabled(Selected is not { IsVisible: true }).Clicked();
             if (_face is { } selected) row.Text(_faces[selected.Source].Label(selected.Face));
+            row.Spacer();
+            if (row.Button("Move").Primary(_tool == GizmoMode.Move).Clicked()) _tool = GizmoMode.Move;
+            if (row.Button("Rotate").Primary(_tool == GizmoMode.Rotate).Clicked()) _tool = GizmoMode.Rotate;
+            if (row.Button("Scale").Primary(_tool == GizmoMode.Scale).Clicked()) _tool = GizmoMode.Scale;
+            if (row.Button("Off").Clicked()) _tool = GizmoMode.None;
         }
         var size = ui.Available;
         size.Y -= 2 * ui.LineHeight;
@@ -151,7 +158,7 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         }
         long before = _panel.InstanceBytes;
         using (var view = ui.Viewport(_panel).Environment(_ibl ? _studio : null)
-            .Size(size.X, size.Y).Culling(_culling)
+            .Size(size.X, size.Y).Culling(_culling).Gizmo(Selected, _tool)
             .Background(Canvas).Supersample(_smooth).Draw())
         {
             if (_physical || _assembly) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));
@@ -183,16 +190,18 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         _fasteners.Visible = _showFasteners;
         var next = (_physical, _texture, _roughness, _exploded);
         if (_applied == next) return;
+        float delta = (_exploded ? 0.21f : 0) - (_applied?.Lift == true ? 0.21f : 0);
         _applied = next;
         var bronze = _physical ? Material.Metal(new(0.96f, 0.59f, 0.19f), _roughness) : Material.Simple(Brass);
         var steel = _physical ? Stainless : Material.Simple(Steel);
-        var lift = _exploded ? 0.21f : 0;
         _body.Material = _physical ? Coating.WithMaps(_texture ? _paint : null) : Material.Simple(Enamel);
-        _sleeve.Position(0, lift, 0).Material(bronze);
+        _sleeve.Position += Vector3.UnitY * delta;
+        _sleeve.Material = bronze;
         for (var i = 0; i < Fasteners; i++)
         {
             _washers[i].Material = bronze;
-            _bolts[i].Position(BoltCircle, lift, 0).Material(steel);
+            _bolts[i].Position += Vector3.UnitY * delta;
+            _bolts[i].Material = steel;
         }
     }
 }

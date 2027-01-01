@@ -5,6 +5,19 @@ using TedToolkit.Hexa.Rendering.SDL3;
 
 namespace TedToolkit.Hexa.UI;
 
+/// <summary>Local-axis manipulation for the active occurrence.</summary>
+public enum GizmoMode
+{
+    /// <summary>Hide the handles.</summary>
+    None,
+    /// <summary>Translate along the chosen axis.</summary>
+    Move,
+    /// <summary>Rotate around the chosen axis.</summary>
+    Rotate,
+    /// <summary>Multiply one local scale component.</summary>
+    Scale,
+}
+
 /// <summary>Persistent camera and render target for one interactive panel.</summary>
 public sealed class Viewport : IDisposable
 {
@@ -12,6 +25,7 @@ public sealed class Viewport : IDisposable
     private readonly int _identity = Interlocked.Increment(ref _next);
     private readonly GpuTarget _target;
     private ViewportGesture _gesture;
+    private ViewportGizmo _gizmo;
     private int _lastFrame = -1;
 
     /// <summary>Create a panel for the current GPU window.</summary>
@@ -48,29 +62,36 @@ public sealed class Viewport : IDisposable
     /// <summary>Number of BVH and object boxes visited this frame.</summary>
     public int BoundsVisited => _target.BoundsVisited;
 
-    internal unsafe RenderFrame Begin(Vector2 extent, Vector4 background, int samples, Lighting? lights, bool culling)
+    internal unsafe RenderFrame Begin(Vector2 extent, Vector4 background, int samples, Lighting? lights, bool culling,
+        SceneNode node, GizmoMode mode)
     {
-        if (extent.X <= 0 || extent.Y <= 0) return default;
+        if (extent.X <= 0 || extent.Y <= 0) { _gizmo.Cancel(); return default; }
         var frame = ImGui.GetFrameCount();
         if (_lastFrame == frame) throw new InvalidOperationException("Use one viewport per visible panel.");
-        if (frame != _lastFrame + 1) _gesture = default;
+        if (frame != _lastFrame + 1) { _gesture = default; _gizmo.Cancel(); }
         _lastFrame = frame;
         ImGui.PushID(_identity);
         try { ImGui.InvisibleButton("##mesh", extent); }
         finally { ImGui.PopID(); }
-        if (!ImGui.IsItemVisible()) { _gesture = default; return default; }
+        if (!ImGui.IsItemVisible()) { _gesture = default; _gizmo.Cancel(); return default; }
 
         var io = ImGui.GetIO();
-        var click = _gesture.Update(ref Camera, extent);
+        var origin = ImGui.GetItemRectMin();
         var pixels = extent * io.DisplayFramebufferScale * samples;
         var width = Math.Max(1, (int)MathF.Round(pixels.X));
         var height = Math.Max(1, (int)MathF.Round(pixels.Y));
+        float aspect = (float)width / height;
+        bool captured = _gizmo.Update(node, mode, Camera.Project(aspect), origin, extent);
+        if (captured) _gesture = default;
+        bool click = !captured && _gesture.Update(ref Camera, extent);
         var pointer = ImGui.IsItemHovered()
             ? new PanelPointer((io.MousePos - ImGui.GetItemRectMin()) / extent, click, pixels.Y / extent.Y)
             : new PanelPointer(new Vector2(-1), false, pixels.Y / extent.Y);
-        var view = _target.Begin(width, height, Camera.Project((float)width / height), background, lights, pointer, culling);
+        var projection = Camera.Project(aspect);
+        var view = _target.Begin(width, height, projection, background, lights, pointer, culling);
         var image = new ImTextureRef(null, new ImTextureID(_target.Texture.Handle));
         ImGui.GetWindowDrawList().AddImage(image, ImGui.GetItemRectMin(), ImGui.GetItemRectMax());
+        _gizmo.Draw(node, mode, projection, origin, extent);
         return view;
     }
 
@@ -101,6 +122,8 @@ public readonly ref struct ViewportBuilder
     private bool Cull { get; init; }
     private int Samples { get; init; }
     private Vector4 Clear { get; init; }
+    private SceneNode Target { get; init; }
+    private GizmoMode Mode { get; init; }
 
     internal ViewportBuilder(Viewport panel, Vector2 extent)
     {
@@ -130,7 +153,12 @@ public readonly ref struct ViewportBuilder
     /// <summary>Set the clear color.</summary>
     public ViewportBuilder Background(Vector4 color) => this with { Clear = color };
 
+    /// <summary>Manipulate the local pose of one occurrence. Escape cancels a captured drag.</summary>
+    public ViewportBuilder Gizmo(SceneNode? node, GizmoMode mode = GizmoMode.Move) =>
+        this with { Target = node ?? default, Mode = mode };
+
     /// <summary>Reserve an image and submit any changed geometry at the end of the scope.</summary>
     public RenderFrame Draw() => _panel is null ? default : _panel.Begin(Extent, Clear, Samples,
-        OverrideMap ? (Lights ?? global::TedToolkit.Hexa.Rendering.Lighting.Studio) with { EnvironmentMap = Map } : Lights, Cull);
+        OverrideMap ? (Lights ?? global::TedToolkit.Hexa.Rendering.Lighting.Studio) with { EnvironmentMap = Map } : Lights,
+        Cull, Target, Mode);
 }
