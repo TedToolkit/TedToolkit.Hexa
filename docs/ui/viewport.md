@@ -1,5 +1,23 @@
 # Indexed mesh viewport
 
+## Linked assembly editor
+
+Run `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --editor`.
+Add `--narrow` for a stacked window. Drag a divider to change pane sizes.
+
+The [adapter](../../samples/TedToolkit.Hexa.UI.Gallery/AssemblyEditor.cs)
+maps stable integer keys to scene occurrences, including transform-only
+groups. Picking a bolt expands its station and reveals the row. The tree
+displays the full selection. Ctrl toggles and Shift adds in either view.
+The latest added occurrence drives the gizmo and property grid.
+
+Edit position, rotation in degrees (X pitch, Y yaw, Z roll), or positive
+scale in parent-relative coordinates. Ctrl+click a numeric field to type.
+Reset transform restores that occurrence's original local pose. Home
+resets only the camera. Hiding a selected branch removes hidden nodes from
+selection. Select a hidden row to restore it and its ancestors, or choose
+Show all. The compact `--viewport` sample remains available separately.
+
 ## Decision
 
 Keep parametric modelling, tessellation and world coordinates in the application.

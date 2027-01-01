@@ -128,6 +128,12 @@ for navigation in the last submission. A snapshot replacement allocates
 storage proportional to item count. Changes to expansion rebuild the
 row index once. Stable frames reuse it and submit only clipped ranges.
 
+For multiple selection, call `tree.Activated(selectedKeys, out int key)`
+on a TreeView builder. Pass an application-owned `IReadOnlySet<int>`.
+Activation includes rows already selected, so the caller can toggle a
+key after enumeration. Expanding an arrow leaves the set untouched.
+See the [linked assembly editor](viewport.md#linked-assembly-editor).
+
 ## Property grids
 
 Use the same stable object key as the [model tree](#model-trees). Each grid

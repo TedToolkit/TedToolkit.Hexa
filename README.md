@@ -419,6 +419,7 @@ previews. The seven published package paths remain unchanged.
 
 ```powershell
 dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --viewport
+dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --editor
 ```
 
 ![Flange assembly in the SDL GPU viewport](docs/ui/viewport.png)

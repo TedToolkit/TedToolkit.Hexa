@@ -4,7 +4,7 @@ using TedToolkit.Hexa.UI.Styles;
 
 namespace TedToolkit.Hexa.UI.Gallery;
 
-internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
+internal sealed class ModelWindow(string? driver, bool assembly, bool editor) : GpuWindow
 {
     private const int Fasteners = 8;
     private const float BoltCircle = 1.11f;
@@ -24,6 +24,8 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
     private SceneNode _body, _sleeve, _fasteners;
     private readonly SceneNode[] _bolts = new SceneNode[Fasteners], _washers = new SceneNode[Fasteners];
     private SceneSelection _selection = null!;
+    private AssemblyEditor? _editor;
+    private float _treeWidth = 0.19f, _viewWidth = 0.62f, _viewHeight = 0.54f, _narrowTree = 0.47f;
     private SceneNode? Selected => _selection.Primary;
     private FaceSelection? _face;
     private GizmoMode _tool = GizmoMode.Move;
@@ -88,11 +90,32 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
             _face = new FaceSelection(_sleeve, sleeve, 4);
         }
         _status = $"HEXA    /    3D       Scene inspector    /    {Device.Driver}    /    {Device.UploadCount} mesh uploads";
+        if (editor)
+        {
+            var parts = new List<AssemblyPart>
+            {
+                new(root, "Drive unit", 0), new(_body, "Housing", 1), new(_sleeve, "Sleeve", 1),
+                new(_fasteners, "Fasteners", 1)
+            };
+            for (int i = 0; i < Fasteners; i++)
+            {
+                parts.Add(new(_bolts[i].Parent!.Value, $"Station {i + 1:00}", 2));
+                parts.Add(new(_bolts[i], $"Bolt {i + 1:00}", 3));
+                parts.Add(new(_washers[i], $"Washer {i + 1:00}", 3));
+            }
+            _editor = new AssemblyEditor(_selection, parts.ToArray());
+            UpdateAssembly();
+        }
     }
 
     protected override bool Draw()
     {
         using var window = Ui.Window("Mesh gallery").FillViewport().Borderless().Draw();
+        if (_editor is { } linked)
+        {
+            DrawEditor(window, linked);
+            return false;
+        }
         window.Text(_status, Enamel);
         using (var row = window.Row())
         {
@@ -144,8 +167,45 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         return false;
     }
 
+    private void DrawEditor(Ui ui, AssemblyEditor linked)
+    {
+        bool narrow = ui.Available.X < 940;
+        using (var bar = ui.Row())
+        {
+            bar.Text("HEXA    /    Assembly editor");
+            bar.CheckBox("Ortho", ref _panel.Camera.Orthographic);
+            bar.Spacer();
+            if (bar.Button("Show all").Clicked()) linked.ShowAll();
+            if (bar.Button("Home").Clicked()) _panel.Camera = Home;
+        }
+        ui.WrappedText(narrow ? "Alt+drag selects    Ctrl toggles    Shift adds" :
+            "Drag to orbit    /    Shift+drag to pan    /    Alt+drag to select    /    Ctrl toggles    /    Shift adds    /    Esc cancels");
+        ui.Spacing();
+        if (narrow)
+        {
+            var stack = ui.Split("stack").Stacked().MinSizes(245, 200).Draw(ref _viewHeight);
+            using (var view = stack.First()) DrawModel(view, _scene);
+            using var bottom = stack.Second();
+            var panes = bottom.Split("details").Border().MinSizes(185, 210).Draw(ref _narrowTree);
+            using (var tree = panes.First()) linked.DrawTree(tree);
+            using var properties = panes.Second();
+            linked.DrawProperties(properties);
+        }
+        else
+        {
+            var panes = ui.Split("tree").Border().MinSizes(180, 720).Draw(ref _treeWidth);
+            using (var tree = panes.First()) linked.DrawTree(tree);
+            using var right = panes.Second();
+            var details = right.Split("details").Border().MinSizes(420, 260).Draw(ref _viewWidth);
+            using (var view = details.First()) DrawModel(view, _scene);
+            using var properties = details.Second();
+            linked.DrawProperties(properties);
+        }
+    }
+
     private void DrawModel(Ui ui, Scene scene)
     {
+        if (!ui.Visible) return;
         if (_face is { Current: false } || _face?.Node != Selected) _face = null;
         bool fitAll, fitSelected;
         using (var row = ui.Row())

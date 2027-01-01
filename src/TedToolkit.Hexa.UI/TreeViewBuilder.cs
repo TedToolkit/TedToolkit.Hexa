@@ -11,7 +11,7 @@ public readonly ref partial struct Ui
     public TreeViewBuilder TreeView(string id, TreeViewState state) => new(id, state);
 }
 
-/// <summary>Draws single-selection tree rows using stable integer keys.</summary>
+/// <summary>Draws tree rows using stable integer keys.</summary>
 public readonly struct TreeViewBuilder
 {
     private readonly string _id;
@@ -35,11 +35,28 @@ public readonly struct TreeViewBuilder
     /// <summary>Return true only when activating a different key. Expansion preserves selection.</summary>
     public bool Changed(scoped ref int? selected)
     {
+        var before = selected;
+        Submit(ref selected, null);
+        return before != selected;
+    }
+
+    /// <summary>Show application-owned membership and report any activated row, including a selected one.
+    /// The caller decides whether to replace, extend or toggle the set after submission.</summary>
+    public bool Activated(IReadOnlySet<int> selected, out int key)
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        int? hit = null;
+        Submit(ref hit, selected);
+        key = hit.GetValueOrDefault();
+        return hit.HasValue;
+    }
+
+    private void Submit(scoped ref int? selected, IReadOnlySet<int>? members)
+    {
         if (_state is null) throw new InvalidOperationException("Create a tree with Ui.TreeView(id, state).");
         _state.SubmittedCount = 0;
-        if (WindowScope.Hidden) return false;
+        if (WindowScope.Hidden) return;
         using var tree = ImGuiRaii.ID(_id);
-        var before = selected;
         int count = _state.VisibleCount;
         int reveal = _state.TakeReveal();
         float font = ImGui.GetFontSize();
@@ -58,7 +75,7 @@ public readonly struct TreeViewBuilder
             using var key = ImGuiRaii.ID(item.Key);
             var arrow = ImGui.GetCursorScreenPos() + new Vector2(item.Depth * indent, 0);
             if (row == reveal) ImGui.SetKeyboardFocusHere();
-            bool pressed = ImGui.Selectable("##row", selected == item.Key);
+            bool pressed = ImGui.Selectable("##row", members?.Contains(item.Key) ?? (selected == item.Key));
             if (row == reveal) ImGui.SetScrollHereY(0.5f);
             if (pressed)
             {
@@ -82,6 +99,5 @@ public readonly struct TreeViewBuilder
                 ImGuiP.RenderArrow(draw, arrow, color, open ? ImGuiDir.Down : ImGuiDir.Right);
             draw.AddText(arrow + textOffset, color, item.Label);
         }
-        return before != selected;
     }
 }
