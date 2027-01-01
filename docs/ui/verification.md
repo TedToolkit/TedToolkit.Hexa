@@ -25,6 +25,14 @@ fails the process. The tests cover the following paths.
 - Nested grids, weighted spans, wrapping and overlapping buttons. The test
   resizes by one pixel and clicks through a pointer-transparent text label.
 
+[TreeView checks](../../tests/TedToolkit.Hexa.UI.Checks/TreeViewChecks.cs)
+exercise duplicate captions, release after reorder, filtering, hidden
+parents and keyboard traversal. A reveal from a collapsed root must focus
+the last row of a 10,000-item tree. At 600 × 320 the checks require fewer
+than 40 submitted rows. Separate 1,024-frame zero-allocation checks cover
+the warmed tree and the entire model browser alternating wide and narrow
+layouts. These budgets exclude creating snapshots and editing filter text.
+
 A separate variable-size workload records first-use allocation, requires
 zero bytes on the next frame, then reserves capacity and checks the first
 reserved submission. It alternates 1 and 257 labels for 1,024 frames with

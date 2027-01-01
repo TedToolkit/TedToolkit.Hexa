@@ -53,6 +53,7 @@ static void Preferences(ref bool open, ref bool sync, ref int volume, Action sav
 | `OnChange(handler).Draw(value)` | Supply data last. Direct editors notify on change during the call. Layouts dispatch once when the root closes. |
 | `Clicked()`, `Changed(ref value)` | Get an answer on this line when subsequent declarations depend on it. This fixes the submitted prefix. |
 | `Key`, `VisibleRows` | Give changing items stable identity or enumerate only the visible portion of a fixed-height list. |
+| [`TreeView`](docs/ui/fluent.md#model-trees) | Navigate a clipped hierarchy, keep selection by key and reveal a part inside a collapsed assembly. |
 | `Submit()` | Explicitly finish a root layout for its size, a width override or a set of edits. Normally `using` handles this. |
 
 For an immediate decision, use `if (window.Button("Save").Clicked()) Save();`.
@@ -376,6 +377,12 @@ library works in an existing ImGui context without SDL3. The gallery defaults
 to native ImGui styling. To try the [optional semantic colors](docs/ui/fluent.md#optional-semantic-colors)
 and the sample's font and spacing preset,
 run `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --styled`.
+
+Run the [model browser](samples/TedToolkit.Hexa.UI.Gallery/Views/ModelTree.cs)
+with `dotnet run --project samples/TedToolkit.Hexa.UI.Gallery -c Release -- --tree --styled`.
+Select a sleeve, reverse the order and filter the list. **Reveal** locates
+the selected key. **Last bolt** jumps to the end of the initial 10,000-row tree.
+Add `--narrow` to stack the tree and the selection panel.
 
 The standalone preference pages show the same [ordinary drawing method](samples/TedToolkit.Hexa.UI.Gallery/Views/Preferences.cs)
 with two palettes. Run the gallery with `--jade` or `--indigo`. Add `--narrow`

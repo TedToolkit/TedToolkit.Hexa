@@ -74,6 +74,60 @@ proportion, with a four-pixel floor per child. If even those children and
 a divider cannot fit, both scopes are hidden. Assign the initial fraction
 again to reset the split.
 
+## Model trees
+
+Use `Tree(label)` to enter a native tree node. For a searchable or
+reorderable hierarchy, keep one `TreeViewState` per browser. Supply the
+items in depth-first order, with each parent immediately before its
+subtree. Roots start at zero. A depth increase of one opens a child level.
+Every item needs a unique integer key and a single-line caption. Captions
+can repeat. The application owns the keys, the view state and the selection.
+
+```csharp
+private readonly TreeViewState _parts = new();
+private int? _selected;
+
+void Load()
+{
+    _parts.SetItems([
+        new(10, "Drive A"), new(11, "Bolt", 1),
+        new(20, "Drive B"), new(21, "Bolt", 1)
+    ]);
+    _parts.SetExpanded(10, true);
+    _parts.SetExpanded(20, true);
+}
+
+void DrawParts(Ui ui)
+{
+    if (ui.Button("Reveal").Clicked() && _selected is int key)
+        _parts.Reveal(key);
+    using var list = ui.Child().Draw();
+    list.TreeView("parts", _parts).Draw(ref _selected);
+}
+```
+
+Use `Changed(ref _selected)` in place of `Draw(ref _selected)` to act
+immediately when another key is selected. A click on the disclosure arrow
+only toggles the group. A click on the label selects it. Enable
+`ImGuiConfigFlags.NavEnableKeyboard` in a custom host. The SDL3 host already
+enables it. Up and Down move focus. Right opens a group or enters its first
+child. Left closes a group or returns to its parent. Enter and Space select.
+
+Call `SetItems` when data, ordering or filtering changes. It copies and
+indexes the snapshot and retains expansion for surviving keys. Keep the
+ancestors of matching rows. Selection survives a collapse or a missing
+key. If the model permanently deletes the object, clear the selection
+in the application. For a temporary filter, keep the key, restore the
+matching snapshot and call `Reveal(key)`. It returns false for absent keys.
+For a present key it expands ancestors and schedules focus and scrolling
+on the next visible draw, without changing selection.
+
+Use a dedicated child for independent scrolling. `VisibleCount` counts
+the expanded rows. `SubmittedCount` counts the rows drawn or requested
+for navigation in the last submission. A snapshot replacement allocates
+storage proportional to item count. Changes to expansion rebuild the
+row index once. Stable frames reuse it and submit only clipped ranges.
+
 ## Windows, cells and chaining
 
 A window or child owns the matching native
