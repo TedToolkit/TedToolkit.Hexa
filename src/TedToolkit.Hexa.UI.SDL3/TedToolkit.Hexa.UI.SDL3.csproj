@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
+  <PropertyGroup>
+    <TargetFrameworks>net7.0;net8.0;net9.0</TargetFrameworks>
+    <Title>TedToolkit.Hexa.UI.SDL3</Title>
+    <Description>An optional SDL3 desktop window and demand-driven event loop for Hexa.NET.ImGui.</Description>
+    <PackageTags>hexa;imgui;sdl3</PackageTags>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <PackageReference Include="Hexa.NET.ImGui.Backends.SDL3" />
+    <PackageReference Include="Hexa.NET.SDL3" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
+
+  <PropertyGroup>
+    <TargetFrameworks>net7.0;net8.0;net9.0</TargetFrameworks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Title>TedToolkit.Hexa.UI.Styles</Title>
+    <Description>Optional semantic buttons, headings and captions for TedToolkit.Hexa.UI controls and deferred rows.</Description>
+    <PackageTags>hexa;imgui;immediate-mode;styles;colors</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+  </ItemGroup>
+</Project>

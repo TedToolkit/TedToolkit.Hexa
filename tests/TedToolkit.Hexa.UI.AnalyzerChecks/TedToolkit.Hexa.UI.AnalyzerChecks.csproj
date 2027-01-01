@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Generator/TedToolkit.Hexa.UI.Generator.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.CodeFixes/TedToolkit.Hexa.UI.CodeFixes.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

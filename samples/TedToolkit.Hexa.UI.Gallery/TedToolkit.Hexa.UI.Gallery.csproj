@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../src/TedToolkit.Hexa.UI.Generator/UseGenerator.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="GalleryTheme.json" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Motion/TedToolkit.Hexa.UI.Motion.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.RichText/TedToolkit.Hexa.UI.RichText.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Themes/TedToolkit.Hexa.UI.Themes.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.SDL3/TedToolkit.Hexa.UI.SDL3.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Markdown/TedToolkit.Hexa.UI.Markdown.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Viewport/TedToolkit.Hexa.UI.Viewport.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Update="Studio/*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

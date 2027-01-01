@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
+  <PropertyGroup>
+    <TargetFrameworks>net8.0;net9.0</TargetFrameworks>
+    <Title>TedToolkit.Hexa.UI.Markdown</Title>
+    <Description>An optional cached Markdown view with syntax highlighting for TedToolkit.Hexa.UI.</Description>
+    <PackageTags>hexa;imgui;markdown</PackageTags>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <PackageReference Include="ktsu.ImGui.Markdown" />
+    <PackageReference Include="ktsu.ImGui.SyntaxHighlighting" />
+  </ItemGroup>
+</Project>

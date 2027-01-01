@@ -1,0 +1,10 @@
+<Project>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../TedToolkit.Hexa.UI.CodeFixes/TedToolkit.Hexa.UI.CodeFixes.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)TedToolkit.Hexa.UI.Generator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)bin/$(Configuration)/netstandard2.0/TedToolkit.RoslynHelper.dll" />
+    <Analyzer Include="$(MSBuildThisFileDirectory)bin/$(Configuration)/netstandard2.0/ZString.dll" />
+  </ItemGroup>
+</Project>

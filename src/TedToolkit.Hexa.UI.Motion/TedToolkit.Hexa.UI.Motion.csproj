@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="NugetPackage.props" Sdk="TedToolkit.Build.Sdk" />
+  <PropertyGroup>
+    <TargetFrameworks>net7.0;net8.0;net9.0</TargetFrameworks>
+    <Title>TedToolkit.Hexa.UI.Motion</Title>
+    <Description>Easing, retargetable motion, page transitions and timed notifications for TedToolkit.Hexa.UI.</Description>
+    <PackageTags>hexa;imgui;motion</PackageTags>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+  </ItemGroup>
+</Project>

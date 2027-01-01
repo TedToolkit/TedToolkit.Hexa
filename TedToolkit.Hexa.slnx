@@ -1,0 +1,47 @@
+<Solution>
+  <Folder Name="/SolutionItems/">
+    <File Path=".github/workflows/build.yml" />
+    <File Path=".gitignore" />
+    <File Path="README.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/TedToolkit.Hexa.Rendering.Benchmark/TedToolkit.Hexa.Rendering.Benchmark.csproj" />
+    <Project Path="benchmarks/TedToolkit.Hexa.Rendering.Visibility.Benchmark/TedToolkit.Hexa.Rendering.Visibility.Benchmark.csproj" />
+    <Project Path="benchmarks/TedToolkit.Hexa.UI.Benchmark/TedToolkit.Hexa.UI.Benchmark.csproj" />
+    <Project Path="benchmarks/TedToolkit.Hexa.Raii.Benchmark/TedToolkit.Hexa.Raii.Benchmark.csproj" />
+  </Folder>
+  <Folder Name="/build/">
+    <Project Path="build/TedToolkit.Hexa.Raii.Generator/TedToolkit.Hexa.Raii.Generator.csproj">
+      <Build Project="false" />
+    </Project>
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/TedToolkit.Hexa.Raii.Console/TedToolkit.Hexa.Raii.Console.csproj" />
+    <Project Path="samples/TedToolkit.Hexa.UI.Gallery/TedToolkit.Hexa.UI.Gallery.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/TedToolkit.Hexa.Rendering/TedToolkit.Hexa.Rendering.csproj" />
+    <Project Path="src/TedToolkit.Hexa.Rendering.SDL3/TedToolkit.Hexa.Rendering.SDL3.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.Viewport/TedToolkit.Hexa.UI.Viewport.csproj" />
+    <Project Path="src/TedToolkit.Hexa.Raii.ImGui/TedToolkit.Hexa.Raii.ImGui.csproj" />
+    <Project Path="src/TedToolkit.Hexa.Raii.ImNodes/TedToolkit.Hexa.Raii.ImNodes.csproj" />
+    <Project Path="src/TedToolkit.Hexa.Raii.ImPlot/TedToolkit.Hexa.Raii.ImPlot.csproj" />
+    <Project Path="src/TedToolkit.Hexa.Raii.ImPlot3D/TedToolkit.Hexa.Raii.ImPlot3D.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.CodeFixes/TedToolkit.Hexa.UI.CodeFixes.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.Generator/TedToolkit.Hexa.UI.Generator.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.Markdown/TedToolkit.Hexa.UI.Markdown.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.Motion/TedToolkit.Hexa.UI.Motion.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.RichText/TedToolkit.Hexa.UI.RichText.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.SDL3/TedToolkit.Hexa.UI.SDL3.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj" />
+    <Project Path="src/TedToolkit.Hexa.UI.Themes/TedToolkit.Hexa.UI.Themes.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TedToolkit.Hexa.Rendering.Checks/TedToolkit.Hexa.Rendering.Checks.csproj" />
+    <Project Path="tests/TedToolkit.Hexa.UI.AnalyzerChecks/TedToolkit.Hexa.UI.AnalyzerChecks.csproj" />
+    <Project Path="tests/TedToolkit.Hexa.UI.Checks/TedToolkit.Hexa.UI.Checks.csproj" />
+  </Folder>
+</Solution>

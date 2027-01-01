@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../src/TedToolkit.Hexa.UI.Generator/UseGenerator.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../benchmarks/TedToolkit.Hexa.UI.Benchmark/StreamScenes.cs" Link="StreamScenes.cs" />
+    <Compile Include="../../benchmarks/TedToolkit.Hexa.UI.Benchmark/CaptionScenes.cs" Link="CaptionScenes.cs" />
+    <Compile Include="../../benchmarks/TedToolkit.Hexa.UI.Benchmark/CostScenes.cs" Link="CostScenes.cs" />
+    <Compile Include="../../samples/TedToolkit.Hexa.UI.Gallery/Views/*.cs" Link="Views/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI/TedToolkit.Hexa.UI.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Motion/TedToolkit.Hexa.UI.Motion.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.RichText/TedToolkit.Hexa.UI.RichText.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Styles/TedToolkit.Hexa.UI.Styles.csproj" />
+    <ProjectReference Include="../../src/TedToolkit.Hexa.UI.Themes/TedToolkit.Hexa.UI.Themes.csproj" />
+  </ItemGroup>
+</Project>

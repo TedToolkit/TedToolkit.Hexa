@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/TedToolkit.Hexa.Rendering.SDL3/TedToolkit.Hexa.Rendering.SDL3.csproj" />
+    <Compile Include="../../samples/TedToolkit.Hexa.UI.Gallery/TurnedPart.cs" Link="TurnedPart.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../samples/TedToolkit.Hexa.UI.Gallery/Studio/*" Link="Studio/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
