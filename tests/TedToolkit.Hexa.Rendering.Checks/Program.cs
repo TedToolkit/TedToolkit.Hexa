@@ -15,6 +15,7 @@ var device = new object();
 StorageChecks.Run(device, triangle, indices);
 MaterialChecks.Run(device, triangle, indices);
 FrustumChecks.Run(device);
+CameraChecks.Run(device, triangle, indices);
 VerifyHierarchy(device, triangle, indices);
 VerifyUpdates(device, triangle, indices);
 using var body = new TestMesh(device);

@@ -114,7 +114,19 @@ draws and still participates in the ImGui frame. The existing event loop
 sleeps when idle. Use `RequestFrame()` to wake it when a worker has queued
 a new model for the render thread.
 
-Drag to orbit and scroll to zoom. The right-handed camera has Y up and
+Drag to orbit, Shift+left-drag to pan and scroll to zoom. The gesture
+uses the modifier at press time. Pan and orbit drags suppress selection.
+**Fit all** frames every shown part, including parts outside the current
+frustum. **Fit selected** frames one occurrence and its shown descendants.
+Both keep the orientation and projection and reuse existing mesh uploads.
+
+Use `camera.Fit(scene, aspect)` or `camera.Fit(scene, aspect, node)` before
+opening the render frame. Pass the panel's physical width divided by height.
+An empty or unavailable selection returns false and leaves the camera alone.
+For custom hosts, `camera.Pan(delta, extent)` uses screen coordinates with
+positive Y down. Supply the delta and extent in the same pixel units.
+
+The right-handed camera has Y up and
 looks at its target from positive Z at zero rotation. A shorter-axis field
 of view preserves framing as a window becomes narrow. Set
 `panel.Camera.Orthographic` for parallel projection. Use `.Size(width, height)`

@@ -122,7 +122,7 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         using (var row = window.Row())
         {
             row.CheckBox("IBL", ref _ibl);
-            row.Text("Click to select    /    Drag to orbit    /    Scroll to zoom");
+            row.Text("Click to select   /   Drag to orbit   /   Shift+drag to pan   /   Scroll to zoom");
         }
         if (!_assembly) UpdateAssembly();
         var scene = _assembly ? _field ??= CreateField(_bolts[0].Mesh!) : _scene;
@@ -132,10 +132,22 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
 
     private void DrawModel(Ui ui, Scene scene)
     {
+        bool fitAll, fitSelected;
+        using (var row = ui.Row())
+        {
+            fitAll = row.Button("Fit all").Clicked();
+            fitSelected = row.Button("Fit selected").Disabled(_selected is not { IsVisible: true }).Clicked();
+        }
         var size = ui.Available;
+        size.Y -= 2 * ui.LineHeight;
+        if ((fitAll || fitSelected) && size.X > 0 && size.Y > 0)
+        {
+            var pixels = size * global::Hexa.NET.ImGui.ImGui.GetIO().DisplayFramebufferScale;
+            _panel.Camera.Fit(scene, pixels.X / pixels.Y, fitSelected ? _selected : null);
+        }
         long before = _panel.InstanceBytes;
         using (var view = ui.Viewport(_panel).Environment(_ibl ? _studio : null)
-            .Size(size.X, size.Y - 2 * ui.LineHeight).Culling(_culling)
+            .Size(size.X, size.Y).Culling(_culling)
             .Background(Canvas).Supersample(_smooth).Draw())
         {
             if (_physical || _assembly) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));

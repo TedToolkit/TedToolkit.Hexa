@@ -11,13 +11,13 @@ public sealed class Viewport : IDisposable
     private static int _next;
     private readonly int _identity = Interlocked.Increment(ref _next);
     private readonly GpuTarget _target;
-    private bool _pressed, _dragged;
+    private ViewportGesture _gesture;
     private int _lastFrame = -1;
 
     /// <summary>Create a panel for the current GPU window.</summary>
     public Viewport(GpuDevice device) => _target = device.CreateTarget();
 
-    /// <summary>Editable camera. Drag the panel to orbit and scroll to zoom.</summary>
+    /// <summary>Editable camera. Drag to orbit, Shift+drag to pan and scroll to zoom.</summary>
     public OrbitCamera Camera = new();
 
     /// <summary>Actual GPU scene passes including the first visible frame.</summary>
@@ -53,30 +53,18 @@ public sealed class Viewport : IDisposable
         if (extent.X <= 0 || extent.Y <= 0) return default;
         var frame = ImGui.GetFrameCount();
         if (_lastFrame == frame) throw new InvalidOperationException("Use one viewport per visible panel.");
-        if (frame != _lastFrame + 1) _pressed = false;
+        if (frame != _lastFrame + 1) _gesture = default;
         _lastFrame = frame;
         ImGui.PushID(_identity);
         try { ImGui.InvisibleButton("##mesh", extent); }
         finally { ImGui.PopID(); }
-        if (!ImGui.IsItemVisible()) { _pressed = false; return default; }
+        if (!ImGui.IsItemVisible()) { _gesture = default; return default; }
 
         var io = ImGui.GetIO();
-        const float zoomStep = 0.12f;
-        var drag = ImGui.IsItemActive() && ImGui.IsMouseDragging(ImGuiMouseButton.Left);
-        var wheel = ImGui.IsItemHovered() ? io.MouseWheel : 0;
-        if (drag || wheel != 0)
-        {
-            var rotation = drag ? -io.MouseDelta * (MathF.PI / extent.Y) : Vector2.Zero;
-            Camera.Orbit(rotation, wheel * zoomStep);
-        }
-
+        var click = _gesture.Update(ref Camera, extent);
         var pixels = extent * io.DisplayFramebufferScale * samples;
         var width = Math.Max(1, (int)MathF.Round(pixels.X));
         var height = Math.Max(1, (int)MathF.Round(pixels.Y));
-        if (ImGui.IsItemActivated()) { _pressed = true; _dragged = false; }
-        _dragged |= drag;
-        var click = _pressed && !_dragged && ImGui.IsMouseReleased(ImGuiMouseButton.Left);
-        if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) _pressed = false;
         var pointer = ImGui.IsItemHovered()
             ? new PanelPointer((io.MousePos - ImGui.GetItemRectMin()) / extent, click, pixels.Y / extent.Y)
             : new PanelPointer(new Vector2(-1), false, pixels.Y / extent.Y);
