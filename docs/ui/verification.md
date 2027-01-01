@@ -33,6 +33,16 @@ than 40 submitted rows. Separate 1,024-frame zero-allocation checks cover
 the warmed tree and the entire model browser alternating wide and narrow
 layouts. These budgets exclude creating snapshots and editing filter text.
 
+[Variable-row checks](../../tests/TedToolkit.Hexa.UI.Checks/VariableRowChecks.cs)
+track a message by key and screen coordinate through prepend, removal,
+remeasurement, width and font-scale changes. They also check end following
+and early exit. Each 10,000-entry run measures only the enumeration and
+wrapped text submission in a 300 × 320 window at 1.5× font scale. The warm
+case, alternating prebuilt tail strings and alternating widths have separate
+timings. The zero-byte managed budget applies to each case. Timings exclude
+snapshot creation, editing, explicit invalidation, Markdown parsing, native
+frame setup and GPU work. CI imposes no timing threshold.
+
 [Property grid checks](../../tests/TedToolkit.Hexa.UI.Checks/PropertyGridChecks.cs)
 exercise object switches during a press, Tab navigation, enum selection,
 numeric bounds, a Z-axis drag, read-only rows, invalid input, cancellation

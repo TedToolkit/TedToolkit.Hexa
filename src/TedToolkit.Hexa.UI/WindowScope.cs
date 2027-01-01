@@ -142,6 +142,9 @@ public readonly ref struct WindowScope
 
     /// <inheritdoc cref="Ui.VisibleRows"/>
     public VisibleRows VisibleRows(int count, float rowHeight) => Content.VisibleRows(count, rowHeight);
+    /// <inheritdoc cref="Ui.VariableRows"/>
+    public VariableRows VariableRows(VariableRowIndex index, bool followEnd = false, int overscan = 2) =>
+        Content.VariableRows(index, followEnd, overscan);
 
     /// <inheritdoc cref="Ui.Table"/>
     public ImGuiRaii.TableDisposable0 Table(string id, int columns, ImGuiTableFlags flags = default) => Content.Table(id, columns, flags);
