@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)] [string] $Output,
     [string] $CandidateDirectory = "$PSScriptRoot/TedToolkit.Hexa.Rendering.Benchmark/bin/Release/net11.0",
     [ValidateRange(1, 100)] [int] $Rounds = 7,
+    [switch] $Replay,
     [long] $Affinity = 0
 )
 $ErrorActionPreference = 'Stop'
@@ -28,12 +29,18 @@ if ($Affinity) {
     $original = $process.ProcessorAffinity
     $process.ProcessorAffinity = $Affinity
 }
+$modes = 'transform-changing', 'transform-culled', 'position-changing'
+$protocols = 'paired', 'separate'
+if ($Replay) {
+    $modes += 'position-culled', 'transform-offset', 'transform-partial', 'transform-hidden'
+    $protocols = @('paired')
+}
 try {
     'version,round,protocol,workload,order,total_us,writes_us,resolve_us,replay_us,allocated_bytes' |
         Set-Content -LiteralPath $Output -Encoding utf8
     for ($round = 1; $round -le $Rounds; ++$round) {
-        foreach ($mode in 'transform-changing', 'transform-culled', 'position-changing') {
-            foreach ($protocol in 'paired', 'separate') {
+        foreach ($mode in $modes) {
+            foreach ($protocol in $protocols) {
                 $options = @("--$mode")
                 if ($protocol -eq 'paired') { $options += '--paired' }
                 foreach ($index in 0, 1) {

@@ -84,6 +84,7 @@ public sealed partial class Scene
         return new(node.Position, basis.Rotation, basis.Scale);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     internal void SetPosition(int index, Vector3 position)
     {
         ref var node = ref _slots[index];
@@ -141,6 +142,14 @@ public sealed partial class Scene
             b.Z.X, b.Z.Y, b.Z.Z, 0, p.X, p.Y, p.Z, 1);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal Vector3 WorldCenter(int index, Vector3 local)
+    {
+        ref readonly var node = ref _slots[index];
+        if (local == Vector3.Zero) return node.WorldPosition;
+        return (node.WorldBasis ? Axes(index).Apply(local) : local) + node.WorldPosition;
+    }
+
     internal Bounds WorldBounds(int index, in Bounds box)
     {
         ref readonly var node = ref _slots[index];
@@ -190,8 +199,19 @@ public sealed partial class Scene
     // No edited node has children, so each parent is already resolved.
     private void ComposeLeaves(ReadOnlySpan<int> slots)
     {
-        if (_basisDirty) CompactPages();
-        var dense = _basisDirty && Vector.IsHardwareAccelerated ? _dense : null;
+        if (!_basisDirty)
+        {
+            foreach (int index in slots)
+            {
+                ref var node = ref _slots[index];
+                if (node.Parent == 0) node.WorldPosition = node.Position;
+                else Compose(index, ref node, _slots[node.Parent]);
+                FinishPose(index);
+            }
+            return;
+        }
+        CompactPages();
+        var dense = Vector.IsHardwareAccelerated ? _dense : null;
         int i = 0;
         while (i < slots.Length)
         {

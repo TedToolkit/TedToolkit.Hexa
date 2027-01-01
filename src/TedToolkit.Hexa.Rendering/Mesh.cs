@@ -19,6 +19,14 @@ public readonly record struct Vertex(Vector3 Position, Vector3 Normal);
 public abstract class Mesh : IDisposable
 {
     private Bounds _box = Bounds.Empty;
+    internal Vector3 Center { get; private set; }
+
+    private void SetBox(in Bounds box)
+    {
+        _box = box;
+        Center = (box.Min + box.Max) * 0.5f;
+    }
+
     internal ref readonly Bounds Box => ref _box;
     internal bool HasBounds => _box.Min.X <= _box.Max.X;
 
@@ -28,7 +36,7 @@ public abstract class Mesh : IDisposable
         var box = Bounds.Empty;
         foreach (ref readonly var vertex in vertices)
             box = box.Union(new Bounds(vertex.Position, vertex.Position));
-        _box = box;
+        SetBox(box);
     }
 
     internal TriangleIndex? PickData { get; private set; }
@@ -43,7 +51,7 @@ public abstract class Mesh : IDisposable
     protected void EnablePicking(ReadOnlySpan<Vertex> vertices, ReadOnlySpan<uint> indices)
     {
         PickData = new TriangleIndex(vertices, indices);
-        _box = PickData.Box;
+        SetBox(PickData.Box);
     }
 
     internal object Owner { get; }

@@ -343,7 +343,9 @@ public sealed partial class Scene
         if ((!_pendingGeometry || !_hasOtherEdits) && _pending.Count >= BulkThreshold)
         {
             var slots = CollectionsMarshal.AsSpan(_pending);
-            if (_pendingGeometry) OrderPoses(slots);
+            // Translation-only batches do not gather four sibling bases.
+            // Preserve input order and let the GPU scatter the unique offsets.
+            if (_pendingGeometry && _basisDirty) OrderPoses(slots);
             PublishBatch(slots);
             _hasOtherEdits = _basisDirty = _pendingGeometry = false;
             _pending.Clear();

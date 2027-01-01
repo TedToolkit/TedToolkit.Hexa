@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.Intrinsics;
+using System.Runtime.CompilerServices;
 
 namespace TedToolkit.Hexa.Rendering;
 
@@ -29,6 +30,15 @@ internal readonly struct Frustum
         Vector128.Create(w + x, w - x, w + y, w - y);
 
     internal enum Relation : byte { Outside, Boundary, Inside }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool Contains(Vector3 point)
+    {
+        var sides = (_x * point.X + _y * point.Y) + (_z * point.Z + _w);
+        var p = new Vector4(point, 1);
+        return Vector128.GreaterThanOrEqualAll(sides, Vector128<float>.Zero) &&
+            Vector4.Dot(_near, p) >= 0 && Vector4.Dot(_far, p) >= 0;
+    }
 
     internal Relation Classify(in Bounds box)
     {
@@ -105,12 +115,16 @@ public abstract partial class RenderTarget
     /// <summary>Shown occurrences rejected by this panel's camera.</summary>
     public int CulledParts { get; private set; }
 
-    private bool InView(Scene scene, int index, in Scene.Slot node, in Frustum frustum)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private bool InView(Scene scene, int index, in Scene.Slot node, in Frustum frustum, bool retained = false)
     {
         if (!_culling || node.Mesh is not { HasBounds: true } mesh) return true;
         _visits++;
         _leaves++;
-        return scene.Intersects(index, mesh.Box, frustum);
+        // The box center in the frustum proves intersection. A point outside
+        // it proves nothing. Hidden objects go directly to the full box test.
+        return (retained && frustum.Contains(scene.WorldCenter(index, mesh.Center))) ||
+            scene.Intersects(index, mesh.Box, frustum);
     }
 
     private void MoveCamera(Scene scene, in Frustum current)

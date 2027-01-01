@@ -8,6 +8,7 @@
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/TedToolkit.Hexa.Rendering.Benchmark/TedToolkit.Hexa.Rendering.Benchmark.csproj" />
+    <Project Path="benchmarks/TedToolkit.Hexa.Rendering.Visibility.Benchmark/TedToolkit.Hexa.Rendering.Visibility.Benchmark.csproj" />
     <Project Path="benchmarks/TedToolkit.Hexa.UI.Benchmark/TedToolkit.Hexa.UI.Benchmark.csproj" />
     <Project Path="benchmarks/TedToolkit.Hexa.Raii.Benchmark/TedToolkit.Hexa.Raii.Benchmark.csproj" />
   </Folder>

@@ -11,17 +11,21 @@ internal static partial class AssemblyCost
     internal static bool IsSelection(string option) => option is "--material-changing" or
         "--position-changing" or "--transform-changing" or "--transform-culled";
 
+    internal static bool IsReplayControl(string option) => option is
+        "--position-culled" or "--transform-offset" or "--transform-hidden" or "--transform-partial";
+
     internal static void ChangingSelection(string option, GpuDevice? device = null, bool compare = false, bool paired = false)
     {
         const int selections = 32;
-        bool material = option == "--material-changing", translation = option == "--position-changing";
-        bool cull = option == "--transform-culled";
+        bool material = option == "--material-changing", translation = option is "--position-changing" or "--position-culled";
+        bool cull = option == "--transform-culled" || IsReplayControl(option);
         int editBytes = (material ? 2 : translation ? 1 : 4) * 4 * sizeof(float);
         int samples = device is null || material ? 11 : 7;
         int warmCycles = device is null || material ? 8 : 2;
         Console.WriteLine(option);
         object owner = new();
-        using Mesh mesh = device is null ? new Triangle(owner) : device.CreateMesh(Vertices, [0, 1, 2], pickable: false);
+        bool offset = option == "--transform-offset";
+        using Mesh mesh = device is null ? new Triangle(owner, offset) : device.CreateMesh(Vertices, [0, 1, 2], pickable: false);
         foreach (bool sorted in new[] { true, false })
         {
             using RenderTarget target = device is null ? new Recorder(owner) : device.CreateTarget();
@@ -53,10 +57,15 @@ internal static partial class AssemblyCost
             const int rows = Parts / Columns;
             var camera = Matrix4x4.CreateTranslation(-(Columns - 1) / 2f, -(rows - 1) / 2f, 0.5f) *
                 Matrix4x4.CreateScale(2f / Columns, 2f / rows, 1);
+            // Use a Z-offset mesh whose local box misses the pivot. Match its
+            // projected depth to the primary case, including the first frame.
+            if (offset) camera.M43 -= Triangle.Depth;
+            if (option == "--transform-hidden") camera.M41 -= 3;
+            if (option == "--transform-partial") camera.M41 -= 1;
             Draw(target, scene, camera, culling: cull);
             if (paired)
             {
-                Paired(scene, target, camera, frames, rotations, partScale, translation, cull);
+                Paired(scene, target, camera, frames, rotations, partScale, translation, cull, option);
                 return;
             }
             device?.WaitIdle();
@@ -157,9 +166,19 @@ internal static partial class AssemblyCost
     // Alternate on the same warmed scene. Each order sees all eight phases of
     // the 256-step animation, and starts half of the pairs.
     private static void Paired(Scene scene, RenderTarget target, Matrix4x4 camera,
-        Picked[][] shuffled, Quaternion[] rotations, Vector3 scale, bool translation, bool cull)
+        Picked[][] shuffled, Quaternion[] rotations, Vector3 scale, bool translation, bool cull, string option)
     {
         const int pairs = 16;
+        int expected = option switch
+        {
+            "--transform-hidden" => 0,
+            "--transform-partial" => Parts / 2,
+            _ => Parts,
+        };
+        var visits = new int[shuffled.Length];
+        for (int i = 0; i < visits.Length; ++i)
+            visits[i] = expected == Parts ? Visible : expected == 0 ? 0 :
+                shuffled[i].Count(p => p.Index % Columns >= Columns / 2);
         var ordered = Array.ConvertAll(shuffled, static frame => frame.OrderBy(p => p.Index).ToArray());
         var timings = new double[2, 4, pairs];
         int phase = 0;
@@ -176,6 +195,7 @@ internal static partial class AssemblyCost
                 long initial = GC.GetAllocatedBytesForCurrentThread(), storage = scene.StorageBytes;
                 long writes = 0, resolve = 0;
                 long start = Stopwatch.GetTimestamp();
+                int frameIndex = 0;
                 foreach (var frame in frames)
                 {
                     ++phase;
@@ -191,7 +211,7 @@ internal static partial class AssemblyCost
                     resolve += Stopwatch.GetTimestamp() - end;
                     writes += end - begin;
                     Draw(target, scene, camera, culling: cull);
-                    if (target.CommandsVisited != Visible || target.VisibleParts != Parts ||
+                    if (target.CommandsVisited != visits[frameIndex++] || target.VisibleParts != expected ||
                         target.BoundsVisited != (cull ? Visible : 0))
                         throw new InvalidOperationException("Unexpected pose replay.");
                 }

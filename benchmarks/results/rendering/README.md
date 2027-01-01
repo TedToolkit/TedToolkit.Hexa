@@ -1,6 +1,8 @@
 # Assembly benchmark records
 
-These files are process results, with one row per workload and order.
+The comparison files contain process results, with one row per workload
+and order. [Visibility kernels](visibility.csv) holds 15 samples of four
+isolated CPU loops from one process.
 All runs used a Windows x64 Intel Core i7-14700HX machine, .NET 11
 Release and process affinity mask `0xFFFC` except for the explicitly
 pinned `0xC0` run. Wall times are local
@@ -13,6 +15,8 @@ observations. Compare runs within one file.
 | [Changing poses](poses.csv) | `b75e9c2` | Candidate in the commit introducing this CSV | 5 CPU, 3 per GPU driver |
 | [Pose SIMD, original affinity](pose-simd-wide.csv) | `cf11710` | Candidate in this CSV's commit | 5 per protocol |
 | [Pose SIMD, pinned to two logical CPUs](pose-simd.csv) | `cf11710` | Candidate in this CSV's commit | 7 per protocol |
+| [Pose replay](replay.csv) | `4733cb1` | Candidate in this CSV's commit | 5 paired |
+| [Pose replay repeat](replay-repeat.csv) | `4733cb1` | Same candidate | 5 paired |
 
 For each case, take the median of the reported process times in
 microseconds. An order penalty divides the shuffled median by the ordered
@@ -21,6 +25,12 @@ rendering without instance changes. Blank fields are unmeasured. GPU
 completion times include a wait once per group of 32 frames.
 
 ## Reproduce
+
+For the replay and visibility files see the [commands and results](../../../docs/ui/poses.md#command-replay-and-visibility).
+The replay comparison uses the same paired protocol as the SIMD files,
+including during the high variance first run. Preserve both runs when
+comparing workloads. The [summary script](../../summarize-replay.ps1)
+reports medians of matched ratios. Replay times are CPU wall times in microseconds.
 
 For the SIMD files, use the [comparison script](../../compare-poses.ps1)
 and the [paired and separate protocols](../../../docs/ui/poses.md#comparing-dense-pose-updates).

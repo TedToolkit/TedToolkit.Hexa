@@ -28,8 +28,9 @@ walk or membership recount is needed. Parent edits, removals and mixed
 edits keep the general hierarchy path. The spatial index refits pending
 bounds when a query or camera traversal needs it.
 
-For at least 256 edits and at most one 64-bit word per changed slot,
-a reusable bitset orders scattered slots before composition and replay.
+For batches with linear changes, at least 256 edits and at most one
+64-bit word per changed slot, a reusable bitset orders scattered slots
+before composition and replay. Pure translations retain input order.
 An already ordered queue skips the bitset pass. A more sparse queue
 uses its original order to bound work by the number of edits. For
 100,000 reserved parts the bitset costs 12,504 bytes on first qualifying
@@ -265,3 +266,171 @@ two of seven processes exceeded 10%. Both the individual results and
 the aggregate ratio are included. Treat 10% as a performance target,
 not a per-frame guarantee. CI guards allocations and work counts without
 a wall-clock gate on shared machines.
+
+## Command replay and visibility
+
+The previous 58% was 225.93 µs of a 390.02 µs CPU frame with a fixed
+frustum. That timer starts after the world matrices have been resolved.
+It includes command lookup and updates, mesh eligibility, world bounds,
+plane tests, the rest of panel submission and timing overhead. All
+4,096 changed occurrences were still visible. In that run replay with
+culling disabled took 106.03 µs. Subtracting these two medians is only
+an estimate of the extra work. Neither timer measures GPU execution.
+
+### How a changed command is found
+
+A snapshot checks whether the visible commands have consecutive scene
+slots in draw order. In that case the panel remembers the first slot
+and subtracts it from each changed slot. It keeps the ordinary location
+table valid. Adding or removing a visible occurrence, moving a command
+into a vacated position or repacking a selection invalidates the shortcut.
+A replay refreshes its borrowed command span after a visibility transition
+because a newly visible mesh may have grown the list. Final equality
+checks still suppress uploads for edits that cancel each other out.
+
+### Why translations used to pay for order
+
+The previous 16.3% was the median within-process gap across five runs.
+Scattered writes touch many cache lines. The old implementation also
+cleared, filled and traversed a bitset to order large shuffled batches.
+Ordered input skipped that work. In the previous run the resolve phase
+alone took 23.63 µs shuffled versus 17.73 µs ordered.
+
+Translation-only leaf updates now keep input order. A root occurrence
+can copy its local position directly to the world position. Children
+still use their parent's basis and translation. No basis rows have to
+be gathered for the four-lane kernel. The GPU can scatter unique offsets
+in any order. When a compact update covers the whole instance group, the
+backend copies one complete range without sorting the offsets. A repeated
+write, a stale panel and a batch with membership changes retain the usual
+coalescing and validation rules.
+
+### Accepting a visible box early
+
+Each mesh retains its local box center. For a previously visible
+occurrence in a pose batch, the panel transforms the center, or uses
+the world position directly when the local center is zero. If the
+point lies inside all six planes, the box intersects the frustum.
+Otherwise the full conservative box test runs. This fallback is
+essential for boxes straddling a plane. Previously hidden occurrences
+skip the point test. Camera movement still uses the shared spatial
+index. No extra per-node visibility history is required.
+
+The checks cover an off-center box moving outside while its pivot stays
+inside, an intersecting box with its center outside, swapped commands,
+a newly populated empty buffer, and a shuffled full GPU transfer.
+The paired benchmark additionally checks the expected visible count,
+command count, bounds tests, world updates, snapshots, storage and
+steady calling-thread allocations on every measured block.
+
+### Reproduction
+
+Build the same benchmark in a detached worktree at `4733cb1` and in
+the current checkout. The comparison uses Windows x64, .NET 11 Release,
+an Intel Core i7-14700HX and affinity `0xFFFC`. Both runs use the paired
+protocol above and alternate the launch order of the renderers. Each
+process replays 32 selections of 4,096 unique parts from 100,000. Camera
+motion, presentation and GPU work are outside this CPU benchmark.
+
+```powershell
+$bench = 'benchmarks/TedToolkit.Hexa.Rendering.Benchmark'
+git worktree add --detach ../Hexa-replay-reference 4733cb1
+dotnet build "../Hexa-replay-reference/$bench" -c Release
+dotnet build $bench -c Release
+$old = "../Hexa-replay-reference/$bench/bin/Release/net11.0"
+./benchmarks/compare-poses.ps1 -BaselineDirectory $old -BaselineRevision 4733cb1 -Output ./artifacts/replay.csv -Affinity 0xFFFC -Rounds 5 -Replay
+dotnet run --project $bench -c Release --no-build -- --transform-partial --paired
+$profile = 'benchmarks/TedToolkit.Hexa.Rendering.Visibility.Benchmark'
+dotnet build $profile -c Release
+dotnet run --project $profile -c Release --no-build > ./artifacts/visibility.csv
+```
+
+The offset fixture shifts the mesh and compensates in the camera. In
+the partial case the camera sees half the grid and the benchmark checks
+the exact count for each selection. The hidden case rejects every part.
+These controls change the cost of lookup, culling and writes. They do
+not measure an isolated plane test.
+
+### Isolating visibility work
+
+The [visibility benchmark](../../benchmarks/TedToolkit.Hexa.Rendering.Visibility.Benchmark/Program.cs)
+compiles the renderer sources into a diagnostic executable to exercise
+internal operations without adding public APIs. It visits 32 sorted
+selections from a static set of 100,000 rotated, nonuniformly scaled
+occurrences, all centered and visible. It rotates the order of the four
+loops after warmup and checks counts and calling-thread allocations.
+
+| Standalone loop | Median µs per 4,096 |
+| --- | ---: |
+| Generate world boxes into a buffer | 51.97 |
+| Classify precomputed boxes | 36.56 |
+| Generate and classify in one traversal | 137.93 |
+| Check transformed centers | 24.71 |
+
+The [15 samples per loop](../../benchmarks/results/rendering/visibility.csv)
+include different memory access patterns, stores and JIT code paths.
+The first two rows cannot be added to predict the third. The center
+loop measures the favorable case. It excludes the full test for an
+outside center and the cost of updating commands. End-to-end comparisons
+below include both where applicable.
+
+### Ten matched rounds against `4733cb1`
+
+The desktop showed large timing changes across processes. We kept the
+[first five rounds](../../benchmarks/results/rendering/replay.csv) and
+[all five repeats](../../benchmarks/results/rendering/replay-repeat.csv).
+Run `./benchmarks/summarize-replay.ps1 | Format-Table` to reproduce the
+percentages. For each workload match processes by file and round. Divide
+the shuffled candidate time by the shuffled reference time, subtract
+one, then take the median of the ten ratios. Compute the replay share
+and shuffled-versus-ordered gap within each process first. All warmed
+samples reported **0 B** of managed allocation on the calling thread.
+
+| Workload | Total change | Resolve change | Replay change | Replay share before → after | Order gap before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Position | −15.1% | −56.3% | −5.7% | 39.9% → 44.9% | 2.4% → 4.8% |
+| Position with frustum | −17.8% | −52.8% | −29.3% | 60.1% → 55.1% | 9.7% → 11.3% |
+| Transform | +3.1% | +3.5% | −2.7% | 40.1% → 38.1% | 1.7% → 4.1% |
+| Transform with frustum | −32.4% | −11.9% | −46.8% | 56.7% → 44.3% | 6.9% → 8.7% |
+| Offset mesh | −25.1% | −1.5% | −41.5% | 56.7% → 45.7% | 2.8% → 5.5% |
+| Half visible | −12.4% | +3.4% | −30.3% | 48.3% → 39.6% | 5.9% → 5.8% |
+| All hidden | 0.0% | +4.4% | +0.4% | 31.2% → 34.1% | −3.3% → −7.5% |
+
+The 16.3% historical position gap did not reproduce on the reference
+build in this comparison. Removing translation ordering reduced the
+absolute cost of the shuffled resolve. The measured order gap grew
+on the new build and exceeded 10% with culling. Random memory accesses
+remain, and ordered calls also benefit from the faster paths.
+Full transforms without culling were 3.1% slower overall despite a small
+replay improvement. These wall-time comparisons cannot establish a speed
+guarantee. The CI checks enforce work counts and allocations.
+
+For context, the following are **independently aggregated** median
+shuffled times in µs per frame and median within-process order gaps.
+The columns can move in opposite directions between runs. Taking a
+ratio of two table medians gives different weights to slow processes
+than taking the median of matched ratios.
+
+**First five rounds**
+
+| 4,096 updates | Replay before → after | Total before → after | Order gap before → after |
+| --- | ---: | ---: | ---: |
+| position-changing | 193.57 → 167.83 | 539.82 → 463.43 | 10.5% → 7.2% |
+| position-culled | 266.87 → 217.04 | 464.11 → 412.12 | 11.3% → 11.4% |
+| transform-changing | 228.22 → 350.30 | 644.79 → 1041.89 | 7.1% → 6.1% |
+| transform-culled | 459.68 → 318.56 | 821.54 → 797.61 | 3.4% → 10.6% |
+| transform-offset | 349.03 → 200.25 | 621.00 → 462.74 | 3.7% → 6.2% |
+| transform-partial | 419.35 → 319.64 | 895.62 → 898.91 | 13.5% → 12.8% |
+| transform-hidden | 120.65 → 236.88 | 497.44 → 909.54 | 12.8% → 9.6% |
+
+**Repeat**
+
+| 4,096 updates | Replay before → after | Total before → after | Order gap before → after |
+| --- | ---: | ---: | ---: |
+| position-changing | 55.89 → 74.17 | 126.60 → 153.24 | 1.1% → 1.1% |
+| position-culled | 163.25 → 120.47 | 271.58 → 206.56 | 9.6% → 8.2% |
+| transform-changing | 120.61 → 106.39 | 294.41 → 269.86 | 1.7% → 3.8% |
+| transform-culled | 299.21 → 165.51 | 527.38 → 361.42 | 7.8% → 5.7% |
+| transform-offset | 280.98 → 165.86 | 484.73 → 348.36 | 1.9% → 4.9% |
+| transform-partial | 171.00 → 114.44 | 342.70 → 266.57 | 4.2% → 0.2% |
+| transform-hidden | 73.50 → 72.10 | 202.81 → 207.66 | -9.1% → -10.5% |

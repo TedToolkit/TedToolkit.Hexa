@@ -16,7 +16,13 @@ internal static partial class AssemblyCost
 
     private sealed class Triangle : Mesh
     {
-        internal Triangle(object owner) : base(owner) => EnablePicking(Vertices, [0, 1, 2]);
+        internal const float Depth = 0.25f;
+        internal Triangle(object owner, bool offset = false) : base(owner)
+        {
+            var vertices = offset ? Array.ConvertAll(Vertices, static v =>
+                v with { Position = v.Position + new Vector3(0, 0, Depth) }) : Vertices;
+            EnablePicking(vertices, [0, 1, 2]);
+        }
         protected override void Release() { }
     }
 

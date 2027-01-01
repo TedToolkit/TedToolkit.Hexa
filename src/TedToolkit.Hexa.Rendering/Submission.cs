@@ -12,7 +12,9 @@ public abstract partial class RenderTarget
     private Matrix4x4 _pose;
     private int[] _locations = [];
 
-    private int _sceneCount;
+    // A contiguous snapshot maps slot to command by subtraction. The lookup
+    // table stays valid for holes, visibility swaps and selection repacking.
+    private int _sceneCount, _firstSlot;
     private bool _submitted;
     private SceneNode _selected;
     private (int First, int Last) _interval;
@@ -77,6 +79,7 @@ public abstract partial class RenderTarget
             _selected = default;
             Array.Clear(_locations);
             if (_culling) scene.SpatialIndex();
+            _firstSlot = 0;
             Snapshot(scene, pose, current, true);
         }
         else if (!moving && scene.PoseBatchSize > 0 && scene.Version - previous == scene.PoseBatchSize)
@@ -113,26 +116,31 @@ public abstract partial class RenderTarget
     private void ReplayPoses(Scene scene, long previous, in Frustum frustum)
     {
         bool identity = _pose.IsIdentity;
+        var draws = CollectionsMarshal.AsSpan(_draws);
         bool translate = scene.TranslationOnly && identity;
-        if (_changes.Count == 0) BatchUpdate = translate ? UpdateKind.Translation : UpdateKind.Transform;
+        int initial = _changes.Count;
+        if (initial == 0) BatchUpdate = translate ? UpdateKind.Translation : UpdateKind.Transform;
         for (long change = previous; change < scene.Version; ++change)
         {
             int slot = scene.Change(change);
-            int position = _locations[slot] - 1;
+            int position = _firstSlot == 0 ? _locations[slot] - 1 : slot - _firstSlot;
+            if ((uint)position >= (uint)_count) position = -1;
             ref readonly var node = ref scene.Data(slot);
             if (_culling)
             {
-                bool visible = node.Shown && node.Mesh is not null && InView(scene, slot, node, frustum);
+                bool visible = node.Shown && node.Mesh is not null && InView(scene, slot, node, frustum, position >= 0);
                 if (visible != (position >= 0))
                 {
                     BatchUpdate = UpdateKind.Full;
                     Apply(scene, slot, visible);
+                    // Adding a newly visible part can grow the command buffer.
+                    draws = CollectionsMarshal.AsSpan(_draws);
                     continue;
                 }
             }
             if (position < 0) continue;
             CommandsVisited++;
-            ref var draw = ref CollectionsMarshal.AsSpan(_draws)[position];
+            ref var draw = ref draws[position];
             if (translate)
             {
                 if (!draw.Move(node.WorldPosition)) continue;
@@ -144,8 +152,8 @@ public abstract partial class RenderTarget
                 if (!draw.SetTransform(world)) continue;
             }
             _changes.Add(position);
-            InstancesChanged = _dirty = true;
         }
+        if (_changes.Count != initial) InstancesChanged = _dirty = true;
     }
 
     // The panel has already seen the latest geometry and camera. Its visible
@@ -199,7 +207,10 @@ public abstract partial class RenderTarget
             Validate(command);
             if (!InView(scene, i, node, frustum)) continue;
             Record(_count++, command);
-            if (cache) _locations[i] = _count;
+            if (!cache) continue;
+            _locations[i] = _count;
+            if (_count == 1) _firstSlot = i;
+            else if (i - _firstSlot != _count - 1) _firstSlot = 0;
         }
     }
 
@@ -218,6 +229,7 @@ public abstract partial class RenderTarget
             if (position < 0)
             {
                 _selected = default;
+                _firstSlot = 0;
                 position = _count++;
                 _locations[slot] = _count;
             }
@@ -226,6 +238,7 @@ public abstract partial class RenderTarget
         else if (position >= 0)
         {
             _selected = default;
+            _firstSlot = 0;
             _locations[slot] = 0;
             if (position == --_count) return;
             ref readonly var last = ref CollectionsMarshal.AsSpan(_draws)[_count];
@@ -284,6 +297,7 @@ public abstract partial class RenderTarget
             if (first < 0) first = end = i;
             if (i != end)
             {
+                _firstSlot = 0;
                 (draws[i], draws[end]) = (draws[end], draws[i]);
                 _locations[draws[i].Node.Index] = i + 1;
                 _locations[draws[end].Node.Index] = end + 1;

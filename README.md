@@ -429,7 +429,7 @@ Windows x64, .NET 11 Release. The table above compares `b75e9c2` with
 `cf11710`. GPU columns include CPU submission, offscreen rendering and a
 completion wait every 32 frames. One mesh, one triangle per part, no culling.
 
-#### CPU batch layout and SIMD
+#### CPU batch layout and SIMD at `4733cb1`
 
 Sparse poses keep their optional pages. When pages cover at least 7/8 of
 reserved slots, an eligible batch moves them into one continuous array.
@@ -455,6 +455,35 @@ the original affinity. Timings depend on system load.
 See [the phase breakdown and commands](docs/ui/poses.md#comparing-dense-pose-updates),
 [benchmark source](benchmarks/TedToolkit.Hexa.Rendering.Benchmark/),
 [comparison script](benchmarks/compare-poses.ps1) and [raw results](benchmarks/results/rendering/).
+
+#### Command replay and visibility
+
+A retained part stays visible if the transformed center of its box
+lies inside the frustum. A center outside triggers the full box test.
+The panel can also address consecutive commands directly. Translation
+batches skip the slot ordering used for SIMD matrix composition.
+
+Ten matched rounds against `4733cb1`, Windows x64, .NET 11 Release.
+Each round compares shuffled CPU times for the same 4,096 edits in
+100,000 slots. Changes are medians of per-round ratios. The order gap
+compares shuffled and ordered times within each new process.
+
+| Workload | Total time change | Command replay change | Order gap |
+| --- | ---: | ---: | ---: |
+| Position | −15.1% | −5.7% | +4.8% |
+| Position with frustum | −17.8% | −29.3% | +11.3% |
+| Transform | +3.1% | −2.7% | +4.1% |
+| Transform with frustum | **−32.4%** | **−46.8%** | +8.7% |
+| Transform with half visible | −12.4% | −30.3% | +5.8% |
+
+With full transforms and fixed culling, replay fell from 56.7% to
+44.3% of CPU frame time. Shuffled position resolve fell 56.3% without
+culling. The earlier 16.3% position gap varied with load and was only
+2.4% on the reference build this time. The new gap exceeded 10% for
+culled positions. All measured steady updates allocated **0 B** on
+the calling thread. See [all seven cases and both runs](docs/ui/poses.md#command-replay-and-visibility),
+[isolated visibility costs](docs/ui/poses.md#isolating-visibility-work)
+and the [summary script](benchmarks/summarize-replay.ps1).
 
 ### Material edits
 

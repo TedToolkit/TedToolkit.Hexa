@@ -319,6 +319,19 @@ internal static unsafe class GpuChecks
         }
         Console.WriteLine("1024 bulk GPU frames with 1024 shuffled recolors, one 128 KiB range and 0 B GC.");
 
+        // Translations preserve caller order. A complete shuffled group still
+        // uses one direct transfer and no temporary sort buffer.
+        for (int frame = -4; frame < 64; ++frame)
+        {
+            random.Shuffle(order);
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long bytes = panel.InstanceBytes, ranges = panel.InstanceRanges;
+            foreach (int index in order) nodes[index].Position += new Vector3(0, 0.001f, 0);
+            Submit();
+            if (frame >= 0) Require(GC.GetAllocatedBytesForCurrentThread() == before);
+            Require(panel.InstanceRanges == ranges + 1 && panel.InstanceBytes == bytes + count * stride);
+        }
+
         encoded = panel.InstancesEncoded;
         nodes[0].Visible = false;
         Submit();

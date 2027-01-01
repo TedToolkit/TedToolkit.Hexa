@@ -69,6 +69,15 @@ jobs:
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --transform-changing --paired
       - name: Guard changing transforms with frustum tests
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --transform-culled --paired
+      - name: Guard pose replay with offset, partial and hidden bounds
+        shell: pwsh
+        run: |
+          foreach ($mode in '--position-culled', '--transform-offset', '--transform-partial', '--transform-hidden') {
+            dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- $mode --paired
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Check isolated visibility kernels
+        run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Visibility.Benchmark -c Release --no-build
       - name: Guard command counts and steady-state CPU submission
         run: dotnet run --project benchmarks/TedToolkit.Hexa.Rendering.Benchmark -c Release --no-build -- --cpu
       - name: Verify UI package contents and dependency direction

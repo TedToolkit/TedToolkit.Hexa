@@ -70,8 +70,64 @@ internal static class FrustumChecks
         Check(panel.First == 1 && panel.Nodes[0] == part);
 
         CompareViews(owner, box);
+        PoseReplay(owner, box);
         CheckTriangles(owner);
         Console.WriteLine("Frustum planes, two moving views, group selection and original triangle indices passed.");
+    }
+
+    private static void PoseReplay(object owner, Mesh centered)
+    {
+        // An offset local box can move completely outside while its pivot
+        // remains in view. A center just beyond a plane can still overlap.
+        using var offset = new TestMesh(owner);
+        offset.Index([new(new(1.75f, -Half, 0), Vector3.UnitZ), new(new(2.25f, -Half, 0), Vector3.UnitZ),
+            new(new(2, Half, 0), Vector3.UnitZ)], [0, 1, 2]);
+        const int count = 257;
+        var scene = new Scene(count + 1);
+        var root = scene.Group();
+        var nodes = new SceneNode[count];
+        for (int i = 0; i < count; ++i)
+            nodes[i] = root.Add(i == 0 ? offset : centered).Position(i == 0 ? -2 : 0, 0, 0.5f);
+        using var panel = new Probe(owner);
+        panel.Draw(scene, Matrix4x4.Identity);
+        Check(panel.Nodes.Count == count);
+        var order = Enumerable.Range(0, count).ToArray();
+        var random = new Random(4096);
+        for (int frame = -8; frame < 80; ++frame)
+        {
+            random.Shuffle(order);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            int step = (frame + 8) % 4;
+            foreach (int i in order)
+            {
+                float x = i == 0 ? (step == 0 ? 0 : step == 1 ? -0.875f : -2) :
+                    step == 2 && i % 3 == 0 ? 3 : 0;
+                var p = new Vector3(x, frame * 0.001f, 0.5f);
+                if (step < 2) nodes[i].Position = p;
+                else nodes[i].Transform = new(p, Quaternion.Identity, new(1, -1, 1));
+            }
+            panel.Draw(scene, Matrix4x4.Identity);
+            if (frame >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == start);
+            Check(panel.Snapshots == 1 && panel.BoundsVisited == count);
+            int visible = 0;
+            for (int i = 0; i < count; ++i)
+            {
+                bool expected = i == 0 ? step != 0 : step != 2 || i % 3 != 0;
+                Check(panel.Nodes.Contains(nodes[i]) == expected);
+                if (expected) ++visible;
+            }
+            Check(panel.VisibleParts == visible && panel.Nodes.Count == visible);
+        }
+
+        // Start with an empty command buffer and force repeated growth in a
+        // single replay. Later writes must follow the post-swap locations.
+        using var empty = new Probe(owner);
+        foreach (int i in order) nodes[i].Position = new(5, 0, 0.5f);
+        empty.Draw(scene, Matrix4x4.Identity);
+        Check(empty.VisibleParts == 0);
+        foreach (int i in order) nodes[i].Position = new(i == 0 ? -2 : 0, 0, 0.5f);
+        empty.Draw(scene, Matrix4x4.Identity);
+        Check(empty.Snapshots == 1 && empty.VisibleParts == count);
     }
 
     private static void CompareViews(object owner, Mesh box)

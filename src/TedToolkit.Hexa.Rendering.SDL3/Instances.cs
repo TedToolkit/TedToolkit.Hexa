@@ -203,6 +203,13 @@ public sealed unsafe partial class GpuTarget
             _ranges.Add(new(batch, 0, batch.Count));
             return;
         }
+        // A compact replay visits each offset once. A complete update can
+        // copy the command range directly even when writes arrived out of order.
+        if (_compact && changes.Length == batch.Count)
+        {
+            _ranges.Add(new(batch, 0, batch.Count));
+            return;
+        }
         if (batch.Unsorted) changes.Sort();
         int start = 0;
         while (start < changes.Length && changes[start] < batch.Count)
