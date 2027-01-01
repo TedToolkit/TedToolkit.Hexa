@@ -10,7 +10,7 @@ internal struct ViewportGesture
     private bool _pressed, _dragged, _pan;
 
     // Bind the mode to the initial press. Releasing Shift first cannot turn a pan into a pick.
-    internal bool Update(ref OrbitCamera camera, Vector2 extent)
+    internal bool Update(ref OrbitCamera camera, Vector2 extent, bool allowShiftClick = false)
     {
         var io = ImGui.GetIO();
         if (ImGui.IsItemActivated()) { _pressed = true; _dragged = false; _pan = io.KeyShift; }
@@ -25,7 +25,7 @@ internal struct ViewportGesture
             camera.Orbit(rotation, wheel * 0.12f);
         }
         _dragged |= drag;
-        var click = _pressed && !_pan && !_dragged && ImGui.IsMouseReleased(ImGuiMouseButton.Left);
+        var click = _pressed && (!_pan || allowShiftClick) && !_dragged && ImGui.IsMouseReleased(ImGuiMouseButton.Left);
         if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) _pressed = false;
         return click;
     }

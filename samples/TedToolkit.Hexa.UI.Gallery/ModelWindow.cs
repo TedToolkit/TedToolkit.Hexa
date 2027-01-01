@@ -23,7 +23,8 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
     private bool _assembly = assembly, _culling = true;
     private SceneNode _body, _sleeve, _fasteners;
     private readonly SceneNode[] _bolts = new SceneNode[Fasteners], _washers = new SceneNode[Fasteners];
-    private SceneNode? Selected => _face?.Node;
+    private SceneSelection _selection = null!;
+    private SceneNode? Selected => _selection.Primary;
     private FaceSelection? _face;
     private GizmoMode _tool = GizmoMode.Move;
     private readonly Dictionary<Mesh, FaceMap> _faces = new();
@@ -79,8 +80,13 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
             _washers[i] = station.Add(washer).Position(BoltCircle, 0, 0);
             _bolts[i] = station.Add(bolt).Position(BoltCircle, 0, 0);
         }
+        _selection = new SceneSelection(_scene);
         if (_assembly) _panel.Camera = FieldCamera;
-        else _face = new FaceSelection(_sleeve, sleeve, 4);
+        else
+        {
+            _selection.Select(_sleeve);
+            _face = new FaceSelection(_sleeve, sleeve, 4);
+        }
         _status = $"HEXA    /    3D       Scene inspector    /    {Device.Driver}    /    {Device.UploadCount} mesh uploads";
     }
 
@@ -107,6 +113,7 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
                 _exploded = false;
                 _showFasteners = _physical = _smooth = _texture = _ibl = true;
                 _face = null;
+                _selection.Clear();
             }
         }
         if (!_assembly)
@@ -126,17 +133,20 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         using (var row = window.Row())
         {
             row.CheckBox("IBL", ref _ibl);
-            row.Text("Click a face   /   Drag to orbit   /   Shift+drag to pan   /   Scroll to zoom");
+            row.Text(window.Available.X < 580 ? "Alt+drag selects    Ctrl toggles    Shift adds" :
+                "Drag to orbit    Shift+drag to pan    Alt+drag to select    Ctrl toggles    Shift adds");
         }
         if (!_assembly) UpdateAssembly();
         var scene = _assembly ? _field ??= CreateField(_bolts[0].Mesh!) : _scene;
+        if (_selection.Scene != scene) _selection = new SceneSelection(scene);
+        _selection.Prune();
         DrawModel(window, scene);
         return false;
     }
 
     private void DrawModel(Ui ui, Scene scene)
     {
-        if (_face is { Current: false }) _face = null;
+        if (_face is { Current: false } || _face?.Node != Selected) _face = null;
         bool fitAll, fitSelected;
         using (var row = ui.Row())
         {
@@ -154,22 +164,23 @@ internal sealed class ModelWindow(string? driver, bool assembly) : GpuWindow
         if ((fitAll || fitSelected) && size.X > 0 && size.Y > 0)
         {
             var pixels = size * global::Hexa.NET.ImGui.ImGui.GetIO().DisplayFramebufferScale;
-            _panel.Camera.Fit(scene, pixels.X / pixels.Y, fitSelected ? Selected : null);
+            if (fitSelected) _panel.Camera.FitSelection(_selection, pixels.X / pixels.Y);
+            else _panel.Camera.Fit(scene, pixels.X / pixels.Y);
         }
         long before = _panel.InstanceBytes;
         using (var view = ui.Viewport(_panel).Environment(_ibl ? _studio : null)
-            .Size(size.X, size.Y).Culling(_culling).Gizmo(Selected, _tool)
+            .Size(size.X, size.Y).Culling(_culling).Selection(_selection).Gizmo(Selected, _tool)
             .Background(Canvas).Supersample(_smooth).Draw())
         {
             if (_physical || _assembly) view.Light(Light.Point(new(2, 1, -2), new(0.55f, 0.8f, 1), _fill, 6));
-            if (view.Clicked()) _face = FaceSelection.From(view.Pick(scene), _faces);
+            if (view.Clicked()) _face = FaceSelection.From(_panel.ClickHit, _faces);
+            if (_face?.Node != Selected) _face = null;
             view.Draw(scene);
             _face?.Draw(view, Device, _faces);
-            if (Selected is { IsVisible: true } node) view.Outline(node).Draw();
         }
         Span<byte> stats = stackalloc byte[128];
         if (System.Text.Unicode.Utf8.TryWrite(stats,
-            $"Visible {_panel.VisibleParts}    Culled {_panel.CulledParts}    Boxes {_panel.BoundsVisited}    Upload {_panel.InstanceBytes - before} B",
+            $"Selected {_selection.Count}    Visible {_panel.VisibleParts}    Culled {_panel.CulledParts}    Boxes {_panel.BoundsVisited}    Upload {_panel.InstanceBytes - before} B",
             out int length)) ui.Text(stats[..length], Enamel);
     }
 

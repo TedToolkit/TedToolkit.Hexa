@@ -150,6 +150,32 @@ The drag edits only the active node. Release commits, Escape restores
 the starting pose, and Shift+drag remains available for panning. Choose
 Off in the Gallery, pass a null node or omit the builder call to hide it.
 
+### Selecting occurrences
+
+Keep one `SceneSelection` per scene and pass it to the viewport. Submit the
+same scene directly in world coordinates.
+
+```csharp
+using var view = ui.Viewport(panel).Selection(selection)
+    .Gizmo(selection.Primary, GizmoMode.Move).Draw();
+view.Draw(selection.Scene);
+```
+
+Click for the nearest pickable triangle. A plain miss clears selection.
+Shift+click adds and Ctrl+click toggles. Alt+drag draws a crossing rectangle,
+with Shift or Ctrl applying the same operations. Modifiers latch at press.
+Escape cancels the rectangle. Shift+drag without Alt still pans.
+
+The box query conservatively tests visible world bounding boxes against
+the cropped camera frustum. It includes occluded parts but excludes hidden,
+ignored, occluder-only and retired meshes. Use `selection.Rectangle` with
+normalized panel coordinates to issue the same query outside ImGui.
+The primary gets the silhouette and single-object tools, secondary meshes
+get cyan bounding rectangles. `panel.ClickHit` supplies the latest click's
+triangle for a face adapter. `FitSelection` frames the union of selected
+subtrees. Call `selection.Prune()` after external edits before reading
+selection outside the viewport.
+
 The right-handed camera has Y up and
 looks at its target from positive Z at zero rotation. A shorter-axis field
 of view preserves framing as a window becomes narrow. Set
