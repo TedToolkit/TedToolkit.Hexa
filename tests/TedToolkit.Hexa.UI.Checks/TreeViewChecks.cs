@@ -49,6 +49,8 @@ internal static class TreeViewChecks
         Vector2 origin = default;
         float pitch = 0, scroll = 0;
         bool changed = false;
+        HashSet<int>? membership = null;
+        int activated = -1;
         void Frame(bool open = true, bool measure = false)
         {
             ImGui.NewFrame();
@@ -63,7 +65,8 @@ internal static class TreeViewChecks
                     scroll = ImGui.GetScrollY();
                 }
                 var before = GC.GetAllocatedBytesForCurrentThread();
-                changed = child.TreeView("parts", tree).Changed(ref selection);
+                var builder = child.TreeView("parts", tree);
+                changed = membership is null ? builder.Changed(ref selection) : builder.Activated(membership, out activated);
                 if (measure) Require(GC.GetAllocatedBytesForCurrentThread() == before, "tree allocation");
             }
             finally { ImGui.EndFrame(); }
@@ -92,6 +95,13 @@ internal static class TreeViewChecks
         Frame();
         Click(3);
         Require(changed && selection == 3, "second duplicate label");
+        membership = [1, 3];
+        Click(3);
+        Require(changed && activated == 3 && membership.Count == 2, "toggle an already selected key");
+        Click(2, arrow: true);
+        Require(!changed && !tree.IsExpanded(2), "multi-select arrow preserves membership");
+        Click(2, arrow: true);
+        membership = null;
         Click(2, arrow: true);
         Require(!changed && !tree.IsExpanded(2) && selection == 3, "pointer collapse preserves hidden selection");
         Click(2, arrow: true);
