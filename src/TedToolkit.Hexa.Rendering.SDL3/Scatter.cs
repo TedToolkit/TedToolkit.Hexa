@@ -9,25 +9,28 @@ public sealed unsafe partial class GpuTarget
 {
     // Match Scatter.hlsl and Scatter.metal. Batch offsets and selection
     // tokens fit exactly in float at the existing 2^24 instance limit.
-    [StructLayout(LayoutKind.Sequential)]
-    private readonly struct MaterialEdit(in Material surface, int token, int offset)
+    // The stride in float4s is also the shader's operation selector.
+    private int EditStride => BatchUpdate switch
     {
-        internal readonly Vector4 Color = new(surface.BaseColor, surface.IsPhysical ? 1 : 0);
-        internal readonly Vector4 Factors = new(surface.Metallic, surface.Roughness, token, offset);
-    }
+        UpdateKind.Translation => 1,
+        UpdateKind.Material => 2,
+        UpdateKind.Transform => 4,
+        _ => throw new InvalidOperationException("A full instance is not a compact edit."),
+    };
 
     [StructLayout(LayoutKind.Sequential, Size = 16)]
     private struct EditWindow
     {
         internal uint First, Count;
         internal float Mapped;
+        internal uint Stride;
     }
 
     private SDLGPUBufferPtr _editBuffer;
     private int _editCapacity;
 
-    /// <summary>Reserved device bytes for compact material edits, excluding driver cycling.</summary>
-    public long EditCapacityBytes => (long)_editCapacity * sizeof(MaterialEdit);
+    /// <summary>Reserved device bytes for compact instance edits, excluding driver cycling.</summary>
+    public long EditCapacityBytes => (long)_editCapacity * sizeof(Vector4);
 
     private static bool Fragmented(Batch batch)
     {
@@ -46,13 +49,13 @@ public sealed unsafe partial class GpuTarget
     {
         if (_editCapacity >= count) return;
         int capacity = Math.Max(count, _editCapacity * 2);
-        var next = _device.CreateBuffer(SDLGPUBufferUsageFlags.ComputeStorageRead, checked(capacity * sizeof(MaterialEdit)));
+        var next = _device.CreateBuffer(SDLGPUBufferUsageFlags.ComputeStorageRead, checked(capacity * sizeof(Vector4)));
         if (!_editBuffer.IsNull) SDL.ReleaseGPUBuffer(_device.Handle, _editBuffer);
         _editBuffer = next;
         _editCapacity = capacity;
     }
 
-    private void PackEdits(ReadOnlySpan<MeshDraw> draws, MaterialEdit* output)
+    private void PackEdits(ReadOnlySpan<MeshDraw> draws, Vector4* output)
     {
         foreach (var batch in _pending)
         {
@@ -60,7 +63,24 @@ public sealed unsafe partial class GpuTarget
             foreach (int offset in batch.Changes)
             {
                 int index = batch.Commands[offset];
-                *output++ = new MaterialEdit(draws[index].Material, index + 1, offset);
+                ref readonly var draw = ref draws[index];
+                if (BatchUpdate == UpdateKind.Material)
+                {
+                    var surface = draw.Material;
+                    *output++ = new(surface.BaseColor, surface.IsPhysical ? 1 : 0);
+                    *output++ = new(surface.Metallic, surface.Roughness, index + 1, offset);
+                }
+                else
+                {
+                    var m = draw.Transform;
+                    if (BatchUpdate == UpdateKind.Transform)
+                    {
+                        *output++ = new(m.M11, m.M21, m.M31, 0);
+                        *output++ = new(m.M12, m.M22, m.M32, 0);
+                        *output++ = new(m.M13, m.M23, m.M33, 0);
+                    }
+                    *output++ = new(m.Translation, offset);
+                }
             }
         }
     }
@@ -86,7 +106,10 @@ public sealed unsafe partial class GpuTarget
             {
                 // Bound the X dimension to the portable dispatch limit.
                 uint n = Math.Min(remaining, ushort.MaxValue * ScatterThreads);
-                var window = new EditWindow { First = first, Count = n, Mapped = batch.Maps == _device.White ? 0 : 1 };
+                var window = new EditWindow
+                {
+                    First = first, Count = n, Mapped = batch.Maps == _device.White ? 0 : 1, Stride = (uint)EditStride,
+                };
                 SDL.PushGPUComputeUniformData(commands, 0, &window, (uint)sizeof(EditWindow));
                 SDL.DispatchGPUCompute(pass, (n + ScatterThreads - 1) / ScatterThreads, 1, 1);
                 UniformBytes += sizeof(EditWindow);

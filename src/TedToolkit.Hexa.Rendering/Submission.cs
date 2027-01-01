@@ -12,12 +12,29 @@ public abstract partial class RenderTarget
     private Matrix4x4 _pose;
     private int[] _locations = [];
 
-    /// <summary>One coalesced material batch with no command moves or transform changes.</summary>
-    protected bool MaterialBatchOnly { get; private set; }
     private int _sceneCount;
     private bool _submitted;
     private SceneNode _selected;
     private (int First, int Last) _interval;
+
+    /// <summary>Attributes changed in a single coalesced update with stable command indices.</summary>
+    protected enum UpdateKind
+    {
+        /// <summary>Changes may include moves between batches or repeated indices.</summary>
+        Full,
+        /// <summary>Only the final two instance attributes changed.</summary>
+        Material,
+        /// <summary>Only world positions changed.</summary>
+        Translation,
+        /// <summary>Only world transforms changed.</summary>
+        Transform,
+    }
+
+    /// <summary>Smallest safe update for the current command stream.</summary>
+    protected UpdateKind BatchUpdate { get; private set; }
+
+    /// <summary>One coalesced material batch with no command moves or transform changes.</summary>
+    protected bool MaterialBatchOnly => BatchUpdate == UpdateKind.Material;
 
     /// <summary>Command records examined on the last frame, excluding resource revalidation.</summary>
     public int CommandsVisited { get; private set; }
@@ -62,6 +79,11 @@ public abstract partial class RenderTarget
             if (_culling) scene.SpatialIndex();
             Snapshot(scene, pose, current, true);
         }
+        else if (!moving && scene.PoseBatchSize > 0 && scene.Version - previous == scene.PoseBatchSize)
+        {
+            _count = _sceneCount;
+            ReplayPoses(scene, previous, current);
+        }
         else if (!moving && previous >= scene.GeometryVersion)
         {
             _count = _sceneCount;
@@ -88,13 +110,51 @@ public abstract partial class RenderTarget
         _lastCulling = _culling;
     }
 
+    private void ReplayPoses(Scene scene, long previous, in Frustum frustum)
+    {
+        bool identity = _pose.IsIdentity;
+        bool translate = scene.TranslationOnly && identity;
+        if (_changes.Count == 0) BatchUpdate = translate ? UpdateKind.Translation : UpdateKind.Transform;
+        for (long change = previous; change < scene.Version; ++change)
+        {
+            int slot = scene.Change(change);
+            int position = _locations[slot] - 1;
+            ref readonly var node = ref scene.Data(slot);
+            if (_culling)
+            {
+                bool visible = node.Shown && node.Mesh is not null && InView(scene, slot, node, frustum);
+                if (visible != (position >= 0))
+                {
+                    BatchUpdate = UpdateKind.Full;
+                    Apply(scene, slot, visible);
+                    continue;
+                }
+            }
+            if (position < 0) continue;
+            CommandsVisited++;
+            ref var draw = ref CollectionsMarshal.AsSpan(_draws)[position];
+            if (translate)
+            {
+                if (!draw.Move(node.WorldPosition)) continue;
+            }
+            else
+            {
+                var world = scene.World(slot);
+                if (!identity) world *= _pose;
+                if (!draw.SetTransform(world)) continue;
+            }
+            _changes.Add(position);
+            InstancesChanged = _dirty = true;
+        }
+    }
+
     // The panel has already seen the latest geometry and camera. Its visible
     // slots, world matrices and mesh references are still valid.
     private void ReplayMaterials(Scene scene, long previous)
     {
         var draws = CollectionsMarshal.AsSpan(_draws);
         bool single = scene.Version - previous == scene.MaterialBatchSize;
-        MaterialBatchOnly = single && _changes.Count == 0;
+        if (single && _changes.Count == 0) BatchUpdate = UpdateKind.Material;
         // For one large batch the visible span can be cheaper than chasing
         // scattered locations. Some edits may be culled, so compare each value.
         // Lagging panels replay the journal, including repeated slot edits.
@@ -190,7 +250,7 @@ public abstract partial class RenderTarget
 
     private void Changed(int position)
     {
-        MaterialBatchOnly = false;
+        BatchUpdate = UpdateKind.Full;
         _changes.Add(position);
         InstancesChanged = _dirty = true;
     }

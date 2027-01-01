@@ -53,13 +53,13 @@ internal static unsafe class GpuChecks
             VerifySparseUpdates(device, mesh);
             VerifyCube(device, mesh);
             VerifyCulling(device);
-            VerifyMaterialScatter(device);
+            VerifyScatter(device);
             Console.WriteLine($"{driver} depth, clear, resize, first-frame image, orbit, zoom, AA and 1024 UI frames passed. Instancing, selection, UV, IBL and 1024 changing frames at 0 B/frame.");
         }
         finally { SDL.Quit(); }
     }
 
-    private static void VerifyMaterialScatter(GpuDevice device)
+    private static void VerifyScatter(GpuDevice device)
     {
         const int side = 32, count = side * side, size = side * 8, edits = 129;
         using var mesh = device.CreateMesh(
@@ -104,7 +104,7 @@ internal static unsafe class GpuChecks
             if (frame is 0 or 1 or 127) Compare();
         }
 
-        // A map change moves an instance. A pose edit requires a full record too.
+        // Map migration and mixed pose/material edits require full records.
         nodes[0].Material = Material.Simple(Vector4.UnitX).WithMaps(maps);
         for (int i = 2; i < count; i += 4) nodes[i].Material = Material.Simple(Vector4.UnitY);
         long moved = target.InstanceBytes;
@@ -121,7 +121,34 @@ internal static unsafe class GpuChecks
         Draw(target);
         Require(target.InstanceBytes - patched == count / 4 * 32);
         Compare();
-        Console.WriteLine("Scattered material pixels, tokens, mapped batches, mixed copies and migration passed at 0 B.");
+        // Rotate mapped parts with a nonuniform scale, then update just the W
+        // lanes. Both passes must preserve tokens, colors and unrelated parts.
+        for (int frame = -16; frame < 128; ++frame)
+        {
+            random.Shuffle(order);
+            bool translation = (frame & 1) != 0;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long bytes = target.InstanceBytes, ranges = target.InstanceRanges, records = target.InstancesEncoded;
+            for (int j = 0; j < edits; ++j)
+            {
+                int index = 2 * order[j] + 1;
+                var p = new Vector3(2 * (index % side), 2 * (index / side), (frame + 17) / 1024f);
+                if (translation) nodes[index].Position = p;
+                else
+                {
+                    var scale = new Vector3(j % 2 == 0 ? -0.75f : 0.75f, 0.9f, j == 0 ? 0 : 0.5f);
+                    var rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, (frame + 17) / 400f);
+                    nodes[index].Transform = new Transform(p, rotation, scale);
+                }
+            }
+            Draw(target);
+            if (frame < 0) continue;
+            Require(GC.GetAllocatedBytesForCurrentThread() == before);
+            Require(target.InstanceRanges == ranges + 1 && target.InstancesEncoded == records + edits);
+            Require(target.InstanceBytes - bytes == edits * (translation ? 16 : 64));
+            if (frame is 0 or 1 or 126 or 127) Compare();
+        }
+        Console.WriteLine("Material and pose scatter, tokens, mapped batches, mixed copies and migration passed at 0 B.");
 
         void Draw(GpuTarget panel)
         {

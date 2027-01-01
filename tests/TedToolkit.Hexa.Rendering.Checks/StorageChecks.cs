@@ -11,6 +11,8 @@ internal static class StorageChecks
         Pages(mesh);
         CompareCompositions(mesh);
         Refit(owner, mesh);
+        PoseBatches(owner, mesh);
+        ChangingVisibility(owner, mesh);
         Console.WriteLine("Pose pages, affine composition, shared bounds and in-capacity rebuilding passed.");
     }
 
@@ -96,6 +98,110 @@ internal static class StorageChecks
             for (int r = 0; r < 4; ++r)
             for (int c = 0; c < 4; ++c)
                 Check(MathF.Abs(actual[r, c] - expected[r, c]) < 0.00001f);
+        }
+    }
+
+    private sealed class PoseTarget(object owner) : RenderTarget(owner)
+    {
+        internal bool Compact, Translation;
+        internal int Changes;
+        protected override void Resize(int width, int height) { }
+        protected override void Release() { }
+        protected override void Render(in Matrix4x4 camera, Vector4 background, ReadOnlySpan<MeshDraw> draws)
+        {
+            Compact = BatchUpdate is UpdateKind.Transform or UpdateKind.Translation;
+            Translation = BatchUpdate == UpdateKind.Translation;
+            Changes = ChangedCommands.Length;
+            foreach (ref readonly var draw in draws)
+            {
+                Check(draw.Node.IsAlive && draw.Node.Material == draw.Material);
+                Check(draw.Node.WorldMatrix == draw.Transform);
+            }
+        }
+    }
+
+    private static void PoseBatches(object owner, Mesh mesh)
+    {
+        const int count = 769, edits = 257;
+        var scene = new Scene(count + 1);
+        var group = scene.Group();
+        group.Transform = Transform.Identity.RotateY(0.2f) with { Scale = new(2, -1, 0.75f) };
+        var nodes = new SceneNode[count];
+        for (int i = 0; i < count; ++i) nodes[i] = group.Add(mesh).Position(i, 0, 0);
+        using var fast = new PoseTarget(owner);
+        using var slow = new PoseTarget(owner);
+        Draw(fast);
+        Draw(slow);
+        var order = Enumerable.Range(0, count).ToArray();
+        var random = new Random(42);
+        for (int frame = -8; frame < 128; ++frame)
+        {
+            random.Shuffle(order);
+            long world = scene.WorldUpdates;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            bool translation = (frame & 1) != 0;
+            foreach (int i in order.AsSpan(0, edits))
+            {
+                // Repeated writes must leave one final pose per node.
+                nodes[i].Position = Vector3.Zero;
+                var p = new Vector3(i, frame + 10, 0);
+                if (translation) nodes[i].Position = p;
+                else nodes[i].Transform = new Transform(p, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, i * 0.01f), new(1, 2, 1));
+            }
+            Draw(fast);
+            if (frame >= 0) Check(GC.GetAllocatedBytesForCurrentThread() == before);
+            Check(fast.Compact && fast.Translation == translation && fast.Changes == edits);
+            Check(scene.WorldUpdates == world + edits && fast.CommandsVisited == edits && fast.Snapshots == 1);
+            var leaf = nodes[order[0]];
+            var expected = leaf.Transform.Matrix * group.Transform.Matrix;
+            var actual = leaf.WorldMatrix;
+            for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c)
+                Check(MathF.Abs(actual[r, c] - expected[r, c]) < 0.0002f);
+            if (translation)
+            {
+                Draw(slow);
+                Check(!slow.Compact && slow.Snapshots == 1);
+            }
+        }
+
+        // A lower-priority material write can share a pending pose slot.
+        for (int i = 0; i < edits; ++i) nodes[i].Position += Vector3.One;
+        nodes[0].Material = Material.Metal(Vector3.One);
+        Draw(fast);
+        Check(!fast.Compact);
+        for (int i = 0; i < edits; ++i) nodes[i].Position += Vector3.One;
+        group.Position += Vector3.UnitX;
+        Draw(fast);
+        Check(!fast.Compact && fast.Changes == count);
+
+        void Draw(PoseTarget panel)
+        {
+            using var frame = panel.Begin(32, 32, Matrix4x4.Identity, Vector4.Zero, culling: false);
+            frame.Draw(scene);
+        }
+    }
+
+    private static void ChangingVisibility(object owner, Mesh mesh)
+    {
+        const int count = 513;
+        using var panel = new PoseTarget(owner);
+        var scene = new Scene(count);
+        var nodes = new SceneNode[count];
+        for (int i = 0; i < count; ++i) nodes[i] = scene.Add(mesh).Position(i * 4, 0, 0);
+        Draw();
+        for (int frame = 1; frame < 16; ++frame)
+        {
+            for (int i = count - 1; i >= 0; --i) nodes[i].Position = new((i - frame) * 4, 0, 0);
+            Draw();
+            Check(!panel.Compact && panel.VisibleParts == 1 && panel.Snapshots == 1);
+            Check(scene.Pick(Vector3.Zero, Vector3.UnitZ)?.Node == nodes[frame]);
+        }
+
+        void Draw()
+        {
+            using var view = panel.Begin(32, 32, Matrix4x4.Identity, Vector4.Zero);
+            view.Draw(scene);
         }
     }
 

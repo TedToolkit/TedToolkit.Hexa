@@ -190,7 +190,9 @@ updates the affected instances. Adjacent changes merge into one range.
 Small disjoint edits share one copy pass. For a [large scattered material
 batch](materials.md#changing-the-selection-every-frame), a compute shader
 writes only the final two attributes of each changed instance. The
-draw still reads the same 128-byte vertex stream. `InstanceUploads`
+[transform path](poses.md) updates three translation lanes or the first
+six attributes, including normal transforms. The draw still reads the
+same 128-byte vertex stream. `InstanceUploads`
 counts copy passes, `InstanceRanges` counts copies, and `InstanceBytes`
 counts uploaded data. `EditCapacityBytes` reports the separate storage
 buffer's reserved payload. Compute parameters contribute to `UniformBytes`.

@@ -7,10 +7,18 @@ internal static partial class AssemblyCost
 {
     private readonly record struct Picked(SceneNode Node, int Index);
 
-    internal static void ChangingSelection(GpuDevice? device = null, bool compare = false)
+    internal static bool IsSelection(string option) => option is "--material-changing" or
+        "--position-changing" or "--transform-changing" or "--transform-culled";
+
+    internal static void ChangingSelection(string option, GpuDevice? device = null, bool compare = false)
     {
-        const int selections = 32, samples = 11, warmCycles = 8;
-        const int editBytes = 2 * 4 * sizeof(float);
+        const int selections = 32;
+        bool material = option == "--material-changing", translation = option == "--position-changing";
+        bool cull = option == "--transform-culled";
+        int editBytes = (material ? 2 : translation ? 1 : 4) * 4 * sizeof(float);
+        int samples = device is null || material ? 11 : 7;
+        int warmCycles = device is null || material ? 8 : 2;
+        Console.WriteLine(option);
         object owner = new();
         using Mesh mesh = device is null ? new Triangle(owner) : device.CreateMesh(Vertices, [0, 1, 2], pickable: false);
         foreach (bool sorted in new[] { true, false })
@@ -21,6 +29,10 @@ internal static partial class AssemblyCost
             var nodes = new SceneNode[Parts];
             var colors = new Material[Finishes];
             for (int i = 0; i < colors.Length; ++i) colors[i] = Paint(i, Finishes);
+            var rotations = new Quaternion[Finishes];
+            for (int i = 0; i < rotations.Length; ++i)
+                rotations[i] = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, i * MathF.Tau / Finishes);
+            var partScale = new Vector3(1.1f, 0.8f, 1);
             for (int i = 0; i < Parts; ++i)
                 nodes[i] = scene.Add(mesh).Position(i % Columns, i / Columns, 0).Material(colors[i % Finishes]);
 
@@ -40,7 +52,7 @@ internal static partial class AssemblyCost
             const int rows = Parts / Columns;
             var camera = Matrix4x4.CreateTranslation(-(Columns - 1) / 2f, -(rows - 1) / 2f, 0.5f) *
                 Matrix4x4.CreateScale(2f / Columns, 2f / rows, 1);
-            Draw(target, scene, camera, culling: false);
+            Draw(target, scene, camera, culling: cull);
             device?.WaitIdle();
             long world = scene.WorldUpdates;
             var times = new double[samples];
@@ -48,6 +60,7 @@ internal static partial class AssemblyCost
             var writes = new double[samples];
             long ranges = 0, bytes = 0;
             int phase = 0;
+            var warmup = Stopwatch.StartNew();
             for (int sample = -warmCycles; sample < samples; ++sample)
             {
                 long initial = GC.GetAllocatedBytesForCurrentThread(), storage = scene.StorageBytes;
@@ -62,19 +75,32 @@ internal static partial class AssemblyCost
                     foreach (ref readonly var pick in order.AsSpan())
                     {
                         var node = pick.Node;
-                        node.Material = colors[(pick.Index + phase) % Finishes];
+                        int step = (pick.Index + phase) % Finishes;
+                        if (material) node.Material = colors[step];
+                        else
+                        {
+                            var p = new Vector3(pick.Index % Columns, pick.Index / Columns, (step + 0.5f) / Finishes - 0.5f);
+                            if (translation) node.Position = p;
+                            else node.Transform = new Transform(p, rotations[step], partScale);
+                        }
                     }
                     writeTicks += Stopwatch.GetTimestamp() - writing;
-                    Draw(target, scene, camera, culling: false);
-                    if (target.CommandsVisited != Visible || target.VisibleParts != Parts || target.BoundsVisited != 0)
+                    Draw(target, scene, camera, culling: cull);
+                    if (target.CommandsVisited != Visible || target.VisibleParts != Parts || target.BoundsVisited != (cull ? Visible : 0))
                         throw new InvalidOperationException("Changing subset replay failed.");
                 }
                 long sent = Stopwatch.GetTimestamp();
                 device?.WaitIdle();
                 long done = Stopwatch.GetTimestamp();
-                if (sample < 0) continue;
+                if (sample < 0)
+                {
+                    // CPU samples can finish before tiered compilation settles.
+                    if (device is null && !material && sample == -1 && warmup.ElapsedMilliseconds < 750)
+                        sample -= warmCycles;
+                    continue;
+                }
                 if (GC.GetAllocatedBytesForCurrentThread() != initial || scene.StorageBytes != storage ||
-                    scene.WorldUpdates != world || target.Snapshots != 1)
+                    scene.WorldUpdates - world != (material ? 0L : (long)phase * Visible) || target.Snapshots != 1)
                     throw new InvalidOperationException("Changing subset allocated or rebuilt scene data.");
                 if (gpu is not null)
                 {
@@ -102,7 +128,7 @@ internal static partial class AssemblyCost
                     long start = Stopwatch.GetTimestamp(), passes = gpu.PassCount;
                     for (int i = 0; i < selections; ++i)
                     {
-                        using var view = gpu.Begin(800, 480, camera, (i & 1) == 0 ? Vector4.Zero : Vector4.UnitW, culling: false);
+                        using var view = gpu.Begin(800, 480, camera, (i & 1) == 0 ? Vector4.Zero : Vector4.UnitW, culling: cull);
                         view.Draw(scene);
                     }
                     device!.WaitIdle();

@@ -62,17 +62,23 @@ public sealed partial class Scene
         if (!float.IsFinite(position.LengthSquared()))
             throw new ArgumentException("A position must be finite.", nameof(position));
         node.Position = position;
-        Queue(index, Edit.Pose);
+        Queue(index, Edit.Pose, leafPose: node.First == 0);
     }
 
     internal void SetPose(int index, in Transform value)
     {
-        var current = Local(index);
-        if (current == value) return;
-        var next = value.Validated();
-        if (current == next) return;
-        StoreLocal(index, next);
-        Queue(index, Edit.Pose);
+        ref var node = ref _slots[index];
+        if (node.Position != value.Position)
+            StoreLocal(index, value.Validated());
+        else
+        {
+            var current = Local(index);
+            if (current == value) return;
+            var next = value.Validated();
+            if (current == next) return;
+            StoreLocal(index, next);
+        }
+        Queue(index, Edit.Pose, leafPose: node.First == 0);
     }
 
     private void StoreLocal(int index, in Transform value)

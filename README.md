@@ -412,6 +412,30 @@ allocation** after warmup. A smaller pan uploaded no instances.
 [Pose storage](docs/ui/storage.md) grows on first use of local or inherited
 rotations and scale. Warm the expected poses and materials before timing.
 
+### Changing 4,096 transforms per frame
+
+A different random sample of 4,096 out of 100,000 retained parts moves
+each frame. Use `node.Position` for translation or `node.Transform` for
+a complete pose. For eligible leaf batches the CPU resolves each pose
+once. A compute shader patches world positions or writes affine columns
+and derives normal transforms. One upload replaces about 3,932 copies.
+
+| Shuffled edit | CPU recorder before → now | Upload before → now | D3D12 before → now | Vulkan before → now |
+| --- | ---: | ---: | ---: | ---: |
+| Position | 292 → 105 µs | 512 → 64 KiB | 14.48 → 0.95 ms | 9.59 → 0.84 ms |
+| Transform | 512 → 290 µs | 512 → 256 KiB | 14.48 → 0.97 ms | 9.86 → 0.93 ms |
+
+Windows x64, .NET 11 Release against `b75e9c2`. GPU columns include CPU
+submission, offscreen rendering and a completion wait every 32 frames.
+One mesh, one triangle per part, no culling. CPU order penalties fell
+to 4.4% for translation and 12.8% for complete transforms. With a fixed
+frustum, shuffled transforms took 479 µs versus 768 µs previously,
+13.4% above ordered edits. All warmed update loops allocated **0 B**.
+See [the method and commands](docs/ui/poses.md), [benchmark source](benchmarks/TedToolkit.Hexa.Rendering.Benchmark/)
+and [versioned measurements](benchmarks/results/rendering/).
+
+### Material edits
+
 [Automatic material sharing](docs/ui/materials.md) keeps identical
 finishes together. Edits affect only the chosen occurrence.
 
@@ -444,8 +468,8 @@ material attributes in place. The application still assigns
 Windows x64, .NET 11 Release, three runs per renderer. Offscreen frame
 times include CPU submission, rendering and a GPU wait every 32 frames.
 They exclude presentation. The CPU recorder alone took 0.364 ms shuffled.
-Steady updates allocated **0 B** on the calling thread. Small batches,
-transforms and map-group changes retain direct uploads. See
+Steady updates allocated **0 B** on the calling thread. Small groups,
+mixed edits and map-group changes retain direct uploads. See
 [the benchmark and upload breakdown](docs/ui/materials.md#changing-the-selection-every-frame)
 for the `--material-changing` workload, measurement limits and pixel tests.
 

@@ -89,8 +89,23 @@ public record struct MeshDraw(Mesh Mesh, Matrix4x4 Transform, Material Material)
 {
     /// <summary>Borrowed immutable geometry.</summary>
     public Mesh Mesh { get; init; } = Mesh;
+    private Matrix4x4 _transform = Transform;
     /// <summary>Resolved object-to-world transform.</summary>
-    public Matrix4x4 Transform { get; init; } = Transform;
+    public Matrix4x4 Transform { readonly get => _transform; init => _transform = value; }
+
+    internal bool Move(Vector3 position)
+    {
+        if (_transform.Translation == position) return false;
+        _transform.Translation = position;
+        return true;
+    }
+
+    internal bool SetTransform(in Matrix4x4 transform)
+    {
+        if (_transform == transform) return false;
+        _transform = transform;
+        return true;
+    }
 
     private Material _material = Material;
 

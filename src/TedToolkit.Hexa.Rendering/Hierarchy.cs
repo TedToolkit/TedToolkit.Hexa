@@ -58,9 +58,13 @@ public sealed partial class Scene
     private NodeState[] _states;
     private int _free, _end = 1;
     private uint _generation;
-    private bool _structureDirty, _pendingGeometry;
+    private bool _structureDirty;
+    // Material-only batches have no geometry. Leaf-only batches have no
+    // other edits. A mixture sets both flags and uses the hierarchy walk.
+    private bool _pendingGeometry, _hasOtherEdits;
     private readonly List<int> _pending;
     private int[] _journal;
+    private ulong[] _poseBits = [];
     private int _journalWrite;
     private long _earliest;
 
@@ -80,7 +84,7 @@ public sealed partial class Scene
     }
 
     /// <summary>Array payload for nodes, poses, materials, pending edits and the panel replay journal.</summary>
-    public long StorageBytes => PoseBytes + (_materials?.Bytes ?? 0) +
+    public long StorageBytes => PoseBytes + (long)_poseBits.Length * sizeof(ulong) + (_materials?.Bytes ?? 0) +
         (long)_slots.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<Slot>() +
         (long)_states.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<NodeState>() +
         ((long)_pending.Capacity + _journal.Length) * sizeof(int);
@@ -121,14 +125,16 @@ public sealed partial class Scene
 
     private void Log(int index)
     {
-        MaterialBatchSize = 0;
+        MaterialBatchSize = PoseBatchSize = 0;
         _journal[_journalWrite] = index;
         if (++_journalWrite == _journal.Length) _journalWrite = 0;
         _earliest = Math.Max(_earliest, ++Version - _journal.Length);
     }
 
-    private void Queue(int index, Edit edit)
+    private void Queue(int index, Edit edit, bool leafPose = false)
     {
+        // Even a lower-priority edit can disqualify a pose-only batch.
+        if (!leafPose) _hasOtherEdits = true;
         ref var state = ref _states[index];
         if (state.PendingEdit >= edit) return;
         if (state.PendingEdit == Edit.None) _pending.Add(index);
@@ -223,7 +229,7 @@ public sealed partial class Scene
     internal void Remove(int root)
     {
         // Removing a pending node can leave a stale index in the queue.
-        _pendingGeometry = true;
+        _pendingGeometry = _hasOtherEdits = true;
         Detach(root);
         var index = root;
         while (true)
@@ -278,18 +284,59 @@ public sealed partial class Scene
     }
 
     internal int MaterialBatchSize { get; private set; }
+    internal int PoseBatchSize { get; private set; }
+    internal bool TranslationOnly { get; private set; }
 
-    // Only pure material queues have exactly one entry per slot.
-    private void PublishMaterials(ReadOnlySpan<int> slots)
+    private void OrderPoses(Span<int> slots)
     {
-        foreach (int index in slots) _states[index].PendingEdit = Edit.None;
+        // Only scan the bitset when it costs at most one word per edit.
+        // Coalescing guarantees distinct slots. No comparison sort is needed.
+        const int WordBits = sizeof(ulong) * 8;
+        const int MinimumEdits = 256;
+        int length = (_end - 1) / WordBits + 1;
+        if (length > slots.Length || slots.Length < MinimumEdits) return;
+        if (_poseBits.Length < length) _poseBits = new ulong[(_slots.Length - 1) / WordBits + 1];
+        int i = 1;
+        while (i < slots.Length && slots[i] > slots[i - 1]) ++i;
+        if (i == slots.Length) return;
+        var words = _poseBits.AsSpan(0, length);
+        words.Clear();
+        foreach (int slot in slots) words[slot / WordBits] |= 1UL << slot;
+        int n = 0;
+        for (i = 0; i < words.Length; ++i)
+            for (ulong word = words[i]; word != 0; word &= word - 1)
+                slots[n++] = i * WordBits + BitOperations.TrailingZeroCount(word);
+    }
+
+    // Material edits and independent leaf poses each have one entry per slot.
+    private void PublishBatch(ReadOnlySpan<int> slots)
+    {
+        if (_pendingGeometry)
+        {
+            // No edited node has children, so each parent is already resolved.
+            foreach (int index in slots)
+            {
+                ref var node = ref _slots[index];
+                Compose(index, ref node, _slots[node.Parent]);
+                _states[index].PendingEdit = Edit.None;
+                MarkBounds(index);
+            }
+            TranslationOnly = !_basisDirty;
+            WorldUpdates += slots.Length;
+        }
+        else
+        {
+            foreach (int index in slots) _states[index].PendingEdit = Edit.None;
+        }
         int tail = Math.Min(slots.Length, _journal.Length - _journalWrite);
         slots[..tail].CopyTo(_journal.AsSpan(_journalWrite));
         slots[tail..].CopyTo(_journal);
         _journalWrite += slots.Length;
         if (_journalWrite >= _journal.Length) _journalWrite -= _journal.Length;
-        MaterialBatchSize = slots.Length;
         Version += slots.Length;
+        MaterialBatchSize = _pendingGeometry ? 0 : slots.Length;
+        PoseBatchSize = _pendingGeometry ? slots.Length : 0;
+        if (_pendingGeometry) GeometryVersion = Version;
         _earliest = Math.Max(_earliest, Version - _journal.Length);
     }
 
@@ -298,13 +345,16 @@ public sealed partial class Scene
         if (_pending.Count == 0) return;
         // Amortize the span copies over at least four cache lines of indices.
         const int BulkThreshold = 4 * 64 / sizeof(int);
-        if (!_pendingGeometry && _pending.Count >= BulkThreshold)
+        if ((!_pendingGeometry || !_hasOtherEdits) && _pending.Count >= BulkThreshold)
         {
-            PublishMaterials(CollectionsMarshal.AsSpan(_pending));
+            var slots = CollectionsMarshal.AsSpan(_pending);
+            if (_pendingGeometry) OrderPoses(slots);
+            PublishBatch(slots);
+            _hasOtherEdits = _basisDirty = _pendingGeometry = false;
             _pending.Clear();
             return;
         }
-        _pendingGeometry = false;
+        _hasOtherEdits = _pendingGeometry = false;
         foreach (int index in _pending)
         {
             ref var state = ref _states[index];

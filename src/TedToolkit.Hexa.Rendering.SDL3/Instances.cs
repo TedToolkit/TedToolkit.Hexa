@@ -55,7 +55,7 @@ public sealed unsafe partial class GpuTarget
     private readonly List<Range> _ranges = new();
     private Location[] _locations = [];
     private int _count, _capacity;
-    private bool _retry, _materialsOnly;
+    private bool _retry, _compact;
     private SDLGPUTransferBufferPtr _transfer;
 
     /// <summary>Reserved instance buffer bytes, including reusable empty batches.</summary>
@@ -85,7 +85,7 @@ public sealed unsafe partial class GpuTarget
     public long InstanceUploads { get; private set; }
     /// <summary>Total contiguous instance or edit ranges copied to the GPU.</summary>
     public long InstanceRanges { get; private set; }
-    /// <summary>Total full instance records and material edits packed into mapped transfer memory.</summary>
+    /// <summary>Total full instance records and compact edits packed into mapped transfer memory.</summary>
     public long InstancesEncoded { get; private set; }
 
     private void Prepare(ReadOnlySpan<MeshDraw> draws)
@@ -94,7 +94,7 @@ public sealed unsafe partial class GpuTarget
         if (draws.Length > 1 << 24) throw new ArgumentOutOfRangeException(nameof(draws));
         bool rebuild = _retry;
         _retry = true;
-        _materialsOnly = MaterialBatchOnly && !rebuild && _count == draws.Length;
+        _compact = BatchUpdate != UpdateKind.Full && !rebuild && _count == draws.Length;
         if (rebuild) FreeStream();
         if (_locations.Length < draws.Length) Array.Resize(ref _locations, Math.Max(draws.Length, _locations.Length * 2));
         while (_count > draws.Length) Remove(--_count);
@@ -104,6 +104,15 @@ public sealed unsafe partial class GpuTarget
         if (rebuild)
         {
             for (int i = 0; i < draws.Length; i++) Assign(i, draws[i]);
+        }
+        else if (_compact && !MaterialBatchOnly)
+        {
+            // A pure pose replay preserves each mesh, map group and offset.
+            foreach (int i in ChangedCommands)
+            {
+                ref readonly var location = ref _locations[i];
+                Mark(location.Batch!, location.Offset);
+            }
         }
         else
         {
@@ -123,7 +132,7 @@ public sealed unsafe partial class GpuTarget
         var batch = location.Batch;
         if (batch is null || batch.Mesh != mesh || batch.Maps != maps)
         {
-            _materialsOnly = false;
+            _compact = false;
             if (batch is not null) Remove(command);
             if (!_groups.TryGetValue((mesh, maps), out batch))
             {
@@ -210,7 +219,7 @@ public sealed unsafe partial class GpuTarget
         int edits = 0;
         foreach (var batch in _pending)
         {
-            batch.Scatter = _materialsOnly && Fragmented(batch);
+            batch.Scatter = _compact && Fragmented(batch);
             if (batch.Scatter) edits += batch.Changes.Count;
             else Collect(batch);
         }
@@ -219,11 +228,12 @@ public sealed unsafe partial class GpuTarget
             ClearPending();
             return;
         }
-        if (edits > 0) ReserveEdits(edits);
+        int vectors = edits == 0 ? 0 : edits * EditStride;
+        if (vectors > 0) ReserveEdits(vectors);
         int count = 0;
         foreach (var range in _ranges) count += range.Count;
-        int perRecord = sizeof(Instance) / sizeof(MaterialEdit);
-        int required = count + (edits + perRecord - 1) / perRecord;
+        int perRecord = sizeof(Instance) / sizeof(Vector4);
+        int required = count + (vectors + perRecord - 1) / perRecord;
         if (required > _capacity)
         {
             int capacity = Math.Max(required, _capacity * 2);
@@ -247,7 +257,7 @@ public sealed unsafe partial class GpuTarget
             foreach (int index in range.Batch.Commands.AsSpan(range.First, range.Count))
                 ((Instance*)mapped)[offset++] = new Instance(draws[index], index + 1);
         }
-        if (edits > 0) PackEdits(draws, (MaterialEdit*)((Instance*)mapped + count));
+        if (edits > 0) PackEdits(draws, (Vector4*)((Instance*)mapped + count));
         SDL.UnmapGPUTransferBuffer(_device.Handle, _transfer);
 
         var commands = SDL.AcquireGPUCommandBuffer(_device.Handle);
@@ -271,7 +281,7 @@ public sealed unsafe partial class GpuTarget
         }
         if (edits > 0)
         {
-            var dest = new SDLGPUBufferRegion { Buffer = _editBuffer, Size = (uint)(edits * sizeof(MaterialEdit)) };
+            var dest = new SDLGPUBufferRegion { Buffer = _editBuffer, Size = (uint)(vectors * sizeof(Vector4)) };
             SDL.UploadToGPUBuffer(pass, &source, &dest, true);
             source.Offset += dest.Size;
         }

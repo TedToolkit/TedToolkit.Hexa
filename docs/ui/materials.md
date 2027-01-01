@@ -222,8 +222,9 @@ and [buffer flags](https://wiki.libsdl.org/SDL3/SDL_GPUBufferUsageFlags)
 follow SDL's conventions. DXIL and SPIR-V were tested on Windows.
 The matching Metal source is packaged but has not been run on macOS.
 
-Only a single coalesced material batch qualifies. Each destination is
-unique. Changed command order, geometry edits, map migration, rebuilds
+Only a single coalesced material batch qualifies for the material path.
+[Independent leaf pose edits](poses.md) have their own compact formats. Each destination is
+unique. Changed command order, mixed geometry edits, map migration, rebuilds
 and delayed multi-batch replay use ordinary records. A partial group
 with at least 64 edits uses scatter if unordered or split into at least
 64 runs. Small and complete groups keep direct copies. A mixed frame
