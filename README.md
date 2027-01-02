@@ -14,6 +14,11 @@ surfaces. All three work with your existing ImGui host.
 Start with [functions and ref parameters](docs/ui/functions.md),
 [Grid, Wrap and Stack](docs/ui/composition.md) or the
 [scope lifetime](docs/ui/scopes.md).
+For the design principles and the timing of `Clicked()` and `OnClick`,
+see [UI execution and event timing](docs/ui/execution-model.md).
+The [UI architecture](docs/ui/architecture/README.md) records the proposed
+contracts, [typed state ownership](docs/ui/architecture/state-and-lifetime.md)
+and [issue sequence](docs/ui/architecture/issue-plan.md).
 See [package checks and performance limits](docs/ui/verification.md) before releasing.
 
 ## How to read the UI API

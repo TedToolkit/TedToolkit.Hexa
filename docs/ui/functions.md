@@ -3,6 +3,9 @@
 Import `TedToolkit.Hexa.UI` and start with [a window or child](fluent.md#windows-cells-and-chaining). Open a layout with `using`, configure controls in order and use
 normal C# branches or callbacks for actions. No explicit binding is needed.
 
+For a current example with two typed values and optional host construction,
+see [state ownership and lifetime](architecture/state-and-lifetime.md).
+
 ## An action on the same line
 
 ```csharp
@@ -125,6 +128,7 @@ pending controls at that point. After a spacer, the first inline button
 occupies the right edge and additional inline buttons fill to its left.
 To keep several actions in source order, register callbacks or declare
 them together before asking for the first result.
+See [both patterns side by side](execution-model.md#choosing-a-pattern-in-hexa-today).
 
 ## Cached actions and ordinary fields
 
