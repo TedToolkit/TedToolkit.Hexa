@@ -6,6 +6,12 @@ owns the ImGui context, event loop, theme and application state.
 
 ## Design principles
 
+See [UI execution and event timing](execution-model.md) for the shared
+design goals, the tradeoffs behind inline decisions and the proposed
+direction for composition.
+The [architecture notes](architecture/README.md) separate proposed APIs
+from the current calls documented below.
+
 **Simplicity and consistency are API requirements.** Use `using` for
 ownership. Configure a window or child before entering it with `Draw()`.
 A layout such as `Row()` or `Grid(3)` opens directly and accepts Fluent
@@ -439,6 +445,9 @@ read once at startup with `--styled`, which also enables the shortcuts in
 the sample. Only the sample reads this legacy file.
 
 ## Interaction timing
+
+For a complete group with ordinary `if` statements, [declare the buttons
+first and read their handles together](execution-model.md#use-local-handles-for-a-decision).
 
 Use events for actions and `if` for decisions. An inline result fixes the positions of
 declared controls and returns the native result immediately. Later controls
